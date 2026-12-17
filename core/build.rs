@@ -1,6 +1,6 @@
 //! Build script: generate the UniFFI scaffolding and Kotlin bindings.
 //!
-//! * `uniffi_build::generate_scaffolding` reads `src/aeron_core.udl` and emits
+//! * `uniffi::generate_scaffolding` reads `src/aeron_core.udl` and emits
 //!   `OUT_DIR/aeron_core.uniffi.rs`, which `lib.rs` includes via
 //!   `uniffi::include_scaffolding!`.
 //! * `uniffi_bindgen::generate_bindings` emits the Kotlin source consumed by the
@@ -16,7 +16,7 @@ use camino::Utf8PathBuf;
 
 fn main() {
     // 1) Rust scaffolding (included by lib.rs).
-    uniffi_build::generate_scaffolding("src/aeron_core.udl").unwrap();
+    uniffi::generate_scaffolding("src/aeron_core.udl").unwrap();
 
     // 2) Kotlin bindings for the Android app.
     let udl = Utf8PathBuf::from("src/aeron_core.udl");
@@ -26,7 +26,10 @@ fn main() {
     uniffi_bindgen::generate_bindings(
         &udl,
         None,
-        uniffi_bindgen::BindingGeneratorDefault,
+        uniffi_bindgen::BindingGeneratorDefault {
+            target_languages: vec![uniffi_bindgen::bindings::TargetLanguage::Kotlin],
+            try_format_code: false,
+        },
         Some(&out_dir),
         None,
         None,

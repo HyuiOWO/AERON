@@ -67,7 +67,9 @@ jobs:
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       - name: Compile debug
-        run: gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log
+        run: |
+          set -o pipefail
+          gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log
 
       - name: Report gradle log
         if: always()

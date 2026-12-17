@@ -61,11 +61,11 @@ jobs:
         working-directory: core
         run: |
           set -x
+          set -o pipefail
           # `build.rs` regenerates the Rust scaffolding (src/aeron_core.udl ->
           # OUT_DIR) and the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
           # on every build, so no separate `uniffi-bindgen` CLI step is needed.
           cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log
-          echo "RUSTBUILD_DONE rc=${PIPESTATUS[0]}" | tee -a /tmp/rustbuild.log
 
       - name: Report rust build log
         if: always()
@@ -80,10 +80,14 @@ jobs:
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       - name: Assemble Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log
 
       - name: Report gradle log
         if: always()
