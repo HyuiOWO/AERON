@@ -2,23 +2,16 @@ package com.aeron.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.key
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,78 +51,123 @@ fun BrowserScreen(
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
     val isBookmarked = tab?.url?.let { u -> bookmarks.any { it.url == u } } ?: false
+    val isSecure = (tab?.url ?: "").startsWith("https", ignoreCase = true)
+
+    var menuExpanded by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) {
         if (browserVm.canGoBack.value) browserVm.goBack()
         else if ((tab?.url ?: "").isNotBlank()) browserVm.goHome()
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
+    Scaffold(
+        bottomBar = {
+            // The whole bottom area is padded for the system navigation bar so
+            // nothing is hidden behind gesture/home indicators.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 4.dp),
+            ) {
+                if (isLoading) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                }
+
+                AddressBar(
+                    url = tab?.url ?: "",
+                    isLoading = isLoading,
+                    isSecure = isSecure,
+                    onNavigate = { browserVm.navigate(it) },
+                    onReload = { if (isLoading) browserVm.stop() else browserVm.reload() },
+                    blockedCount = blocked,
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { if (browserVm.canGoBack.value) browserVm.goBack() },
+                            enabled = canGoBack,
+                        ) { Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
+
+                        IconButton(
+                            onClick = { browserVm.goForward() },
+                            enabled = canGoForward,
+                        ) { Icon(Icons.Filled.ArrowForward, contentDescription = stringResource(R.string.forward)) }
+
+                        IconButton(onClick = { browserVm.goHome() }) {
+                            Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.home))
+                        }
+
+                        IconButton(onClick = { nav.navigate(Screen.Tabs.route) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Dashboard, contentDescription = stringResource(R.string.tabs))
+                                Spacer(Modifier.width(2.dp))
+                                Text("${browserVm.tabs.size}", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu))
+                            }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.add_bookmark)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        tab?.url?.let { u ->
+                                            if (isBookmarked) bookmarkVm.remove(u)
+                                            else bookmarkVm.add(u, tab.title.ifBlank { u })
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.history)) },
+                                    onClick = { menuExpanded = false; nav.navigate(Screen.History.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.bookmarks)) },
+                                    onClick = { menuExpanded = false; nav.navigate(Screen.Bookmarks.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.downloads)) },
+                                    onClick = { menuExpanded = false; nav.navigate(Screen.Downloads.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings)) },
+                                    onClick = { menuExpanded = false; nav.navigate(Screen.Settings.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.new_tab)) },
+                                    onClick = { menuExpanded = false; browserVm.newTab() },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
             Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
-            IconButton(
-                onClick = { if (browserVm.canGoBack.value) browserVm.goBack() },
-                enabled = canGoBack,
-            ) { Icon(Icons.Filled.ArrowBack, contentDescription = "Quay lại") }
-
-            IconButton(
-                onClick = { browserVm.goForward() },
-                enabled = canGoForward,
-            ) { Icon(Icons.Filled.ArrowForward, contentDescription = "Tiến tới") }
-
-            IconButton(
-                onClick = { if (isLoading) browserVm.stop() else browserVm.reload() },
-            ) { Icon(if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh, contentDescription = "Tải lại") }
-
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-
-            if (blocked > 0) {
-                SuggestionChip(
-                    onClick = { nav.navigate(Screen.Adblock.route) },
-                    label = { Text(stringResource(R.string.blocked_count, blocked)) },
-                )
-            }
-
-            var menuExpanded by remember { mutableStateOf(false) }
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Menu")
-            }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.history)) },
-                    onClick = { menuExpanded = false; nav.navigate(Screen.History.route) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bookmarks)) },
-                    onClick = { menuExpanded = false; nav.navigate(Screen.Bookmarks.route) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.downloads)) },
-                    onClick = { menuExpanded = false; nav.navigate(Screen.Downloads.route) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.settings)) },
-                    onClick = { menuExpanded = false; nav.navigate(Screen.Settings.route) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.new_tab)) },
-                    onClick = { menuExpanded = false; browserVm.newTab() },
-                )
-            }
-        }
-
-        if (isLoading) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab == null || tab.url.isBlank()) {
                 HomeScreen(nav, browserVm, bookmarkVm)
             } else {
@@ -137,11 +175,9 @@ fun BrowserScreen(
                     AndroidView(
                         factory = { ctx ->
                             val wv = app.tabManager.getOrCreate(tab)
-                            // A WebView kept alive across tabs can still be
-                            // attached to its previous AndroidView host. Detach
-                            // it before Compose re-attaches it here, otherwise
-                            // Android throws "The specified child already has a
-                            // parent" and the app crashes.
+                            // Detach from any previous AndroidView host before
+                            // Compose re-attaches it (fixes "child already has a
+                            // parent" crashes when switching tabs).
                             (wv.parent as? android.view.ViewGroup)?.removeView(wv)
                             wv
                         },
@@ -161,32 +197,18 @@ fun BrowserScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        if (renderGone) "Tiến trình hiển thị đã dừng" else "Không thể tải trang",
+                        if (renderGone) stringResource(R.string.renderer_gone) else stringResource(R.string.load_failed),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        if (renderGone) "Đang khởi tạo lại. Nếu vẫn lỗi, hãy mở tab mới." else "Kiểm tra kết nối mạng và thử lại.",
+                        if (renderGone) stringResource(R.string.renderer_gone_hint) else stringResource(R.string.load_failed_hint),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-                    TextButton(onClick = { browserVm.reload() }) { Text("Thử lại") }
-                    TextButton(onClick = { browserVm.loadError.value = null }) { Text("Đóng") }
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(onClick = { browserVm.reload() }) { Text(stringResource(R.string.retry)) }
+                    TextButton(onClick = { browserVm.loadError.value = null }) { Text(stringResource(R.string.close)) }
                 }
             }
         }
-
-        AddressBar(
-            url = tab?.url ?: "",
-            onNavigate = { browserVm.navigate(it) },
-            onHome = { browserVm.goHome() },
-            onTabsClick = { nav.navigate(Screen.Tabs.route) },
-            onToggleBookmark = {
-                tab?.url?.let { u ->
-                    if (isBookmarked) bookmarkVm.remove(u)
-                    else bookmarkVm.add(u, tab.title.ifBlank { u })
-                }
-            },
-            isBookmarked = isBookmarked,
-        )
     }
 }

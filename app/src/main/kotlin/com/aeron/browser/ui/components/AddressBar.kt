@@ -1,19 +1,20 @@
 package com.aeron.browser.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,17 +31,18 @@ import androidx.compose.ui.unit.dp
 import com.aeron.browser.R
 
 /**
- * One-handed bottom address bar with quick actions:
- * home, address field, bookmark toggle and tab switcher.
+ * Bottom address bar: a single-line pill that shows a lock (HTTPS) indicator
+ * and an inline reload/stop button. All other navigation controls (back,
+ * forward, home, tab count, menu) live in a separate row below this bar.
  */
 @Composable
 fun AddressBar(
     url: String,
+    isLoading: Boolean,
+    isSecure: Boolean,
     onNavigate: (String) -> Unit,
-    onHome: () -> Unit,
-    onTabsClick: () -> Unit,
-    onToggleBookmark: () -> Unit,
-    isBookmarked: Boolean,
+    onReload: () -> Unit,
+    blockedCount: Long = 0,
     modifier: Modifier = Modifier,
 ) {
     var text by remember(url) { mutableStateOf(url) }
@@ -49,23 +51,28 @@ fun AddressBar(
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         tonalElevation = 3.dp,
+        shape = RoundedCornerShape(50),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onHome) {
-                Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.home))
-            }
-            OutlinedTextField(
+            Icon(
+                if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
+                tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            TextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 placeholder = { Text(stringResource(R.string.address_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -79,14 +86,20 @@ fun AddressBar(
                 ),
                 textStyle = MaterialTheme.typography.bodyMedium,
             )
-            IconButton(onClick = onToggleBookmark) {
-                Icon(
-                    if (isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    contentDescription = "Dấu trang",
+            if (blockedCount > 0) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.blocked_count, blockedCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
-            IconButton(onClick = onTabsClick) {
-                Icon(Icons.Filled.Dashboard, contentDescription = stringResource(R.string.tabs))
+            IconButton(onClick = onReload) {
+                Icon(
+                    if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                    contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

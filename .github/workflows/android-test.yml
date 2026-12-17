@@ -85,10 +85,41 @@ jobs:
           mkdir -p /opt/gradle && (cd /opt/gradle && unzip -q /tmp/gradle.zip)
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
+      # Restore the dependency cache but do NOT save it here. Saving happens
+      # only after a successful compile (see the "Save Gradle dependencies
+      # cache" step below) so a half-downloaded, corrupt set is never cached.
+      # The `-v2-` segment orphans the previously poisoned cache entry.
+      - name: Restore Gradle dependencies cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-v2-
+
       - name: Compile debug
         run: |
           set -o pipefail
-          gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log
+          for i in 1 2 3 4; do
+            if gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log; then
+              exit 0
+            fi
+            echo "::warning::compileDebugKotlin attempt $i failed (likely a transient Maven Central 429); retrying..."
+            sleep $((i * 20))
+          done
+          exit 1
+
+      - name: Save Gradle dependencies cache
+        uses: actions/cache/save@v4
+        if: success()
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
       - name: Report gradle log
         if: always()
@@ -98,7 +129,7 @@ jobs:
           {
             echo "### Gradle compile errors"
             echo '```'
-            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception in" /tmp/gradle_compile.log | head -80 || true
+            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
             echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'

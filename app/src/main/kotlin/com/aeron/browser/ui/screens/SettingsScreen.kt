@@ -5,15 +5,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,13 +26,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import com.aeron.browser.R
 import com.aeron.browser.model.SearchEngines
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.viewmodel.SettingsViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     nav: NavHostController,
@@ -40,43 +48,54 @@ fun SettingsScreen(
     var showTheme by remember { mutableStateOf(false) }
     var showEngine by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-    ) {
-        Text("Cài đặt", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-        Spacer8()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = {
+                    IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(innerPadding)
+                .padding(16.dp),
+        ) {
+            SectionTitle("Chặn quảng cáo")
+            SwitchRow(
+                label = stringResource(R.string.enable_adblock),
+                checked = adblockEnabled,
+                onChecked = settingsVm::setAdblockEnabled,
+            )
+            ClickableRow(stringResource(R.string.adblock_settings)) { nav.navigate(Screen.Adblock.route) }
+            ClickableRow(stringResource(R.string.whitelist)) { nav.navigate(Screen.Whitelist.route) }
+            Spacer8()
 
-        SectionTitle("Chặn quảng cáo")
-        SwitchRow(
-            label = "Bật chặn quảng cáo",
-            checked = adblockEnabled,
-            onChecked = settingsVm::setAdblockEnabled,
-        )
-        ClickableRow("Cài đặt chặn quảng cáo") { nav.navigate(Screen.Adblock.route) }
-        ClickableRow("Danh sách trắng (whitelist)") { nav.navigate(Screen.Whitelist.route) }
-        Spacer8()
+            SectionTitle(stringResource(R.string.appearance_search))
+            ClickableRow("Giao diện: ${themeLabel(themeMode)}") { showTheme = true }
+            ClickableRow("Công cụ tìm kiếm: ${SearchEngines.byId(searchEngineId).name}") { showEngine = true }
+            Spacer8()
 
-        SectionTitle("Giao diện & Tìm kiếm")
-        ClickableRow("Giao diện: ${themeLabel(themeMode)}") { showTheme = true }
-        ClickableRow("Công cụ tìm kiếm: ${SearchEngines.byId(searchEngineId).name}") { showEngine = true }
-        Spacer8()
+            SectionTitle(stringResource(R.string.data))
+            ClickableRow(stringResource(R.string.history)) { nav.navigate(Screen.History.route) }
+            ClickableRow(stringResource(R.string.bookmarks)) { nav.navigate(Screen.Bookmarks.route) }
+            ClickableRow(stringResource(R.string.downloads)) { nav.navigate(Screen.Downloads.route) }
+            Spacer8()
 
-        SectionTitle("Dữ liệu")
-        ClickableRow("Lịch sử") { nav.navigate(Screen.History.route) }
-        ClickableRow("Dấu trang") { nav.navigate(Screen.Bookmarks.route) }
-        ClickableRow("Tải xuống") { nav.navigate(Screen.Downloads.route) }
-        Spacer8()
-
-        SectionTitle("Về AERON")
-        ClickableRow("Thông tin về AERON") { nav.navigate(Screen.About.route) }
+            SectionTitle(stringResource(R.string.about_aeron))
+            ClickableRow(stringResource(R.string.about)) { nav.navigate(Screen.About.route) }
+        }
     }
 
     if (showTheme) {
         SingleChoiceDialog(
-            title = "Giao diện",
+            title = stringResource(R.string.theme),
             options = listOf("SYSTEM" to "Hệ thống", "LIGHT" to "Sáng", "DARK" to "Tối (AMOLED)"),
             current = themeMode,
             onChoose = { settingsVm.setThemeMode(it); showTheme = false },
@@ -85,7 +104,7 @@ fun SettingsScreen(
     }
     if (showEngine) {
         SingleChoiceDialog(
-            title = "Công cụ tìm kiếm",
+            title = stringResource(R.string.search_engine),
             options = SearchEngines.ALL.map { it.id to it.name },
             current = searchEngineId,
             onChoose = { settingsVm.setSearchEngine(it); showEngine = false },

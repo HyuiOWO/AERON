@@ -5,15 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,6 +27,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     nav: NavHostController,
@@ -40,53 +37,66 @@ fun HistoryScreen(
     val items by historyVm.filtered.collectAsStateWithLifecycle()
     val query by historyVm.query.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = historyVm::setQuery,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Tìm kiếm lịch sử") },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.history)) },
+                navigationIcon = {
+                    IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
             )
-            IconButton(onClick = historyVm::clear) {
-                Icon(Icons.Filled.DeleteSweep, contentDescription = "Xóa toàn bộ")
-            }
-        }
-
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.empty_history), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        },
+    ) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(items, key = { it.id }) { h ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                browserVm.navigate(h.url)
-                                nav.popBackStack()
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = historyVm::setQuery,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.search_history)) },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                )
+                IconButton(onClick = historyVm::clear) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.clear_all))
+                }
+            }
+
+            if (items.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.empty_history), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(items, key = { it.id }) { h ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    browserVm.navigate(h.url)
+                                    nav.popBackStack()
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(h.title.ifBlank { UrlUtils.prettyHost(h.url) }, style = MaterialTheme.typography.bodyLarge)
+                                Text(h.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(formatTime(h.visitTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(h.title.ifBlank { UrlUtils.prettyHost(h.url) }, style = MaterialTheme.typography.bodyLarge)
-                            Text(h.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            Text(formatTime(h.visitTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { historyVm.delete(h.id) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Xóa mục")
+                            IconButton(onClick = { historyVm.delete(h.id) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
+                            }
                         }
                     }
                 }

@@ -14,4 +14,48 @@
     <string name="blocked_count">Đã chặn: %1$d</string>
     <string name="empty_history">Chưa có lịch sử</string>
     <string name="empty_bookmarks">Chưa có dấu trang</string>
+
+    <!-- Navigation / chrome -->
+    <string name="back">Quay lại</string>
+    <string name="forward">Tiến tới</string>
+    <string name="menu">Menu</string>
+    <string name="secure">Kết nối bảo mật</string>
+    <string name="insecure">Kết nối không bảo mật</string>
+    <string name="stop">Dừng tải</string>
+    <string name="reload">Tải lại</string>
+    <string name="add_bookmark">Đánh dấu trang</string>
+    <string name="remove_bookmark">Bỏ dấu trang</string>
+
+    <!-- Home -->
+    <string name="shortcuts">Lối tắt</string>
+
+    <!-- History / Bookmarks -->
+    <string name="search_history">Tìm kiếm lịch sử</string>
+    <string name="search_bookmarks">Tìm kiếm dấu trang</string>
+    <string name="clear_all">Xóa toàn bộ</string>
+    <string name="edit_bookmark">Sửa tên dấu trang</string>
+    <string name="name">Tên</string>
+    <string name="save">Lưu</string>
+    <string name="cancel">Hủy</string>
+    <string name="edit">Sửa tên</string>
+    <string name="delete">Xóa</string>
+
+    <!-- Error overlay -->
+    <string name="renderer_gone">Tiến trình hiển thị đã dừng</string>
+    <string name="renderer_gone_hint">Đang khởi tạo lại. Nếu vẫn lỗi, hãy mở tab mới.</string>
+    <string name="load_failed">Không thể tải trang</string>
+    <string name="load_failed_hint">Kiểm tra kết nối mạng và thử lại.</string>
+    <string name="retry">Thử lại</string>
+    <string name="close">Đóng</string>
+
+    <!-- Settings -->
+    <string name="enable_adblock">Bật chặn quảng cáo</string>
+    <string name="adblock_settings">Cài đặt chặn quảng cáo</string>
+    <string name="whitelist">Danh sách trắng (whitelist)</string>
+    <string name="appearance_search">Giao diện &amp; Tìm kiếm</string>
+    <string name="data">Dữ liệu</string>
+    <string name="about_aeron">Về AERON</string>
+    <string name="theme">Giao diện</string>
+    <string name="search_engine">Công cụ tìm kiếm</string>
+    <string name="open_source">Mở kho mã nguồn</string>
 </resources>
