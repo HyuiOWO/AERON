@@ -148,7 +148,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Release version: $VERSION"
 
-      - name: Create versioned pre-release (if absent)
+      - name: Publish / refresh versioned release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -156,11 +156,14 @@ jobs:
           TAG="v${{ steps.version.outputs.version }}"
           APK=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — skipping."
-            exit 0
+            # Release already exists: replace its APK with this fresh build so the
+            # published artifact always carries the latest code (e.g. logo fixes).
+            echo "Release $TAG exists — replacing APK asset with the latest build."
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" \
+              --prerelease \
+              --title "AERON Browser ${{ steps.version.outputs.version }}" \
+              --notes "Automated debug build for version ${{ steps.version.outputs.version }} (commit ${{ github.sha }}). Universal debug APK (arm64-v8a + armeabi-v7a)." \
+              "$APK"
           fi
-          gh release create "$TAG" \
-            --prerelease \
-            --title "AERON Browser ${{ steps.version.outputs.version }}" \
-            --notes "Automated debug build for version ${{ steps.version.outputs.version }} (commit ${{ github.sha }}). Universal debug APK (arm64-v8a + armeabi-v7a)." \
-            "$APK"
