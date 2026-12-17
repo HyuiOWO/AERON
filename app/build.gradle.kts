@@ -106,9 +106,15 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
-    // NOTE: the JVM unit-test classpath already provides org.json via the mockable
-    // android.jar, so no extra dependency is needed (and adding one just adds a
-    // Maven Central download that can trip the transient 429 rate-limit).
+    // SessionSerializer (data/session) uses org.json (JSONObject/JSONArray). On the
+    // JVM unit-test classpath the only org.json present is the *mockable android.jar*
+    // stub, whose methods all throw RuntimeException("Stub!") — so decode() would
+    // throw, get swallowed to null, and the tests asserting a non-null result fail
+    // with an NPE. Pull in the real org.json library as an implementation dependency
+    // so it shadows the stub at test runtime (and compile time). It is tiny and is
+    // fetched through the cached Gradle dependencies, so the existing 429 retry in
+    // CI covers any transient download hiccup.
+    implementation("org.json:json:20231013")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }
