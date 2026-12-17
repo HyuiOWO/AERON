@@ -37,7 +37,6 @@ jobs:
         run: cargo install cargo-ndk
 
       - name: Set up Android SDK
-        continue-on-error: true
         run: |
           set -x
           export ANDROID_HOME=$HOME/android-sdk
@@ -55,12 +54,6 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo SDK_OK | tee -a /tmp/sdk.log
-
-      - name: Report SDK setup log
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh issue comment 1 --body-file /tmp/sdk.log
 
 
 

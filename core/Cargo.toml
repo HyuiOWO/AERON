@@ -32,6 +32,12 @@ adblock = { version = "0.8", default-features = false, features = ["embedded-dom
 uniffi = "0.27"
 # Robust URL parsing used for whitelist host matching.
 url = "2"
+# Pinned because `rmp-serde` 0.15.x (pulled in by uniffi 0.27) calls
+# `rmp::decode::read_data_*` helpers that were *removed* in rmp 0.8.12+.
+# rmp-serde 0.15.5 was built against rmp 0.8.11, which still exports them.
+# Without this pin the resolver selects rmp 0.8.15 and the core crate fails
+# to compile (`error[E0425]: cannot find function read_data_i8`).
+rmp = "=0.8.11"
 
 [profile.release]
 opt-level = 3
