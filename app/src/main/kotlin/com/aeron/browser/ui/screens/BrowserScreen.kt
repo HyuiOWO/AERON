@@ -95,7 +95,7 @@ fun BrowserScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp),
+                            .height(48.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

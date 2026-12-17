@@ -2,6 +2,7 @@ package com.aeron.browser.browser
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
@@ -91,6 +92,14 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     private fun createWebView(tab: Tab): WebView {
         val wv = WebView(context)
+        // Fill the host container in both dimensions. Without explicit MATCH_PARENT
+        // LayoutParams the WebView can be measured at the wrong size when it is
+        // (re)attached to the Compose AndroidView host — pages that rely on the
+        // full viewport (e.g. Speedometer) then render shifted / clipped.
+        wv.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
