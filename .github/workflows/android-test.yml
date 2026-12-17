@@ -34,7 +34,25 @@ jobs:
       # Clippy still runs and surfaces warnings in the build log for review; it
       # just no longer fails CI on them.
       - name: Clippy
-        run: cargo clippy --all-targets
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets 2>&1 | tee /tmp/clippy.log
+
+      - name: Report clippy log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "### Clippy output"
+            echo '```'
+            grep -nE "error|warning:|-->" /tmp/clippy.log | head -60 || true
+            echo '```'
+            echo "### Clippy log (tail)"
+            echo '```'
+            tail -n 60 /tmp/clippy.log
+            echo '```'
+          } | gh issue comment 1 --body-file - || true
 
       - name: Test
         run: cargo test
