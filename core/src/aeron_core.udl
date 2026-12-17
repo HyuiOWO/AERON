@@ -1,36 +1,18 @@
-// AERON Browser — UniFFI interface definition for the Rust core.
-//
-// This UDL describes the FFI surface exposed to Kotlin. It is consumed by
-// `uniffi::include_scaffolding!` at compile time and by `uniffi-bindgen`
-// to generate the Kotlin bindings at build time.
-//
-// Keep this file in sync with `src/lib.rs`.
-
 namespace aeron_core {
-    // Result of evaluating a single network request against the engine.
     dictionary BlockerResult {
-        boolean matched;     // True when an active blocking rule matched.
-        boolean important;   // True when an exception (`@@`) rule won.
+        boolean matched;
+        boolean important;
     };
 
-    // Thread-safe ad-blocking engine. One instance is shared across all
-    // browser tabs inside the Android app.
     interface AdblockEngine {
-        // Build an engine from a list of raw filter-rule lines
-        // (EasyList / uBlock Origin compatible).
         constructor(sequence<string> rules);
 
-        // Evaluate a network request. Returns whether it should be blocked.
-        // `request_type` uses adblock-rust vocabulary:
-        //   "document", "script", "image", "stylesheet", "font", "media",
-        //   "xmlhttprequest", "subdocument", "websocket", "ping", "other".
         BlockerResult check_network(string url, string source_url, string request_type);
 
         void add_to_whitelist(string domain);
         void remove_from_whitelist(string domain);
         boolean is_whitelisted(string domain);
 
-        // Number of requests blocked since the engine was created.
         i64 blocked_count();
         void reset_stats();
     };
