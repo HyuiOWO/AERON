@@ -1,5 +1,10 @@
 name: Android Build (Debug APK)
 
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
 on:
   push:
     branches: [main, arena/*]
