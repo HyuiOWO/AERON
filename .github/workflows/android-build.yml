@@ -72,7 +72,18 @@ jobs:
         run: gh issue comment 1 --body-file /tmp/rustbuild.log
 
       - name: Install uniffi-bindgen CLI
-        run: cargo install uniffi-bindgen-cli --version "0.27"
+        continue-on-error: true
+        run: |
+          set -x
+          cargo install uniffi-bindgen-cli --version "0.27" 2>&1 | tee /tmp/bindgen.log
+          echo "BINDGEN_INSTALL rc=${PIPESTATUS[0]}" | tee -a /tmp/bindgen.log
+
+      - name: Report uniffi-bindgen install log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue comment 1 --body-file /tmp/bindgen.log
+
 
       - name: Generate Kotlin bindings
         run: |
