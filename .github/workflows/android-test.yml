@@ -77,8 +77,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
+            echo "### Gradle compile errors"
+            echo '```'
+            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception in" /tmp/gradle_compile.log | head -80 || true
+            echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'
-            tail -n 200 /tmp/gradle_compile.log
+            tail -n 80 /tmp/gradle_compile.log
             echo '```'
           } | gh issue comment 1 --body-file -

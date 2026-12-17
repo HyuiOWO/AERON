@@ -95,9 +95,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
+            echo "### Gradle assemble errors"
+            echo '```'
+            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception in" /tmp/gradle_assemble.log | head -80 || true
+            echo '```'
             echo "### Gradle assemble log (tail)"
             echo '```'
-            tail -n 200 /tmp/gradle_assemble.log
+            tail -n 80 /tmp/gradle_assemble.log
             echo '```'
           } | gh issue comment 1 --body-file -
 
