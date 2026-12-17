@@ -40,10 +40,14 @@ fun AERONApp() {
     val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
     val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
 
-    val darkTheme = when (themeMode) {
-        "LIGHT" -> false
-        "DARK" -> true
-        else -> isSystemInDarkTheme()
+    // theme_mode is one of: SYSTEM | LIGHT | DARK | AMOLED.
+    // SYSTEM follows the device; in dark mode it uses the pure-black AMOLED look.
+    val systemDark = isSystemInDarkTheme()
+    val (darkTheme, amoled) = when (themeMode) {
+        "LIGHT" -> false to false
+        "DARK" -> true to false
+        "AMOLED" -> true to true
+        else -> systemDark to systemDark
     }
 
     // Keep the native blocker enabled flag in sync with the persisted setting.
@@ -57,7 +61,7 @@ fun AERONApp() {
         }
     }
 
-    AERONTheme(darkTheme = darkTheme) {
+    AERONTheme(darkTheme = darkTheme, amoled = amoled) {
         val nav = rememberNavController()
         NavHost(navController = nav, startDestination = Screen.Browser.route) {
             composable(Screen.Browser.route) {

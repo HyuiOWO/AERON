@@ -22,7 +22,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 object PrefKeys {
     val ADBLOCK_ENABLED = booleanPreferencesKey("adblock_enabled")
-    val THEME_MODE = stringPreferencesKey("theme_mode") // SYSTEM | LIGHT | DARK
+    val THEME_MODE = stringPreferencesKey("theme_mode") // SYSTEM | LIGHT | DARK | AMOLED
     val SEARCH_ENGINE = stringPreferencesKey("search_engine") // id from SearchEngines
     val JAVASCRIPT_ENABLED = booleanPreferencesKey("javascript_enabled")
     val WHITELIST = stringSetPreferencesKey("whitelist")

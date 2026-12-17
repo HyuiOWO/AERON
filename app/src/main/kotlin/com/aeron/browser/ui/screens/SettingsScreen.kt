@@ -78,7 +78,7 @@ fun SettingsScreen(
             Spacer8()
 
             SectionTitle(stringResource(R.string.appearance_search))
-            ClickableRow("Giao diện: ${themeLabel(themeMode)}") { showTheme = true }
+            ClickableRow(themeRowLabel(themeMode)) { showTheme = true }
             ClickableRow("Công cụ tìm kiếm: ${SearchEngines.byId(searchEngineId).name}") { showEngine = true }
             Spacer8()
 
@@ -96,7 +96,12 @@ fun SettingsScreen(
     if (showTheme) {
         SingleChoiceDialog(
             title = stringResource(R.string.theme),
-            options = listOf("SYSTEM" to "Hệ thống", "LIGHT" to "Sáng", "DARK" to "Tối (AMOLED)"),
+            options = listOf(
+                "SYSTEM" to stringResource(R.string.theme_system),
+                "LIGHT" to stringResource(R.string.theme_light),
+                "DARK" to stringResource(R.string.theme_dark),
+                "AMOLED" to stringResource(R.string.theme_amoled),
+            ),
             current = themeMode,
             onChoose = { settingsVm.setThemeMode(it); showTheme = false },
             onDismiss = { showTheme = false },
@@ -184,8 +189,13 @@ private fun SingleChoiceDialog(
     )
 }
 
-private fun themeLabel(mode: String): String = when (mode) {
-    "LIGHT" -> "Sáng"
-    "DARK" -> "Tối (AMOLED)"
-    else -> "Hệ thống"
+@Composable
+private fun themeRowLabel(mode: String): String {
+    val label = when (mode) {
+        "LIGHT" -> stringResource(R.string.theme_light)
+        "DARK" -> stringResource(R.string.theme_dark)
+        "AMOLED" -> stringResource(R.string.theme_amoled)
+        else -> stringResource(R.string.theme_system)
+    }
+    return stringResource(R.string.theme) + ": " + label
 }
