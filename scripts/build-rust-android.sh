@@ -28,15 +28,9 @@ TARGET_ARGS=""
 for t in $TARGETS; do TARGET_ARGS="$TARGET_ARGS -t $t"; done
 ( cd core && cargo ndk $TARGET_ARGS -o "../$OUT" build --release )
 
-echo ">> Generating Kotlin bindings from metadata"
-LIB="$OUT/arm64-v8a/libuniffi_aeron_core.so"
-if [ ! -f "$LIB" ]; then
-  # Fall back to the first available ABI if arm64 was not built.
-  LIB="$(find "$OUT" -name 'libuniffi_aeron_core.so' | head -n1)"
-fi
-# `uniffi-bindgen` must be installed separately: `cargo install uniffi-bindgen-cli --version 0.27`
-uniffi-bindgen generate --library "$LIB" --language kotlin --out-dir "$BINDINGS_TMP"
-
-mkdir -p app/src/main/kotlin/uniffi/aeron_core
-find "$BINDINGS_TMP" -name '*.kt' -exec cp {} app/src/main/kotlin/uniffi/aeron_core/ \;
-echo ">> Bindings written to app/src/main/kotlin/uniffi/aeron_core/"
+# NOTE: The `cargo ndk build` step above already generated the Kotlin bindings
+# via `core/build.rs` (which calls `uniffi_bindgen::generate_bindings`). There
+# is no separate `uniffi-bindgen` CLI step: the standalone `uniffi-bindgen-cli`
+# crate is not published for the 0.27.x series, so the `uniffi_bindgen` library
+# is invoked directly from the build script.
+echo ">> Bindings written to app/src/main/kotlin/uniffi/aeron_core/ (by core/build.rs)"

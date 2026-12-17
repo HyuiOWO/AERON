@@ -43,8 +43,10 @@ cargo build
 
 The Android app does not compile the Rust core itself; the CI pipeline
 (`.github/workflows/android-build.yml`) cross-compiles it for `arm64-v8a` and
-`armeabi-v7a`, generates the Kotlin bindings via `uniffi-bindgen`, and copies
-the resulting `.so` libraries + `.kt` file into the `app` module.
+`armeabi-v7a`. The Kotlin bindings are generated automatically by `build.rs`
+(which calls `uniffi_bindgen::generate_bindings`), writing the resulting `.so`
+libraries + `.kt` files into the `app` module. No separate `uniffi-bindgen` CLI
+install is needed (the `uniffi-bindgen-cli` crate is not published for 0.27.x).
 
 ## License
 

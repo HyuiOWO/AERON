@@ -57,16 +57,8 @@ jobs:
       - name: Build host lib for bindings
         working-directory: core
         run: cargo build
-
-      - name: Install uniffi-bindgen CLI
-        run: cargo install uniffi-bindgen-cli --version "0.27.3" --locked
-
-      - name: Generate Kotlin bindings
-        run: |
-          mkdir -p /tmp/aeron_bindings
-          uniffi-bindgen generate --library target/debug/libuniffi_aeron_core.so --language kotlin --out-dir /tmp/aeron_bindings
-          mkdir -p app/src/main/kotlin/uniffi/aeron_core
-          find /tmp/aeron_bindings -name '*.kt' -exec cp {} app/src/main/kotlin/uniffi/aeron_core/ \;
+        # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
+        # on every build, so no separate `uniffi-bindgen` CLI step is needed.
 
       - name: Install Gradle
         run: |

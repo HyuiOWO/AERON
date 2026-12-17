@@ -93,9 +93,11 @@ gradle :app:assembleDebug
 ### Build trên CI
 
 Push lên nhánh hoặc mở PR → workflow `android-build.yml` sẽ:
-tải SDK/NDK/Rust → cài Gradle + `uniffi-bindgen-cli` → build
-`libuniffi_aeron_core.so` (arm64-v8a, armeabi-v7a) → sinh bindings Kotlin →
-build APK debug → upload APK dưới dạng artifact.
+tải SDK/NDK/Rust → cài Gradle → build `libuniffi_aeron_core.so`
+(arm64-v8a, armeabi-v7a). Bindings Kotlin được sinh tự động bởi
+`core/build.rs` (gọi `uniffi_bindgen::generate_bindings`) → build APK debug →
+upload APK dưới dạng artifact. (Không cần cài `uniffi-bindgen-cli` — crate này
+không publish cho 0.27.x.)
 
 ## 5. Cách test
 

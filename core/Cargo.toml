@@ -46,6 +46,19 @@ rmp = "=0.8.11"
 # Required by `build.rs` to generate the UniFFI scaffolding from the UDL file.
 # `generate_scaffolding` is only exported when the `build` feature is enabled.
 uniffi = { version = "0.27", features = ["build"] }
+# The `uniffi_bindgen` library (used in `build.rs` to emit the Kotlin bindings).
+# This is the same toolchain the standalone `uniffi-bindgen` CLI wraps; we call
+# it directly because `uniffi-bindgen-cli` is not published for the 0.27.x
+# series. We do NOT pull the `cli` feature (no clap), keeping the dependency set
+# small and pinning `rmp` to 0.8.11 to avoid the rmp-serde API break described
+# above. `default-features = false` drops the optional `clap` dependency while
+# keeping the bindings backends (incl. Kotlin) enabled.
+uniffi_bindgen = { version = "=0.27.3", default-features = false }
+# Path type used by `uniffi_bindgen`; declared explicitly so `build.rs` can use
+# `Utf8PathBuf`. `=1.0.8` matches the version the UniFFI 0.27 CLI was built
+# against, so there is only ever one `camino` in the build graph (this is what
+# keeps `rmp` resolved to 0.8.11 and avoids the rmp 0.8.15 mismatch).
+camino = "=1.0.8"
 
 
 [profile.release]
