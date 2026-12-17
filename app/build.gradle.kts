@@ -15,8 +15,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -106,6 +106,9 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
+    // org.json on the JVM test classpath so the session serializer can be unit-tested
+    // without Robolectric (production code uses Android's bundled org.json).
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }

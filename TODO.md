@@ -11,7 +11,7 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 
 ## KẾ HOẠCH 8 PHẦN (ghi vào TODO ở PR đầu để không quên)
 
-- **PHẦN 1 — SỬA LỖI** *(đang thực hiện — PR này)*
+- **PHẦN 1 — SỬA LỖI** *(đã hoàn thành — phát hành 0.3.0)*
   - [x] Sửa Speedometer3.1 bị lệch lên trên / cắt nội dung (nghi WebView thiếu
         LayoutParams MATCH_PARENT cả 2 chiều; đã set trong `TabWebViewManager`).
         Kiểm tra kỹ khi bàn phím mở/đóng và chuyển tab.
@@ -51,30 +51,46 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 - [x] **Release `v0.2.0`** (trước kế hoạch 8 phần): 3 giao diện Light/Dark/AMOLED,
       adaptive icon + splash + logo cũ. Sau đó chuyển sang kế hoạch 8 phần với logo mới.
 
-## PHẦN 1 — đang thực hiện (PR này)
+## PHẦN 2 — đang thực hiện (PR này, phát hành 0.4.0)
+
+> **Ghi chú phiên này**: người dùng ủy quyền tự MERGE PR vào `main` và tự phát hành
+> `0.4.0` (không merge tay). Quy định này chỉ áp dụng cho phiên này, thay cho
+> "không push thẳng vào main" tạm thời. Vẫn giữ: 1 branch + 1 PR, MERGE chỉ sau khi
+> **mọi check CI xanh**, không tắt test / skip CI.
 
 ### Đã implement
-- [x] **Speedometer layout**: `TabWebViewManager.createWebView` set
-      `wv.layoutParams = MATCH_PARENT` cả 2 chiều (sửa nghi vấn lệch/cắt nội dung).
-- [x] **Thanh địa chỉ**: `ui/components/AddressBar.kt` dùng `BasicTextField` (thay
-      `TextField`), cao 48dp, lề ngang 8dp, 1 dòng; khi không focus chỉ hiện domain
-      (`UrlUtils.hostOf`), khi focus hiện URL đầy đủ và chọn hết (`onFocusChanged`).
-- [x] **Icon/splash/logo mới**: từ `branding/logo.png` mới (mark trên nền trong suốt),
-      sinh lại foreground (mark ~50dp/108dp) + monochrome (trắng) mọi mật độ, splash
-      (`logo_splash.png`), logo in-app (`logo.png`). Adaptive icon XML + background
-      `#0A0A0A` giữ nguyên.
-- [x] Bottom button bar `BrowserScreen` cao ~48dp.
-- [x] Bump version `0.3.0` (versionCode 3).
+- [x] **AddressBar fix focus**: `onFocusChanged` đặt `focused = fs.isFocused` (trước
+      đây không gán → luôn hiện domain). Chỉ navigate khi nhấn **Go** (`ImeAction.Go`);
+      không tự navigate khi mất focus.
+- [x] **Một `TextFieldValue` duy nhất** giữ qua mọi lần vẽ (không `remember(url)`),
+      không phá gõ tiếng Việt.
+- [x] **Gộp thanh địa chỉ + toolbar**: bình thường là `Row` Back · địa chỉ (weight) ·
+      Tab · Menu; Forward/Home/Reload vào menu thả xuống. Chạm địa chỉ → mở rộng toàn
+      chiều rộng, ẩn nút công cụ, hiện full URL + select-all, nằm sát trên bàn phím
+      (`imePadding`). Nút mở rộng: Thu gọn / X (xóa, giữ con trỏ) / Sao chép (snackbar).
+      Android Back khi mở rộng → thu gọn.
+- [x] **Khôi phục phiên**: lưu tab (url, title, selectedTabId) vào DataStore mỗi thay
+      đổi; khôi phục đúng trang khi mở lại; tab không chọn chỉ load khi chọn (lazy);
+      **không lưu tab ẩn danh**; sống sót swipe-to-kill. Thêm unit test cho save/restore.
+- [x] **Logo**: Home + About dùng `logo-home.png` (tối) / `logo-home-light.png` (sáng),
+      không hộp nền, ~120dp, nhận biết giao diện; About "Phiên bản 0.4.0".
+- [x] **Phát hành**: `versionName` 0.4.0 / `versionCode` 4; thêm
+      `.github/workflows/release.yml` build APK + tạo pre-release `v<versionName>` nếu
+      chưa có (có `workflow_dispatch`, quyền `contents: write`).
 
 ### Chưa kiểm thử trên thiết bị thật (ghi rõ)
-- [ ] Speedometer3.1 hiển thị đúng (không lệch/cắt) — **chưa chắc chắn đây là nguyên
-      nhân thật**; MATCH_PARENT là sửa chưa được xác nhận trên máy. Cần thử cả khi
-      bàn phím mở/đóng và chuyển tab.
-- [ ] Render adaptive icon trên launcher thật (mark nằm trong vùng an toàn, không bị mask cắt).
-- [ ] Splash chuyển sang Theme.AERON mượt, không nháy.
-- [ ] Logo trên Home/About đúng trên Light/Dark/AMOLED.
-- [ ] Thanh địa chỉ: domain đúng khi rảnh, full URL + select-all khi chạm; bàn phím hiện/ẩn không làm tràn/dịch.
-- [ ] Độ tương phản text.
+- [ ] **Focus/thanh địa chỉ**: domain đúng khi rảnh, full URL + select-all khi chạm;
+      bàn phím hiện/ẩn không tràn/dịch; gõ tiếng Việt composition không gãy; navigate
+      chỉ khi Go (không navigate khi mất focus).
+- [ ] **Gộp toolbar**: Forward/Home/Reload trong menu thả xuống hoạt động; nút Thu gọn /
+      X / Sao chép đúng; Android Back khi mở rộng thì thu gọn (không thoát/back trang).
+- [ ] **Khôi phục phiên**: tắt app (swipe-to-kill) rồi mở lại đúng các tab + tab đang
+      chọn; tab không chọn không load trước; tab ẩn danh không bị lưu/khôi phục.
+- [ ] **Logo**: `logo-home` / `logo-home-light` hiển thị đúng trên Light / Dark / AMOLED,
+      không hộp nền, không bị cắt; About đúng 0.4.0.
+- [ ] **release.yml**: tự build APK + tạo pre-release `v0.4.0` đính kèm APK khi push main
+      (chỉ khi chưa có); `workflow_dispatch` chạy được. APK này build trên runner GitHub
+      nên đính kèm được (sandbox không truy cập được artifact CDN).
 
 ## Lỗi / hạn chế hiện có
 
@@ -85,6 +101,9 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 
 ## Công việc tiếp theo
 
-1. Chờ CI xanh + người dùng merge PR PHẦN 1.
-2. Kiểm thử thực tế trên thiết bị thật (các mục chưa thử ở trên).
-3. Bắt đầu **PHẦN 2 — GIAO DIỆN** (trên cùng branch, PR mới).
+1. (Phiên này) Đợi **mọi check CI xanh** → tự MERGE PR vào `main`, rồi phát hành
+   `v0.4.0` (pre-release, đính kèm APK do `release.yml` build trên runner GitHub).
+2. Kiểm thử thực tế trên thiết bị thật (các mục chưa thử ở trên) — chưa có máy thật trong
+   sandbox, nên các mục này chưa xác nhận.
+3. Sau khi 0.4.0 ổn định, quay lại quy tắc 8 PHẦN bình thường (mỗi phần 1 PR, chờ người
+   dùng merge) cho các PHẦN tiếp theo.

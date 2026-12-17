@@ -3,6 +3,51 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.4.0] — PHẦN 2: Giao diện thanh địa chỉ, khôi phục phiên, logo & phát hành tự động
+
+Bản 0.4.0 gom nhóm nhiều cải tiến giao diện và hạ tầng phát hành vào một PR.
+
+### Giao diện thanh địa chỉ (AddressBar)
+- **Sửa lỗi focus**: `onFocusChanged` giờ đặt `focused = fs.isFocused` (trước đây
+  trường này không bao giờ được gán nên luôn hiện tên miền). Chỉ điều hướng khi nhấn
+  **Go** (`ImeAction.Go`); không tự điều hướng khi mất focus.
+- **Một state `TextFieldValue` duy nhất** giữ qua mọi lần vẽ (không tạo lại bằng
+  `remember(url)`), tránh phá cấu trúc gõ tiếng Việt (composition).
+- **Gộp thanh địa chỉ + toolbar thành một khối dưới cùng**: bình thường là một `Row`
+  gồm nút Back · trường địa chỉ (co giãn) · nút Tab · nút Menu. Forward/Home/Reload
+  được đưa vào menu thả xuống.
+- **Chạm vào địa chỉ mở rộng toàn chiều rộng**: ẩn nút công cụ, hiện URL đầy đủ +
+  chọn hết, khối nằm sát trên bàn phím (`imePadding` / `WindowInsets.ime`).
+- **Nút khi mở rộng**: Thu gọn (đóng bàn phím, không điều hướng) · X (xóa chữ, giữ con
+  trỏ) · Sao chép (copy URL, hiện snackbar "Đã sao chép").
+- **Android Back khi đang mở rộng → thu gọn** (không điều hướng / thoát).
+
+### Khôi phục phiên (Session restore)
+- Lưu danh sách tab (url, title, selectedTabId) vào DataStore **mỗi khi thay đổi**;
+  khôi phục lại đúng các trang khi mở lại app.
+- Tab không được chọn chỉ tải khi được chọn (lazy — `TabWebViewManager.getOrCreate`
+  tạo WebView và load url nếu có).
+- **Không bao giờ lưu tab ẩn danh.** Sống sót qua swipe-to-kill (chết tiến trình).
+
+### Logo
+- Home + About dùng `branding/logo-home.png` (nền tối) / `branding/logo-home-light.png`
+  (nền sáng), **không hộp nền**, cao ~120dp, nhận biết giao diện (sáng/tối/AMOLED).
+- Icon + splash vẫn dùng `branding/logo.png`. About cập nhật "Phiên bản 0.4.0".
+
+### Phát hành
+- `versionName` 0.4.0 / `versionCode` 4.
+- Thêm `.github/workflows/release.yml`: khi push vào `main`, nếu chưa có Release cho
+  `versionName` hiện tại thì build APK (Rust + Gradle, tái dùng các bước) và tạo
+  pre-release `v<versionName>` đính kèm APK. Có `workflow_dispatch`, quyền
+  `contents: write`.
+
+## [0.3.0] — PHẦN 1: Sửa lỗi (Speedometer, thanh địa chỉ 48dp)
+- Sửa Speedometer3.1 bị lệch/cắt nội dung (WebView thiếu `LayoutParams` MATCH_PARENT
+  hai chiều trong `TabWebViewManager.createWebView`).
+- Thanh địa chỉ ~48dp, lề ngang 8dp, `BasicTextField`, 1 dòng; không focus chỉ hiện
+  tên miền, chạm vào hiện URL đầy đủ và chọn hết.
+- Icon, splash, logo trong app giữ nguyên từ `branding/logo.png` trên main.
+
 ## [0.2.0] — đang phát triển (4-wave upgrade)
 
 Bản 0.2.0 là một đợt nâng cấp lớn, chia làm 4 giai đoạn (wave), mỗi giai đoạn một
