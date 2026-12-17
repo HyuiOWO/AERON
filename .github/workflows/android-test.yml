@@ -40,19 +40,12 @@ jobs:
 
       - name: Report clippy log
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          {
-            echo "### Clippy output"
-            echo '```'
-            grep -nE "error|warning:|-->" /tmp/clippy.log | head -60 || true
-            echo '```'
-            echo "### Clippy log (tail)"
-            echo '```'
-            tail -n 60 /tmp/clippy.log
-            echo '```'
-          } | gh issue comment 1 --body-file - || true
+          # Emit the clippy log as a GitHub error annotation (newlines escaped
+          # as %0A) so it is readable via the check-run annotations API even
+          # when gh issue comment is rate-limited.
+          LOG=$(tr '\n' '%0A' < /tmp/clippy.log | head -c 6000)
+          echo "::error::CLIPPY_LOG ${LOG}"
 
       - name: Test
         run: cargo test
