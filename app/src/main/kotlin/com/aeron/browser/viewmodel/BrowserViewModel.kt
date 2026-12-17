@@ -51,6 +51,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     var blockedCount = mutableStateOf(0L)
         private set
 
+    /**
+     * Bumped whenever a tab's WebView must be rebuilt from scratch (e.g. its
+     * renderer died). Used as part of the Compose `key` for the AndroidView so
+     * the dead view is replaced with a fresh one.
+     */
+    var webViewGeneration = mutableStateOf(0)
+        private set
+
     val currentTab: Tab?
         get() = tabs.firstOrNull { it.id == currentTabId.value }
 
@@ -126,8 +134,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     // --- TabWebViewManager.BrowserEvents ---
     override fun onUrlChanged(tabId: String, url: String) {
+        // A new page is starting to load, so any previous error overlay can go.
+        if (tabId == currentTabId.value) loadError.value = null
         updateTab(tabId) { it.copy(url = url) }
         if (tabId == currentTabId.value) syncNavigationState()
+    }
+
+    override fun onRenderProcessGone(tabId: String) {
+        if (tabId == currentTabId.value) {
+            loadError.value = "render_gone"
+            // Force the AndroidView to rebuild with a fresh WebView. getOrCreate
+            // will create a new one because onRenderProcessGone already removed
+            // the dead instance from the manager.
+            webViewGeneration.value++
+        }
     }
 
     override fun onTitleChanged(tabId: String, title: String) {

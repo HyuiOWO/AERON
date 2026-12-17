@@ -96,7 +96,11 @@ dependencies {
 
     // JNA runtime required by the UniFFI-generated Kotlin bindings that call
     // into the Rust core (com.sun.jna.*). Version must be >= 5.12.0 per UniFFI.
-    implementation("net.java.dev.jna:jna:5.14.0")
+    // On Android JNA MUST be the AAR variant: the plain JAR ships no native
+    // libjnidispatch.so, so UniFFI's first call into the Rust core would throw
+    // UnsatisfiedLinkError at runtime and crash the app on real devices. The
+    // AAR bundles libjnidispatch for every ABI we ship.
+    implementation("net.java.dev.jna:jna:5.14.0@aar")
 
     // Tests
     testImplementation("junit:junit:4.13.2")
