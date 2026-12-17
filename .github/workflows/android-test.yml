@@ -88,7 +88,14 @@ jobs:
       - name: Compile debug
         run: |
           set -o pipefail
-          gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log
+          for i in 1 2 3 4 5; do
+            if gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log; then
+              exit 0
+            fi
+            echo "::warning::compileDebugKotlin attempt $i failed (likely a transient Maven Central 429); retrying..."
+            sleep $((i * 15))
+          done
+          exit 1
 
       - name: Report gradle log
         if: always()
@@ -98,7 +105,7 @@ jobs:
           {
             echo "### Gradle compile errors"
             echo '```'
-            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception in" /tmp/gradle_compile.log | head -80 || true
+            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
             echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'
