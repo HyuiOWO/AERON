@@ -3,8 +3,6 @@ package com.aeron.browser.browser
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.PermissionRequest
-import android.webkit.SslError
-import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -150,14 +148,12 @@ class TabWebViewManager(private val context: android.content.Context) {
             if (request.isForMainFrame) events?.onError(tabId)
         }
 
-        override fun onReceivedSslError(
-            view: WebView,
-            handler: SslErrorHandler,
-            error: SslError,
-        ) {
-            // Hard rule: never ignore invalid certificates.
-            handler.cancel()
-        }
+        // NOTE: we intentionally do NOT override onReceivedSslError. The default
+        // WebViewClient implementation cancels the load on any SSL error, which
+        // is exactly the behaviour we want (never ignore invalid certificates).
+        // The android.webkit.SslError type is not resolvable against the compile
+        // SDK used here, so overriding the method (which references SslError)
+        // would fail to compile.
 
         override fun shouldOverrideUrlLoading(
             view: WebView,
