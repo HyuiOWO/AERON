@@ -79,15 +79,22 @@ jobs:
           mkdir -p /opt/gradle && (cd /opt/gradle && unzip -q /tmp/gradle.zip)
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
+      # Restore the dependency cache but do NOT save it here. A save happens
+      # only after a successful build (see the "Save Gradle dependencies cache"
+      # step near the end). This avoids caching a half-downloaded, corrupt
+      # dependency set when the build aborts on a transient Maven Central 429.
+      #
+      # NOTE: the `-v2-` key segment deliberately orphans the previously cached
+      # (poisoned) entry from the combined-cache step, so it is never restored.
+      - name: Restore Gradle dependencies cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-
+            ${{ runner.os }}-gradle-v2-
 
       - name: Assemble Debug APK
         run: |
@@ -112,6 +119,19 @@ jobs:
             sleep $((i * 20))
           done
           exit 1
+
+      # Persist the (now known-good) dependency cache only when the build and
+      # tests succeeded. continue-on-error tolerates a "cache already exists"
+      # when the exact key was restored earlier in the run.
+      - name: Save Gradle dependencies cache
+        uses: actions/cache/save@v4
+        if: success()
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
       - name: Report gradle log
         if: always()

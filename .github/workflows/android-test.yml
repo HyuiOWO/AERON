@@ -85,15 +85,19 @@ jobs:
           mkdir -p /opt/gradle && (cd /opt/gradle && unzip -q /tmp/gradle.zip)
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
+      # Restore the dependency cache but do NOT save it here. Saving happens
+      # only after a successful compile (see the "Save Gradle dependencies
+      # cache" step below) so a half-downloaded, corrupt set is never cached.
+      # The `-v2-` segment orphans the previously poisoned cache entry.
+      - name: Restore Gradle dependencies cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-
+            ${{ runner.os }}-gradle-v2-
 
       - name: Compile debug
         run: |
@@ -106,6 +110,16 @@ jobs:
             sleep $((i * 20))
           done
           exit 1
+
+      - name: Save Gradle dependencies cache
+        uses: actions/cache/save@v4
+        if: success()
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
       - name: Report gradle log
         if: always()
