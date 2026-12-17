@@ -1,7 +1,7 @@
 name: Android Build (Debug APK)
 
 permissions:
-  contents: read
+  contents: write
   issues: write
   pull-requests: write
 
@@ -125,3 +125,25 @@ jobs:
           name: aeron-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish Pre-release with APK
+        # The sandbox cannot reach uploads.github.com, so only the GitHub-hosted
+        # runner can attach the APK. It builds AND publishes here on push to
+        # main. The tag is refreshed each run so the release always carries the
+        # latest APK.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="aeron-debug-prerelease"
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          for attempt in 1 2 3; do
+            gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+            sleep 3
+            if gh release create "$TAG"               --prerelease               --title "AERON Debug APK (pre-release)"               --notes "Automated debug build from ${{ github.sha }} (branch ${{ github.ref_name }}). Universal debug APK (arm64-v8a + armeabi-v7a). Produced by the Android Build workflow."               "$APK"; then
+              echo "Created pre-release $TAG"
+              break
+            fi
+            sleep 3
+          done

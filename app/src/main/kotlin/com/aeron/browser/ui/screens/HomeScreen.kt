@@ -1,33 +1,31 @@
 package com.aeron.browser.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -35,13 +33,21 @@ import com.aeron.browser.R
 import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
 
+private data class Shortcut(val name: String, val url: String, val icon: ImageVector)
+
+private val SHORTCUTS = listOf(
+    Shortcut("Google", "google.com", Icons.Filled.Search),
+    Shortcut("YouTube", "youtube.com", Icons.Filled.PlayCircle),
+    Shortcut("Wikipedia", "wikipedia.org", Icons.Filled.MenuBook),
+    Shortcut("GitHub", "github.com", Icons.Filled.Code),
+)
+
 @Composable
 fun HomeScreen(
     nav: NavHostController,
     browserVm: BrowserViewModel,
     bookmarkVm: BookmarkViewModel,
 ) {
-    var query by remember { mutableStateOf("") }
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
     Column(
@@ -51,7 +57,7 @@ fun HomeScreen(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(32.dp))
         Text(
             "AERON",
             style = MaterialTheme.typography.displaySmall,
@@ -63,30 +69,59 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(32.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.address_hint)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                if (query.isNotBlank()) browserVm.navigate(query)
-            }),
+
+        // Square shortcut grid: icon tile + short name, single line (no wrap).
+        Text(
+            stringResource(R.string.shortcuts),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
         )
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(112.dp),
+            userScrollEnabled = false,
         ) {
-            listOf("google.com", "youtube.com", "wikipedia.org", "github.com").forEach {
-                OutlinedButton(onClick = { browserVm.navigate(it) }) {
-                    Text(it)
+            gridItems(SHORTCUTS) { s ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { browserVm.navigate(s.url) }
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(52.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                s.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        s.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+
         if (bookmarks.isNotEmpty()) {
+            Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.bookmarks),
                 style = MaterialTheme.typography.titleMedium,
@@ -98,7 +133,7 @@ fun HomeScreen(
                 items(bookmarks.take(12)) { b ->
                     SuggestionChip(
                         onClick = { browserVm.navigate(b.url) },
-                        label = { Text(b.title.ifBlank { b.url }) },
+                        label = { Text(b.title.ifBlank { b.url }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.padding(end = 8.dp),
                     )
                 }

@@ -5,16 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
+import com.aeron.browser.ui.Screen
 import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarksScreen(
     nav: NavHostController,
@@ -41,53 +38,66 @@ fun BookmarksScreen(
     var editingUrl by remember { mutableStateOf<String?>(null) }
     var editingTitle by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = bookmarkVm::setQuery,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Tìm kiếm dấu trang") },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.bookmarks)) },
+                navigationIcon = {
+                    IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
             )
-        }
-
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.empty_bookmarks), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        },
+    ) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(items, key = { it.url }) { b ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                browserVm.navigate(b.url)
-                                nav.popBackStack()
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = bookmarkVm::setQuery,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.search_bookmarks)) },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                )
+            }
+
+            if (items.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.empty_bookmarks), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(items, key = { it.url }) { b ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    browserVm.navigate(b.url)
+                                    nav.popBackStack()
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(b.title.ifBlank { b.url }, style = MaterialTheme.typography.bodyLarge)
+                                Text(b.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(b.title.ifBlank { b.url }, style = MaterialTheme.typography.bodyLarge)
-                            Text(b.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                        IconButton(onClick = {
-                            editingUrl = b.url
-                            editingTitle = b.title
-                        }) { Icon(Icons.Filled.Edit, contentDescription = "Sửa tên") }
-                        IconButton(onClick = { bookmarkVm.remove(b.url) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Xóa dấu trang")
+                            IconButton(onClick = {
+                                editingUrl = b.url
+                                editingTitle = b.title
+                            }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit)) }
+                            IconButton(onClick = { bookmarkVm.remove(b.url) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
+                            }
                         }
                     }
                 }
@@ -98,22 +108,22 @@ fun BookmarksScreen(
     if (editingUrl != null) {
         AlertDialog(
             onDismissRequest = { editingUrl = null },
-            title = { Text("Sửa tên dấu trang") },
+            title = { Text(stringResource(R.string.edit_bookmark)) },
             text = {
                 OutlinedTextField(
                     value = editingTitle,
                     onValueChange = { editingTitle = it },
                     singleLine = true,
-                    label = { Text("Tên") },
+                    label = { Text(stringResource(R.string.name)) },
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     editingUrl?.let { bookmarkVm.updateTitle(it, editingTitle) }
                     editingUrl = null
-                }) { Text("Lưu") }
+                }) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = { editingUrl = null }) { Text("Hủy") } },
+            dismissButton = { TextButton(onClick = { editingUrl = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
