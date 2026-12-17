@@ -1,19 +1,20 @@
 namespace aeron_core {
-    dictionary BlockerResult {
-        boolean matched;
-        boolean important;
-    };
+};
 
-    interface AdblockEngine {
-        constructor(sequence<string> rules);
+dictionary BlockerResult {
+    boolean matched;
+    boolean important;
+};
 
-        BlockerResult check_network(string url, string source_url, string request_type);
+interface AdblockEngine {
+    constructor(sequence<string> rules);
 
-        void add_to_whitelist(string domain);
-        void remove_from_whitelist(string domain);
-        boolean is_whitelisted(string domain);
+    BlockerResult check_network(string url, string source_url, string request_type);
 
-        i64 blocked_count();
-        void reset_stats();
-    };
+    void add_to_whitelist(string domain);
+    void remove_from_whitelist(string domain);
+    boolean is_whitelisted(string domain);
+
+    i64 blocked_count();
+    void reset_stats();
 };
