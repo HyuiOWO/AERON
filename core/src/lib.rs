@@ -62,10 +62,18 @@ impl AdblockEngine {
     /// The whitelist is checked first: if the request's `source_url` host (or
     /// any of its parent domains) is whitelisted, the request is always
     /// allowed regardless of the rules.
-    pub fn check_network(&self, url: &str, source_url: &str, request_type: &str) -> BlockerResult {
+    ///
+    /// Note: the UniFFI UDL `string` type maps to an owned `String`, so these
+    /// parameters are `String` (not `&str`) to match the generated scaffolding.
+    pub fn check_network(
+        &self,
+        url: String,
+        source_url: String,
+        request_type: String,
+    ) -> BlockerResult {
         {
             let wl = self.whitelist.lock().unwrap();
-            if is_whitelisted_host(source_url, &wl) {
+            if is_whitelisted_host(&source_url, &wl) {
                 return BlockerResult {
                     matched: false,
                     important: false,
@@ -75,7 +83,7 @@ impl AdblockEngine {
 
         // Build a `Request`. If the URL cannot be parsed we allow the request
         // through rather than risk silently blocking legitimate traffic.
-        let request = match adblock::request::Request::new(url, source_url, request_type) {
+        let request = match adblock::request::Request::new(&url, &source_url, &request_type) {
             Ok(r) => r,
             Err(_) => return BlockerResult { matched: false, important: false },
         };
