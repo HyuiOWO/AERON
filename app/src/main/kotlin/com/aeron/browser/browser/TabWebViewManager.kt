@@ -1,0 +1,191 @@
+package com.aeron.browser.browser
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.aeron.browser.AERONApplication
+import com.aeron.browser.data.settings.SettingsDataStore
+import com.aeron.browser.model.Tab
+import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Owns one [WebView] per [Tab]. WebViews are created lazily and kept alive
+ * (detached from the view tree when their tab is not visible) so that each
+ * tab preserves its own back/forward history and scroll position.
+ *
+ * The active WebView is attached to the Compose tree via [getOrCreate]; the
+ * manager keeps the others around until their tab is closed.
+ */
+class TabWebViewManager(private val context: android.content.Context) {
+
+    /** Callbacks used to push WebView events back into the UI state. */
+    interface BrowserEvents {
+        fun onUrlChanged(tabId: String, url: String)
+        fun onTitleChanged(tabId: String, title: String)
+        fun onProgress(tabId: String, progress: Int)
+        fun onPageFinished(tabId: String, url: String)
+        fun onError(tabId: String)
+    }
+
+    private val webViews = ConcurrentHashMap<String, WebView>()
+    @Volatile var events: BrowserEvents? = null
+
+    fun getOrCreate(tab: Tab): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
+
+    /** Navigate a tab to [url], creating its WebView if needed. */
+    fun load(tab: Tab, url: String) {
+        val existing = webViews[tab.id]
+        if (existing == null) {
+            webViews[tab.id] = createWebView(tab.copy(url = url))
+        } else {
+            existing.loadUrl(url)
+        }
+    }
+
+    fun webView(tabId: String): WebView? = webViews[tabId]
+
+    fun goBack(id: String) {
+        webViews[id]?.takeIf { it.canGoBack() }?.goBack()
+    }
+
+    fun goForward(id: String) {
+        webViews[id]?.takeIf { it.canGoForward() }?.goForward()
+    }
+
+    fun reload(id: String) = webViews[id]?.reload()
+    fun stopLoading(id: String) = webViews[id]?.stopLoading()
+
+    fun canGoBack(id: String): Boolean = webViews[id]?.canGoBack() ?: false
+    fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
+
+    /** Inject JavaScript into a tab's WebView (used for "find in page"). */
+    fun findAllAsync(id: String, query: String) = webViews[id]?.findAllAsync(query)
+    fun clearMatches(id: String) = webViews[id]?.clearMatches()
+
+    fun destroy(tabId: String) {
+        webViews.remove(tabId)?.destroy()
+    }
+
+    fun destroyAll() {
+        webViews.values.forEach { it.destroy() }
+        webViews.clear()
+    }
+
+    private fun createWebView(tab: Tab): WebView {
+        val wv = WebView(context)
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            // Privacy: don't let pages autoplay media, don't save form data.
+            mediaPlaybackRequiresUserGesture = true
+            saveFormData = false
+            // Allow HTTPS pages to load mixed insecure content only in
+            // compatibility mode (warns, but does not silently upgrade).
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            cacheMode = WebSettings.LOAD_DEFAULT
+            // Keep the system UA for maximum site compatibility.
+        }
+        wv.webViewClient = makeClient(tab.id)
+        wv.webChromeClient = makeChromeClient(tab.id)
+        wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            (context.applicationContext as? AERONApplication)
+                ?.onDownloadRequested(url, userAgent, contentDisposition, mimeType)
+        }
+        if (tab.url.isNotBlank()) wv.loadUrl(tab.url)
+        return wv
+    }
+
+    private fun makeClient(tabId: String) = object : WebViewClient() {
+
+        override fun shouldInterceptRequest(
+            view: WebView,
+            request: WebResourceRequest,
+        ): WebResourceResponse? {
+            // NOTE: WebView does not reliably expose the initiator/source URL or
+            // resource type for sub-resource requests. We use the page's current
+            // URL as the source and "other" as the type — this catches the vast
+            // majority of third-party ad/tracker domains but is not perfect
+            // (see README "Known limitations"). Service-worker fetches and some
+            // preloaded requests are not observable here at all.
+            if (!AdblockManager.adblockEnabled) return null
+            val url = request.url.toString()
+            val source = view.url ?: url
+            val type = if (request.isForMainFrame) "document" else "other"
+            return if (AdblockManager.shouldBlock(url, source, type)) {
+                WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            } else {
+                null
+            }
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            url?.let { events?.onUrlChanged(tabId, it) }
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            url?.let { events?.onPageFinished(tabId, it) }
+        }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: WebResourceError,
+        ) {
+            if (request.isForMainFrame) events?.onError(tabId)
+        }
+
+        // NOTE: we intentionally do NOT override onReceivedSslError. The default
+        // WebViewClient implementation cancels the load on any SSL error, which
+        // is exactly the behaviour we want (never ignore invalid certificates).
+        // The android.webkit.SslError type is not resolvable against the compile
+        // SDK used here, so overriding the method (which references SslError)
+        // would fail to compile.
+
+        override fun shouldOverrideUrlLoading(
+            view: WebView,
+            request: WebResourceRequest,
+        ): Boolean = false
+    }
+
+    private fun makeChromeClient(tabId: String) = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            events?.onProgress(tabId, newProgress)
+        }
+
+        override fun onReceivedTitle(view: WebView, title: String?) {
+            title?.let { events?.onTitleChanged(tabId, it) }
+        }
+
+        // Privacy: never auto-grant camera / microphone / geolocation.
+        override fun onPermissionRequest(request: PermissionRequest) {
+            request.deny()
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String?,
+            callback: android.webkit.GeolocationPermissions.Callback?,
+        ) {
+            callback?.invoke(origin, false, false)
+        }
+    }
+}
+
+/** Helper used by download handling. */
+fun sanitizeFileName(url: String): String {
+    val last = Uri.parse(url).lastPathSegment ?: "aeron_download"
+    return last.replace(Regex("[^\\w.\\-]"), "_").ifEmpty { "aeron_download" }
+}

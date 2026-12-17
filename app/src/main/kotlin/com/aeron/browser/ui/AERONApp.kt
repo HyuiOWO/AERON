@@ -1,0 +1,78 @@
+package com.aeron.browser.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.aeron.browser.AERONApplication
+import com.aeron.browser.DeepLinkHandler
+import com.aeron.browser.browser.AdblockManager
+import com.aeron.browser.ui.screens.AboutScreen
+import com.aeron.browser.ui.screens.AdblockSettingsScreen
+import com.aeron.browser.ui.screens.BookmarksScreen
+import com.aeron.browser.ui.screens.BrowserScreen
+import com.aeron.browser.ui.screens.DownloadsScreen
+import com.aeron.browser.ui.screens.HistoryScreen
+import com.aeron.browser.ui.screens.SettingsScreen
+import com.aeron.browser.ui.screens.TabsScreen
+import com.aeron.browser.ui.screens.WhitelistScreen
+import com.aeron.browser.ui.theme.AERONTheme
+import com.aeron.browser.viewmodel.AdblockViewModel
+import com.aeron.browser.viewmodel.BookmarkViewModel
+import com.aeron.browser.viewmodel.BrowserViewModel
+import com.aeron.browser.viewmodel.HistoryViewModel
+import com.aeron.browser.viewmodel.SettingsViewModel
+
+@Composable
+fun AERONApp() {
+    val settingsVm: SettingsViewModel = viewModel()
+    val browserVm: BrowserViewModel = viewModel()
+    val historyVm: HistoryViewModel = viewModel()
+    val bookmarkVm: BookmarkViewModel = viewModel()
+    val adblockVm: AdblockViewModel = viewModel()
+
+    val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
+    val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
+
+    val darkTheme = when (themeMode) {
+        "LIGHT" -> false
+        "DARK" -> true
+        else -> isSystemInDarkTheme()
+    }
+
+    // Keep the native blocker enabled flag in sync with the persisted setting.
+    LaunchedEffect(adblockEnabled) { AdblockManager.setEnabled(adblockEnabled) }
+
+    // Open URLs launched from outside the app (e.g. clicking a link).
+    LaunchedEffect(Unit) {
+        DeepLinkHandler.pendingUrl?.let {
+            browserVm.navigate(it)
+            DeepLinkHandler.pendingUrl = null
+        }
+    }
+
+    AERONTheme(darkTheme = darkTheme) {
+        val nav = rememberNavController()
+        NavHost(navController = nav, startDestination = Screen.Browser.route) {
+            composable(Screen.Browser.route) {
+                BrowserScreen(nav, browserVm, adblockVm, bookmarkVm)
+            }
+            composable(Screen.Tabs.route) { TabsScreen(nav, browserVm) }
+            composable(Screen.History.route) { HistoryScreen(nav, historyVm, browserVm) }
+            composable(Screen.Bookmarks.route) { BookmarksScreen(nav, bookmarkVm, browserVm) }
+            composable(Screen.Settings.route) { SettingsScreen(nav, settingsVm) }
+            composable(Screen.Adblock.route) {
+                AdblockSettingsScreen(nav, adblockVm, adblockEnabled, settingsVm::setAdblockEnabled)
+            }
+            composable(Screen.Whitelist.route) { WhitelistScreen(adblockVm) }
+            composable(Screen.Downloads.route) { DownloadsScreen() }
+            composable(Screen.About.route) { AboutScreen(nav, browserVm) }
+        }
+    }
+}

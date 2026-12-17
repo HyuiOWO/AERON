@@ -1,0 +1,113 @@
+name: Android Build (Debug APK)
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+on:
+  push:
+    branches: [main, arena/*]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
+          bash /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
+          source "$HOME/.cargo/env"
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk
+
+      - name: Set up Android SDK
+        run: |
+          set -x
+          export ANDROID_HOME=$HOME/android-sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip 2>&1 | tee /tmp/sdk.log
+          unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools" 2>&1 | tee -a /tmp/sdk.log
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | sdkmanager --licenses 2>&1 | tee -a /tmp/sdk.log
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" 2>&1 | tee -a /tmp/sdk.log
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo SDK_OK | tee -a /tmp/sdk.log
+
+
+
+      - name: Build Rust core for Android
+        working-directory: core
+        run: |
+          set -x
+          set -o pipefail
+          # `build.rs` regenerates the Rust scaffolding (src/aeron_core.udl ->
+          # OUT_DIR) and the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
+          # on every build, so no separate `uniffi-bindgen` CLI step is needed.
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log
+
+      - name: Report rust build log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue comment 1 --body-file /tmp/rustbuild.log || true
+
+      - name: Install Gradle
+        run: |
+          curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+          mkdir -p /opt/gradle && (cd /opt/gradle && unzip -q /tmp/gradle.zip)
+          echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
+
+      - name: Assemble Debug APK
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log
+
+      - name: Report gradle log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "### Gradle assemble errors"
+            echo '```'
+            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception in" /tmp/gradle_assemble.log | head -80 || true
+            echo '```'
+            echo "### Gradle assemble log (tail)"
+            echo '```'
+            tail -n 80 /tmp/gradle_assemble.log
+            echo '```'
+          } | gh issue comment 1 --body-file - || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aeron-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
