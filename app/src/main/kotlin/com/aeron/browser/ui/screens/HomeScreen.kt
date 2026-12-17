@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
+import com.aeron.browser.ui.theme.AERONBackground
+import com.aeron.browser.ui.theme.AERONRadius
+import com.aeron.browser.ui.theme.AERONSpace
 import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
 
@@ -59,18 +64,28 @@ fun HomeScreen(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(32.dp))
-        Text(
-            "AERON",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Spacer(Modifier.height(AERONSpace.XXL))
+        Surface(
+            shape = RoundedCornerShape(AERONRadius.XL),
+            color = AERONBackground,
+            modifier = Modifier.size(112.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Image(
+                    painter = painterResource(R.drawable.logo),
+                    contentDescription = stringResource(R.string.app_name),
+                    modifier = Modifier.size(72.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(AERONSpace.M))
         Text(
             "Nhẹ · Nhanh · Riêng tư · Không quảng cáo",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(AERONSpace.XXL))
 
         // Square shortcut grid: icon tile + short name, single line (no wrap).
         Text(

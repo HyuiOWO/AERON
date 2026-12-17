@@ -5,4 +5,13 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorEdgeEffect">@android:color/white</item>
     </style>
+
+    <!-- Splash screen shown on cold start while the Rust core / UI initialise.
+         The animated icon is the AERON mark on a transparent canvas; the
+         background matches the adaptive-icon background (brand near-black). -->
+    <style name="Theme.AERON.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/logo_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.AERON</item>
+    </style>
 </resources>

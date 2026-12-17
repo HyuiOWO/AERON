@@ -2,6 +2,25 @@
 
 Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà không phân tích lại.
 
+## Kế hoạch 4 giai đoạn (4-wave upgrade plan)
+
+Mỗi giai đoạn = 1 branch + 1 PR. **Không** push trực tiếp lên `main`. Chỉ chuyển
+giai đoạn tiếp theo khi GitHub Actions xanh VÀ người dùng đã merge PR giai đoạn trước.
+Không có nút/b tính năng giả (theo AGENTS.md §3). Giữ nguyên các tính năng đang chạy
+(duyệt web, tab, lịch sử, dấu trang, lõi chặn quảng cáo, cài đặt).
+
+- **Wave 1 — Logo & nền tảng UI** (branch hiện tại): dùng logo đúng nguyên gốc,
+  adaptive icon (foreground/background/monochrome), splash screen, logo trên
+  Home/About/README, bảng màu chung trích xuất từ logo, 3 giao diện Light/Dark/AMOLED.
+- **Wave 2 — Thiết kế lại UI**: thanh địa chỉ ~52dp, gợi ý, badge shield chặn quảng
+  cáo mỗi trang, bottom bar ẩn/hiện khi cuộn, lưới tab 2 cột, bottom-sheet menu,
+  Home với shortcut favicon thật, gợi ý địa chỉ từ lịch sử/dấu trang, animation mượt.
+- **Wave 3 — Tính năng**: tìm trong trang, máy tính, chia sẻ trang, pull-to-reload,
+  fullscreen video, upload file, long-press link/image, chặn popup, quyền website
+  (camera/mic/vị trí), khôi phục tab khi mở lại, tab ẩn danh cách ly.
+- **Wave 4 — Chặn quảng cáo**: tải + tự cập nhật EasyList/EasyPrivacy/ABPVN, lọc
+  cosmetic qua adblock-rust, cache engine để mở app nhanh.
+
 ## Đã hoàn thành
 
 - [x] Phân tích môi trường, xác nhận quyền GitHub và repository `HyuiOWO/AERON`.
@@ -16,7 +35,7 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
       - Trang chủ, xử lý lỗi kết nối.
       - Lịch sử (Room/SQLite): xem, xóa mục, xóa toàn bộ, tìm kiếm.
       - Dấu trang: thêm/xóa, sửa tên, tìm kiếm, mở.
-      - Cài đặt: giao diện (Hệ thống/Sáng/Tối AMOLED), công cụ tìm kiếm.
+      - Cài đặt: giao diện (Hệ thống/Sáng/Tối/Tối AMOLED), công cụ tìm kiếm.
       - Chặn quảng cáo: bật/tắt, thống kê số bị chặn, danh sách trắng, cập nhật
         danh sách lọc từ URL.
       - Tải xuống qua hệ thống DownloadManager.
@@ -26,9 +45,31 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
       (Rust tests + clippy + compile check).
 - [x] Tài liệu: AGENTS.md, README.md, THIRD_PARTY_LICENSES.md, LICENSE (MPL-2.0).
 
+## Giai đoạn hiện tại — Wave 1 (đã implement, chờ PR + CI xanh + merge)
+
+- [x] Thêm `branding/logo.png` (bản gốc đúng nguyên gốc từ người dùng).
+- [x] Adaptive icon: foreground (mark trong vùng an toàn) + background `#0A0A0A`
+      + monochrome (ảnh silhouette trắng) cho mọi mật độ (mdpi→xxxhdpi).
+- [x] Splash screen qua `androidx.core:core-splashscreen`; logo hiển thị khi khởi động.
+- [x] Logo trên Home screen + About screen (trong tile tối cố định để luôn thấy).
+- [x] README: ảnh logo + ghi chú 4 giao diện.
+- [x] Bảng màu chung trích xuất từ logo (đen/trắng/xám) + accent teal; token
+      corner-radius / spacing chung (`ui/theme/Tokens.kt`).
+- [x] 3 giao diện: Light / Dark (gần đen) / AMOLED (đen tuyền). Thêm mode `AMOLED`
+      vào `theme_mode` (SYSTEM|LIGHT|DARK|AMOLED).
+- [x] Bump version `0.2.0` (versionCode 2).
+
+### Chưa kiểm thử trên thiết bị thật (Wave 1)
+- [ ] Render adaptive icon trên launcher thật (foreground nằm trong vùng an toàn?).
+- [ ] Splash screen hiển thị đúng, không nháy, chuyển sang Theme.AERON mượt.
+- [ ] Logo trên Home/About hiển thị đúng trên cả Light và Dark/AMOLED.
+- [ ] Chuyển đổi 4 giao diện (Hệ thống/Sáng/Tối/Tối AMOLED) thực tế.
+- [ ] Độ tương phản / dễ đọc của text trên Light và AMOLED.
+
 ## Đang thực hiện
 
-- [ ] Xác nhận APK debug build thành công trên GitHub Actions (artifact).
+- [ ] Mở PR Wave 1, theo dõi GitHub Actions đến khi APK build xanh.
+- [ ] Người dùng merge PR Wave 1 → mới bắt đầu Wave 2.
 - [ ] Kiểm thử thực tế trên thiết bị Android thật / emulator ARM64.
 - [ ] Kiểm chứng tỷ lệ chặn quảng cáo thực tế với danh sách EasyList đầy đủ.
 

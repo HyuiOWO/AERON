@@ -1,5 +1,9 @@
 # AERON Browser
 
+<p align="center">
+  <img src="branding/logo.png" alt="AERON logo" width="160" />
+</p>
+
 **AERON** là trình duyệt web Android mã nguồn mở, nhẹ, nhanh và ưu tiên quyền
 riêng tư. Điểm khác biệt lớn nhất: **chặn quảng cáo được tích hợp sẵn ngay từ lõi**,
 được viết bằng **Rust** (`adblock-rust` của Brave) và kết nối với Android qua
@@ -28,7 +32,7 @@ viết lại engine Chromium.
   - Cập nhật danh sách lọc từ URL tùy chỉnh.
 - Lịch sử (SQLite/Room): xem, xóa mục, xóa toàn bộ, tìm kiếm.
 - Dấu trang: thêm/xóa, sửa tên, tìm kiếm, mở.
-- Cài đặt: giao diện Hệ thống / Sáng / Tối (AMOLED), chọn công cụ tìm kiếm.
+- Cài đặt: giao diện Hệ thống / Sáng / Tối / Tối (AMOLED), chọn công cụ tìm kiếm.
 - Tải xuống qua trình quản lý tải xuống của hệ thống.
 - Giao diện AMOLED tối giản, Material 3, hỗ trợ sáng/tối.
 

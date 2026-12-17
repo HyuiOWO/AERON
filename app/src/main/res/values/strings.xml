@@ -56,6 +56,10 @@
     <string name="data">Dữ liệu</string>
     <string name="about_aeron">Về AERON</string>
     <string name="theme">Giao diện</string>
+    <string name="theme_system">Hệ thống</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_dark">Tối</string>
+    <string name="theme_amoled">Tối (AMOLED)</string>
     <string name="search_engine">Công cụ tìm kiếm</string>
     <string name="open_source">Mở kho mã nguồn</string>
 </resources>

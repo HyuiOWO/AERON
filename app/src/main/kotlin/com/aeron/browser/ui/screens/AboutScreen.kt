@@ -1,9 +1,13 @@
 package com.aeron.browser.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -13,15 +17,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.theme.AERONBackground
+import com.aeron.browser.ui.theme.AERONRadius
+import com.aeron.browser.ui.theme.AERONSpace
 import com.aeron.browser.viewmodel.BrowserViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,8 +59,21 @@ fun AboutScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Surface(
+                shape = RoundedCornerShape(AERONRadius.XL),
+                color = AERONBackground,
+                modifier = Modifier.size(88.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.logo),
+                        contentDescription = stringResource(R.string.app_name),
+                        modifier = Modifier.size(56.dp),
+                    )
+                }
+            }
             Text("AERON Browser", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Phiên bản 0.1.0 (MVP)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Phiên bản 0.2.0", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
@@ -64,7 +87,7 @@ fun AboutScreen(
             Text("Tính năng cốt lõi:", style = MaterialTheme.typography.titleMedium)
             Text("• Chặn quảng cáo & tracker tích hợp sẵn")
             Text("• Nhiều tab, lịch sử và dấu trang (SQLite)")
-            Text("• Giao diện AMOLED, sáng/tối")
+            Text("• Giao diện Sáng / Tối / Tối (AMOLED)")
             Text("• Không yêu cầu đăng nhập, không thu thập dữ liệu")
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
