@@ -1,0 +1,25 @@
+{
+  "name": "AERON Dev Container",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "jetbrains.kotlin",
+        "esopher.surface"
+      ]
+    }
+  },
+  "remoteEnv": {
+    "ANDROID_HOME": "/opt/android-sdk",
+    "ANDROID_NDK_HOME": "/opt/android-ndk",
+    "JAVA_HOME": "/usr/lib/jvm/temurin-17-jdk"
+  },
+  "postCreateCommand": "bash scripts/setup-dev.sh",
+  "features": {
+    "ghcr.io/devcontainers/features/rust:1": {}
+  }
+}

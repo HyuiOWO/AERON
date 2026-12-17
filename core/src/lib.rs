@@ -1,0 +1,147 @@
+//! # AERON Browser — Rust core
+//!
+//! This crate is the native core of the AERON Android browser. It wraps
+//! [`adblock`](https://github.com/brave/adblock-rust) (Brave's ad-blocking
+//! engine) and exposes a small, stable FFI surface to Kotlin through UniFFI.
+//!
+//! Design notes:
+//! * The engine is built once from a set of raw filter-rule lines and then
+//!   queried on every network request. Building is relatively expensive, so
+//!   callers should construct a single [`AdblockEngine`] and reuse it.
+//! * Whitelisting is handled inside the engine (a per-host allow-set) so that
+//!   re-building the whole engine is not required when a site is allowed.
+//! * All public types are `Send + Sync` so they are safe to share across the
+//!   UniFFI FFI boundary (which may call methods from background threads).
+
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+/// Result of evaluating a single network request.
+///
+/// Mirrors the UniFFI `BlockerResult` dictionary declared in `aeron_core.udl`.
+#[derive(Debug, Clone)]
+pub struct BlockerResult {
+    pub matched: bool,
+    pub important: bool,
+}
+
+/// A thread-safe ad-blocking engine.
+///
+/// Internally it holds an `adblock::engine::Engine` behind a `Mutex` (the
+/// engine is not internally mutable for adds, but queries are cheap reads),
+/// a whitelist set, and an atomic blocked-request counter.
+pub struct AdblockEngine {
+    inner: Mutex<adblock::engine::Engine>,
+    whitelist: Mutex<HashSet<String>>,
+    blocked: AtomicU64,
+}
+
+impl AdblockEngine {
+    /// Build an engine from raw filter-rule lines.
+    ///
+    /// Each entry of `rules` is a single line of an EasyList / uBlock Origin
+    /// compatible filter list. Lines that fail to parse are silently ignored
+    /// by `adblock-rust` (it logs a warning and continues), which keeps a
+    /// single malformed rule from breaking the whole engine.
+    pub fn new(rules: Vec<String>) -> Self {
+        let mut filter_set = adblock::lists::FilterSet::new(true);
+        let joined = rules.join("\n");
+        // adblock-rust 0.8: `add_filter_list` takes `(&str, ParseOptions)`.
+        filter_set.add_filter_list(&joined, adblock::lists::ParseOptions::default());
+        let engine = adblock::engine::Engine::from_filter_set(filter_set, true);
+        Self {
+            inner: Mutex::new(engine),
+            whitelist: Mutex::new(HashSet::new()),
+            blocked: AtomicU64::new(0),
+        }
+    }
+
+    /// Evaluate a network request. Returns whether it should be blocked.
+    ///
+    /// The whitelist is checked first: if the request's `source_url` host (or
+    /// any of its parent domains) is whitelisted, the request is always
+    /// allowed regardless of the rules.
+    pub fn check_network(&self, url: &str, source_url: &str, request_type: &str) -> BlockerResult {
+        {
+            let wl = self.whitelist.lock().unwrap();
+            if is_whitelisted_host(source_url, &wl) {
+                return BlockerResult {
+                    matched: false,
+                    important: false,
+                };
+            }
+        }
+
+        // Build a `Request`. If the URL cannot be parsed we allow the request
+        // through rather than risk silently blocking legitimate traffic.
+        let request = match adblock::request::Request::new(url, source_url, request_type) {
+            Ok(r) => r,
+            Err(_) => return BlockerResult { matched: false, important: false },
+        };
+        let result = {
+            let engine = self.inner.lock().unwrap();
+            engine.check_network_request(&request)
+        };
+
+        // A request is blocked when a blocking rule matched AND no exception
+        // (`@@`) rule matched. `matched`/`exception` are stable across all
+        // 0.8.x releases.
+        let matched = result.matched && result.exception.is_none();
+        if matched {
+            self.blocked.fetch_add(1, Ordering::SeqCst);
+        }
+        BlockerResult {
+            matched,
+            important: result.important,
+        }
+    }
+
+    pub fn add_to_whitelist(&self, domain: String) {
+        self.whitelist.lock().unwrap().insert(normalize(domain));
+    }
+
+    pub fn remove_from_whitelist(&self, domain: String) {
+        self.whitelist.lock().unwrap().remove(&normalize(domain));
+    }
+
+    pub fn is_whitelisted(&self, domain: String) -> bool {
+        let wl = self.whitelist.lock().unwrap();
+        is_whitelisted_host(&domain, &wl)
+    }
+
+    pub fn blocked_count(&self) -> i64 {
+        self.blocked.load(Ordering::SeqCst) as i64
+    }
+
+    pub fn reset_stats(&self) {
+        self.blocked.store(0, Ordering::SeqCst);
+    }
+}
+
+/// Lower-case and strip a leading `www.` for stable host comparison.
+fn normalize(host: String) -> String {
+    let h = host.trim().to_lowercase();
+    h.strip_prefix("www.").unwrap_or(&h).to_string()
+}
+
+/// True when `source` resolves to a whitelisted host or one of its parents.
+fn is_whitelisted_host(source: &str, whitelist: &HashSet<String>) -> bool {
+    let host = match url::Url::parse(source).ok().and_then(|u| u.host_str().map(|h| h.to_string())) {
+        Some(h) => normalize(h),
+        None => normalize(source.to_string()),
+    };
+    if whitelist.contains(&host) {
+        return true;
+    }
+    // Also match parent domains, e.g. whitelist "example.com" allows
+    // "sub.example.com".
+    whitelist
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{}", d)))
+}
+
+// Wire the UniFFI scaffolding. The UDL file at `src/aeron_core.udl` describes
+// the exact interface; this macro generates the C-compatible glue and embeds
+// the metadata that `uniffi-bindgen` reads to produce the Kotlin bindings.
+uniffi::include_scaffolding!("aeron_core");

@@ -1,0 +1,39 @@
+[package]
+name = "aeron-core"
+version = "0.1.0"
+edition = "2021"
+description = "AERON Browser Rust core: ad-blocking engine backed by adblock-rust, exposed to Kotlin via UniFFI."
+license = "MPL-2.0"
+repository = "https://github.com/HyuiOWO/AERON"
+readme = "README.md"
+keywords = ["adblock", "browser", "android", "uniffi"]
+categories = ["network-programming", "web-programming"]
+
+[lib]
+# The cdylib is named `uniffi_aeron_core` so that it matches UniFFI 0.27's
+# default Kotlin `cdylib_name` (`uniffi_{namespace}`); the generated bindings
+# call `Native.register(..., "uniffi_aeron_core")`, which loads
+# `libuniffi_aeron_core.so`. The UniFFI *namespace* stays `aeron_core` (the
+# UDL file), which only affects the generated Kotlin package path.
+name = "uniffi_aeron_core"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+# Brave's ad-blocking engine. Supports EasyList and a large subset of
+# uBlock Origin syntax. See https://github.com/brave/adblock-rust
+#
+# NOTE: adblock-rust 0.8 enables `unsync-regex-caching` by default, which
+# keeps the compiled regex cache in thread-local storage and makes `Engine`
+# `!Sync`. UniFFI requires every exported object to be `Send + Sync`, so we
+# opt out of the default features and re-enable only what we need (domain
+# resolution + full regex handling). This keeps the engine thread-safe.
+adblock = { version = "0.8", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+# UniFFI: language-agnostic FFI scaffolding generator (Rust <-> Kotlin).
+uniffi = "0.27"
+# Robust URL parsing used for whitelist host matching.
+url = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

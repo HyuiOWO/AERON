@@ -1,0 +1,74 @@
+name: Android Build (Debug APK)
+
+on:
+  push:
+    branches: [main, arena/*]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          targets: arm64-linux-android, armv7-linux-androideabi
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages & NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Build Rust core for Android
+        working-directory: core
+        run: cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
+
+      - name: Install uniffi-bindgen CLI
+        run: cargo install uniffi-bindgen-cli --version "0.27"
+
+      - name: Generate Kotlin bindings
+        run: |
+          mkdir -p /tmp/aeron_bindings
+          uniffi-bindgen generate --library app/src/main/jniLibs/arm64-v8a/libuniffi_aeron_core.so --language kotlin --out-dir /tmp/aeron_bindings
+          mkdir -p app/src/main/kotlin/uniffi/aeron_core
+          find /tmp/aeron_bindings -name '*.kt' -exec cp {} app/src/main/kotlin/uniffi/aeron_core/ \;
+          ls -la app/src/main/kotlin/uniffi/aeron_core
+
+      - name: Install Gradle
+        run: |
+          curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+          mkdir -p /opt/gradle && (cd /opt/gradle && unzip -q /tmp/gradle.zip)
+          echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
+
+      - name: Assemble Debug APK
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aeron-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

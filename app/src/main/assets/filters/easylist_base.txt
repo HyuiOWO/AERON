@@ -1,0 +1,83 @@
+! AERON Browser — built-in base filter list (EasyList-compatible subset).
+! This is a small, curated starter list shipped with the app so that basic
+! ad/tracker blocking works offline on first launch. The app can download
+! larger community lists (EasyList, uBlock lists, etc.) at runtime from a
+! user-configured URL — see Adblock settings. Update the list to improve
+! coverage; do not rely on this small file for full protection.
+!
+! Syntax follows the Adblock Plus / EasyList standard understood by
+! Brave's adblock-rust engine:
+!   ||domain^            block the domain and all sub-resources
+!   @@||domain^$type     exception (do not block)
+!
+! --- Advertising networks ---
+||doubleclick.net^
+||googlesyndication.com^
+||googleadservices.com^
+||adservice.google.com^
+||pubads.g.doubleclick.net^
+||pagead2.googlesyndication.com^
+||ad.doubleclick.net^
+||stats.g.doubleclick.net^
+||adx.ad.doubleclick.net^
+! --- Analytics & trackers ---
+||google-analytics.com^
+||googletagmanager.com^
+||analytics.twitter.com^
+||connect.facebook.net^
+||facebook.com/tr^
+||hotjar.com^
+||scorecardresearch.com^
+||quantserve.com^
+||mixpanel.com^
+||segment.io^
+||segment.com^
+||fullstory.com^
+||mouseflow.com^
+! --- Ad exchanges / programmatic ---
+||criteo.com^
+||criteo.net^
+||adnxs.com^
+||rubiconproject.com^
+||pubmatic.com^
+||openx.net^
+||openx.com^
+||taboola.com^
+||outbrain.com^
+||amazon-adsystem.com^
+||adsystem.com^
+||adsrvr.org^
+||casalemedia.com^
+||bidswitch.net^
+||spotx.tv^
+||improve-digital.com^
+||smartadserver.com^
+||moatads.com^
+||moat.com^
+||adform.net^
+||ads-twitter.com^
+||adsymptotic.com^
+||rlcdn.com^
+||mathtag.com^
+||exelator.com^
+||serving-sys.com^
+||advertising.com^
+||adroll.com^
+||bluekai.com^
+||demdex.net^
+||krxd.net^
+||liadm.com^
+||mgid.com^
+||revcontent.com^
+||zergnet.com^
+||sharethrough.com^
+||districtm.ca^
+||adsafeprotected.com^
+||admetrica.es^
+||sublime.org^
+||propellerads.com^
+||popads.net^
+||trafficjunky.net^
+||exoclick.com^
+||juicyads.com^
+||mgid.com^

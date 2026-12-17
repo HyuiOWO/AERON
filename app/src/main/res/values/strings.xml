@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">AERON Browser</string>
+    <string name="home">Trang chủ</string>
+    <string name="tabs">Tab</string>
+    <string name="history">Lịch sử</string>
+    <string name="bookmarks">Dấu trang</string>
+    <string name="settings">Cài đặt</string>
+    <string name="adblock">Chặn quảng cáo</string>
+    <string name="downloads">Tải xuống</string>
+    <string name="about">Về AERON</string>
+    <string name="new_tab">Tab mới</string>
+    <string name="close_tab">Đóng tab</string>
+    <string name="address_hint">Tìm kiếm hoặc nhập địa chỉ</string>
+    <string name="blocked_count">Đã chặn: %1$d</string>
+    <string name="empty_history">Chưa có lịch sử</string>
+    <string name="empty_bookmarks">Chưa có dấu trang</string>
+</resources>

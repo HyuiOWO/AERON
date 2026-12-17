@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- AERON does not back up browsing data to the cloud. -->
+    </cloud-backup>
+    <device-transfer>
+        <!-- Allow local device-to-device transfer of the app + its DB. -->
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="." />
+        <exclude domain="database" path="webview.db" />
+    </device-transfer>
+</data-extraction-rules>
