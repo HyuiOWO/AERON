@@ -27,6 +27,9 @@ crate-type = ["lib", "cdylib"]
 # `!Sync`. UniFFI requires every exported object to be `Send + Sync`, so we
 # opt out of the default features and re-enable only what we need (domain
 # resolution + full regex handling). This keeps the engine thread-safe.
+#
+# NOTE: in 0.8.12 the `adblock::engine` module became private; the public
+# type is re-exported as `adblock::Engine` (used in `src/lib.rs`).
 adblock = { version = "0.8", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 # UniFFI: language-agnostic FFI scaffolding generator (Rust <-> Kotlin).
 uniffi = "0.27"
@@ -38,6 +41,12 @@ url = "2"
 # Without this pin the resolver selects rmp 0.8.15 and the core crate fails
 # to compile (`error[E0425]: cannot find function read_data_i8`).
 rmp = "=0.8.11"
+
+[build-dependencies]
+# Required by `build.rs` to generate the UniFFI scaffolding from the UDL file.
+# `generate_scaffolding` is only exported when the `build` feature is enabled.
+uniffi = { version = "0.27", features = ["build"] }
+
 
 [profile.release]
 opt-level = 3

@@ -32,7 +32,7 @@ pub struct BlockerResult {
 /// engine is not internally mutable for adds, but queries are cheap reads),
 /// a whitelist set, and an atomic blocked-request counter.
 pub struct AdblockEngine {
-    inner: Mutex<adblock::engine::Engine>,
+    inner: Mutex<adblock::Engine>,
     whitelist: Mutex<HashSet<String>>,
     blocked: AtomicU64,
 }
@@ -49,7 +49,7 @@ impl AdblockEngine {
         let joined = rules.join("\n");
         // adblock-rust 0.8: `add_filter_list` takes `(&str, ParseOptions)`.
         filter_set.add_filter_list(&joined, adblock::lists::ParseOptions::default());
-        let engine = adblock::engine::Engine::from_filter_set(filter_set, true);
+        let engine = adblock::Engine::from_filter_set(filter_set, true);
         Self {
             inner: Mutex::new(engine),
             whitelist: Mutex::new(HashSet::new()),
