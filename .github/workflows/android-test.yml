@@ -41,11 +41,12 @@ jobs:
       - name: Report clippy log
         if: always()
         run: |
-          # Emit the clippy log as a GitHub error annotation (newlines escaped
-          # as %0A) so it is readable via the check-run annotations API even
-          # when gh issue comment is rate-limited.
-          LOG=$(tr '\n' '%0A' < /tmp/clippy.log | head -c 6000)
-          echo "::error::CLIPPY_LOG ${LOG}"
+          # Extract just the error lines (+ context) and emit as a GitHub error
+          # annotation (newlines escaped as %0A) so the real failure is readable
+          # via the check-run annotations API even when gh issue comment is
+          # rate-limited.
+          LOG=$(grep -A8 -E "^error|^warning: unused" /tmp/clippy.log | tr '\n' '%0A' | head -c 6000)
+          echo "::error::CLIPPY_ERR ${LOG}"
 
       - name: Test
         run: cargo test
