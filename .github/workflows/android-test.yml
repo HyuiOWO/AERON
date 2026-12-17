@@ -40,13 +40,15 @@ jobs:
 
       - name: Report clippy log
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Extract just the error lines (+ context) and emit as a GitHub error
-          # annotation (newlines escaped as %0A) so the real failure is readable
-          # via the check-run annotations API even when gh issue comment is
-          # rate-limited.
-          LOG=$(grep -A8 -E "^error|^warning: unused" /tmp/clippy.log | tr '\n' '%0A' | head -c 6000)
-          echo "::error::CLIPPY_ERR ${LOG}"
+          {
+            echo "### Clippy output"
+            echo '```'
+            grep -nE "warning:|error" /tmp/clippy.log | head -40 || true
+            echo '```'
+          } | gh issue comment 1 --body-file - || true
 
       - name: Test
         run: cargo test

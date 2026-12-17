@@ -21,9 +21,9 @@ fn sample_rules() -> Vec<String> {
 fn blocks_known_ad_domain() {
     let engine = AdblockEngine::new(sample_rules());
     let res = engine.check_network(
-        "https://securepub.ad.doubleclick.net/foo/bar",
-        "https://news.example.org/article",
-        "script",
+        "https://securepub.ad.doubleclick.net/foo/bar".to_string(),
+        "https://news.example.org/article".to_string(),
+        "script".to_string(),
     );
     assert!(res.matched, "doubleclick request should be blocked");
     assert_eq!(engine.blocked_count(), 1);
@@ -33,9 +33,9 @@ fn blocks_known_ad_domain() {
 fn allows_first_party_and_unknown() {
     let engine = AdblockEngine::new(sample_rules());
     let res = engine.check_network(
-        "https://news.example.org/style.css",
-        "https://news.example.org/article",
-        "stylesheet",
+        "https://news.example.org/style.css".to_string(),
+        "https://news.example.org/article".to_string(),
+        "stylesheet".to_string(),
     );
     assert!(!res.matched, "first-party stylesheet must not be blocked");
     assert_eq!(engine.blocked_count(), 0);
@@ -47,9 +47,9 @@ fn whitelist_disables_blocking_for_site() {
     engine.add_to_whitelist("example.org".to_string());
 
     let res = engine.check_network(
-        "https://securepub.ad.doubleclick.net/foo/bar",
-        "https://news.example.org/article",
-        "script",
+        "https://securepub.ad.doubleclick.net/foo/bar".to_string(),
+        "https://news.example.org/article".to_string(),
+        "script".to_string(),
     );
     assert!(!res.matched, "whitelisted site must not be blocked");
     assert!(engine.is_whitelisted("news.example.org".to_string()));
@@ -69,9 +69,9 @@ fn parent_domain_whitelist_matches_subdomain() {
 fn reset_stats_clears_counter() {
     let engine = AdblockEngine::new(sample_rules());
     let _ = engine.check_network(
-        "https://securepub.ad.doubleclick.net/x",
-        "https://a.b/abc",
-        "image",
+        "https://securepub.ad.doubleclick.net/x".to_string(),
+        "https://a.b/abc".to_string(),
+        "image".to_string(),
     );
     assert_eq!(engine.blocked_count(), 1);
     engine.reset_stats();
