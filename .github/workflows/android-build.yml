@@ -21,10 +21,10 @@ jobs:
           java-version: 17
 
       - name: Set up Rust
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup target add arm64-linux-android armv7-linux-androideabi
+        uses: dtolnay/rust-toolchain-action@v1
+        with:
+          toolchain: stable
+          targets: arm64-linux-android,armv7-linux-androideabi
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
