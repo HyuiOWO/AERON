@@ -67,4 +67,16 @@ jobs:
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       - name: Compile debug
-        run: gradle :app:compileDebugKotlin --no-daemon
+        run: gradle :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_compile.log
+
+      - name: Report gradle log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "### Gradle compile log (tail)"
+            echo '```'
+            tail -n 200 /tmp/gradle_compile.log
+            echo '```'
+          } | gh issue comment 1 --body-file -

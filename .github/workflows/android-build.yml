@@ -80,10 +80,22 @@ jobs:
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       - name: Assemble Debug APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log
+
+      - name: Report gradle log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "### Gradle assemble log (tail)"
+            echo '```'
+            tail -n 200 /tmp/gradle_assemble.log
+            echo '```'
+          } | gh issue comment 1 --body-file -
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
