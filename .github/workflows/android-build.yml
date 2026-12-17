@@ -141,11 +141,15 @@ jobs:
           {
             echo "### Gradle assemble errors"
             echo '```'
-            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task\" /tmp/gradle_assemble.log | head -80 || true
+            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | head -120 || true
+            echo '```'
+            echo "### Gradle assemble log (head)"
+            echo '```'
+            head -n 120 /tmp/gradle_assemble.log
             echo '```'
             echo "### Gradle assemble log (tail)"
             echo '```'
-            tail -n 80 /tmp/gradle_assemble.log
+            tail -n 120 /tmp/gradle_assemble.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
 
