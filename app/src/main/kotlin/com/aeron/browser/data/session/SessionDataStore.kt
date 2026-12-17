@@ -5,10 +5,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aeron.browser.model.Tab
+import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "aeron_session")
 
@@ -20,39 +21,43 @@ fun persistableTabs(tabs: List<Tab>): List<Tab> = tabs.filter { !it.isIncognito 
  * DataStore-backed [SessionDataStore] so it can be unit-tested on the JVM.
  */
 object SessionSerializer {
+    private val gson = Gson()
+
     fun encode(tabs: List<Tab>, selectedId: String?): String {
-        val arr = JSONArray()
+        val arr = JsonArray()
         tabs.forEach { t ->
-            arr.put(JSONObject().apply {
-                put("id", t.id)
-                put("url", t.url)
-                put("title", t.title)
+            arr.add(JsonObject().apply {
+                addProperty("id", t.id)
+                addProperty("url", t.url)
+                addProperty("title", t.title)
             })
         }
-        return JSONObject().apply {
-            put("selectedTabId", selectedId ?: tabs.firstOrNull()?.id ?: "")
-            put("tabs", arr)
-        }.toString()
+        val root = JsonObject().apply {
+            addProperty("selectedTabId", selectedId ?: tabs.firstOrNull()?.id ?: "")
+            add("tabs", arr)
+        }
+        return gson.toJson(root)
     }
 
     fun decode(raw: String): SavedSession? {
         return try {
-            val obj = JSONObject(raw)
-            val arr = obj.optJSONArray("tabs") ?: return null
+            val root = gson.fromJson(raw, JsonObject::class.java) ?: return null
+            val arr = root.getAsJsonArray("tabs") ?: return null
             val tabs = mutableListOf<Tab>()
-            for (i in 0 until arr.length()) {
-                val t = arr.getJSONObject(i)
+            for (el in arr) {
+                val t = el.asJsonObject
                 tabs.add(
                     Tab(
-                        id = t.optString("id"),
-                        url = t.optString("url"),
-                        title = t.optString("title"),
+                        id = t.get("id")?.takeIf { !it.isJsonNull }?.asString ?: "",
+                        url = t.get("url")?.takeIf { !it.isJsonNull }?.asString ?: "",
+                        title = t.get("title")?.takeIf { !it.isJsonNull }?.asString ?: "",
                         isIncognito = false
                     )
                 )
             }
             if (tabs.isEmpty()) return null
-            SavedSession(tabs, obj.optString("selectedTabId").takeIf { it.isNotEmpty() })
+            val sel = root.get("selectedTabId")?.takeIf { !it.isJsonNull }?.asString ?: ""
+            SavedSession(tabs, sel.takeIf { it.isNotEmpty() })
         } catch (_: Exception) {
             null
         }

@@ -106,15 +106,15 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
-    // SessionSerializer (data/session) uses org.json (JSONObject/JSONArray). On the
-    // JVM unit-test classpath the only org.json present is the *mockable android.jar*
-    // stub, whose methods all throw RuntimeException("Stub!") — so decode() would
-    // throw, get swallowed to null, and the tests asserting a non-null result fail
-    // with an NPE. Pull in the real org.json library as an implementation dependency
-    // so it shadows the stub at test runtime (and compile time). It is tiny and is
-    // fetched through the cached Gradle dependencies, so the existing 429 retry in
-    // CI covers any transient download hiccup.
-    implementation("org.json:json:20231013")
+    // SessionSerializer (data/session) serializes the tab session to JSON. We use
+    // Gson rather than org.json because the mockable android.jar on the JVM
+    // unit-test classpath ships a *stub* org.json whose methods all throw
+    // RuntimeException("Stub!") — that made decode() throw and the tests asserting
+    // a non-null result NPE. Gson's package (com.google.gson) is not part of
+    // android.jar, so there is no stub to shadow it and the tests run on the JVM.
+    // It is small and is fetched through the cached Gradle dependencies, so the
+    // existing 429 retry in CI covers any transient download hiccup.
+    implementation("com.google.code.gson:gson:2.10.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }
