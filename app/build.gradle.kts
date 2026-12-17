@@ -15,8 +15,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -106,6 +106,9 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
+    // NOTE: the JVM unit-test classpath already provides org.json via the mockable
+    // android.jar, so no extra dependency is needed (and adding one just adds a
+    // Maven Central download that can trip the transient 429 rate-limit).
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }

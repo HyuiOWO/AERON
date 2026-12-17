@@ -26,6 +26,13 @@
     <string name="add_bookmark">Đánh dấu trang</string>
     <string name="remove_bookmark">Bỏ dấu trang</string>
 
+    <!-- Address bar (expanded) -->
+    <string name="minimize_address">Thu gọn</string>
+    <string name="clear_address">Xóa văn bản</string>
+    <string name="copy_url">Sao chép liên kết</string>
+    <string name="copied">Đã sao chép</string>
+    <string name="expand_address">Mở rộng thanh địa chỉ</string>
+
     <!-- Home -->
     <string name="shortcuts">Lối tắt</string>
 

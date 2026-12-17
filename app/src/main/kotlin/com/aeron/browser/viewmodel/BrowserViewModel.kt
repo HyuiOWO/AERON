@@ -3,6 +3,7 @@ package com.aeron.browser.viewmodel
 import android.app.Application
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,12 +12,14 @@ import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.TabWebViewManager
 import com.aeron.browser.data.db.AppDatabase
 import com.aeron.browser.data.repository.HistoryRepository
+import com.aeron.browser.data.session.SessionDataStore
 import com.aeron.browser.data.settings.SettingsDataStore
 import com.aeron.browser.model.SearchEngines
 import com.aeron.browser.model.Tab
 import com.aeron.browser.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -28,6 +31,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     private val historyRepo = HistoryRepository(AppDatabase.getDatabase(app))
     private val settings = SettingsDataStore(app)
+    private val sessionStore = SessionDataStore(app)
     private val tabManager: TabWebViewManager
         get() = getApplication<AERONApplication>().tabManager
 
@@ -66,6 +70,18 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         tabManager.events = this
         viewModelScope.launch {
             settings.searchEngineId.collect { _searchEngineId.value = it }
+        }
+        // Restore the last session (non-incognito tabs only) and then persist the
+        // tab set on every subsequent change so it survives a process death.
+        viewModelScope.launch {
+            sessionStore.load()?.takeIf { it.tabs.isNotEmpty() }?.let { saved ->
+                tabs.clear()
+                tabs.addAll(saved.tabs)
+                currentTabId.value = saved.selectedTabId ?: saved.tabs.first().id
+                syncNavigationState()
+            }
+            snapshotFlow { tabs.toList() to currentTabId.value }
+                .collectLatest { (list, sel) -> sessionStore.save(list, sel) }
         }
     }
 

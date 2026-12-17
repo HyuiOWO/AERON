@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -34,8 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
-import com.aeron.browser.ui.theme.AERONBackground
-import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.theme.AERONSpace
 import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
@@ -65,19 +64,19 @@ fun HomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(AERONSpace.XXL))
-        Surface(
-            shape = RoundedCornerShape(AERONRadius.XL),
-            color = AERONBackground,
-            modifier = Modifier.size(112.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.logo),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(72.dp),
-                )
-            }
+        // Theme-aware home logo: white mark on dark backgrounds, dark mark on light.
+        // No background box — the mark sits directly on the page background.
+        val isLightBg = run {
+            val bg = MaterialTheme.colorScheme.background
+            (0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue) > 0.5f
         }
+        val homeLogo = if (isLightBg) R.drawable.logo_home_light else R.drawable.logo_home
+        Image(
+            painter = painterResource(homeLogo),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier.size(120.dp),
+            contentScale = ContentScale.Fit,
+        )
         Spacer(Modifier.height(AERONSpace.M))
         Text(
             "Nhẹ · Nhanh · Riêng tư · Không quảng cáo",
