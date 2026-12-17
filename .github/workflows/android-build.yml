@@ -71,7 +71,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh issue comment 1 --body-file /tmp/rustbuild.log
+        run: gh issue comment 1 --body-file /tmp/rustbuild.log || true
 
       - name: Install Gradle
         run: |
@@ -103,7 +103,7 @@ jobs:
             echo '```'
             tail -n 80 /tmp/gradle_assemble.log
             echo '```'
-          } | gh issue comment 1 --body-file -
+          } | gh issue comment 1 --body-file - || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

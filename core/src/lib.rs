@@ -13,6 +13,11 @@
 //! * All public types are `Send + Sync` so they are safe to share across the
 //!   UniFFI FFI boundary (which may call methods from background threads).
 
+// UniFFI-exported methods must take owned `String` (the UDL `string` type maps
+// to `String`), but in most cases we only read them. Clippy's
+// `needless_pass_by_value` would otherwise fail the build under `-D warnings`.
+#![allow(clippy::needless_pass_by_value)]
+
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -106,11 +111,11 @@ impl AdblockEngine {
     }
 
     pub fn add_to_whitelist(&self, domain: String) {
-        self.whitelist.lock().unwrap().insert(normalize(domain));
+        self.whitelist.lock().unwrap().insert(normalize(&domain));
     }
 
     pub fn remove_from_whitelist(&self, domain: String) {
-        self.whitelist.lock().unwrap().remove(&normalize(domain));
+        self.whitelist.lock().unwrap().remove(&normalize(&domain));
     }
 
     pub fn is_whitelisted(&self, domain: String) -> bool {
@@ -128,16 +133,16 @@ impl AdblockEngine {
 }
 
 /// Lower-case and strip a leading `www.` for stable host comparison.
-fn normalize(host: String) -> String {
+fn normalize(host: &str) -> String {
     let h = host.trim().to_lowercase();
     h.strip_prefix("www.").unwrap_or(&h).to_string()
 }
 
 /// True when `source` resolves to a whitelisted host or one of its parents.
 fn is_whitelisted_host(source: &str, whitelist: &HashSet<String>) -> bool {
-    let host = match url::Url::parse(source).ok().and_then(|u| u.host_str().map(|h| h.to_string())) {
-        Some(h) => normalize(h),
-        None => normalize(source.to_string()),
+    let host = match url::Url::parse(source).ok().and_then(|u| u.host_str().map(str::to_string)) {
+        Some(h) => normalize(&h),
+        None => normalize(source),
     };
     if whitelist.contains(&host) {
         return true;
@@ -146,7 +151,7 @@ fn is_whitelisted_host(source: &str, whitelist: &HashSet<String>) -> bool {
     // "sub.example.com".
     whitelist
         .iter()
-        .any(|d| host == *d || host.ends_with(&format!(".{}", d)))
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
 // Wire the UniFFI scaffolding. The UDL file at `src/aeron_core.udl` describes

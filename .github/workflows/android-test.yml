@@ -85,4 +85,4 @@ jobs:
             echo '```'
             tail -n 80 /tmp/gradle_compile.log
             echo '```'
-          } | gh issue comment 1 --body-file -
+          } | gh issue comment 1 --body-file - || true
