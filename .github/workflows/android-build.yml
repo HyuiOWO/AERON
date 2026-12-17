@@ -80,20 +80,23 @@ jobs:
           echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       # Restore the dependency cache but do NOT save it here. A save happens
-      # only after a successful build (see the "Save Gradle dependencies cache"
-      # step near the end). This avoids caching a half-downloaded, corrupt
-      # dependency set when the build aborts on a transient Maven Central 429.
+      # only after the test-dependency pre-resolve step (see "Save Gradle
+      # dependencies cache" just before "Run unit tests"). This avoids caching a
+      # half-downloaded, corrupt dependency set when a step aborts on a transient
+      # Maven Central 429.
       #
-      # NOTE: the `-v2-` key segment deliberately orphans the previously cached
-      # (poisoned) entry from the combined-cache step, so it is never restored.
+      # NOTE: the `-v3-` key segment orphans the previously cached (poisoned)
+      # entry from the combined-cache step, so it is never restored. The v2
+      # fallback still lets a warm main-deps cache speed up the first v3 run.
       - name: Restore Gradle dependencies cache
         uses: actions/cache/restore@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          key: ${{ runner.os }}-gradle-v3-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: |
+            ${{ runner.os }}-gradle-v3-
             ${{ runner.os }}-gradle-v2-
 
       - name: Assemble Debug APK
@@ -108,21 +111,28 @@ jobs:
           done
           exit 1
 
-      - name: Run unit tests
+      # `assembleDebug` only resolves the main compile/runtime classpath, so the
+      # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
+      # runs. Downloading them then, on every run, is what kept `Run unit tests`
+      # stuck behind Maven Central's 429 rate limit for the shared GitHub Actions
+      # IP ranges. Pre-resolve (and compile the tests) here and persist the
+      # dependencies to the cache so the test step below runs fully offline.
+      - name: Resolve & cache test dependencies
         run: |
           set -o pipefail
-          for i in 1 2 3 4; do
-            if gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log; then
+          for i in 1 2 3 4 5; do
+            if gradle :app:compileDebugUnitTestKotlin --no-daemon 2>&1 | tee /tmp/gradle_deps.log; then
               exit 0
             fi
-            echo "::warning::testDebugUnitTest attempt $i failed (likely a transient Maven Central 429); retrying..."
-            sleep $((i * 20))
+            echo "::warning::test dependency resolve attempt $i failed (likely Maven Central 429); retrying..."
+            sleep $((i * 30))
           done
           exit 1
 
-      # Persist the (now known-good) dependency cache only when the build and
-      # tests succeeded. continue-on-error tolerates a "cache already exists"
-      # when the exact key was restored earlier in the run.
+      # Persist the (now known-good) dependency cache — including the test deps
+      # resolved just above — only when everything so far succeeded.
+      # continue-on-error tolerates a "cache already exists" when the exact key
+      # was restored earlier in the run.
       - name: Save Gradle dependencies cache
         uses: actions/cache/save@v4
         if: success()
@@ -131,7 +141,19 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+          key: ${{ runner.os }}-gradle-v3-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4; do
+            if gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log; then
+              exit 0
+            fi
+            echo "::warning::testDebugUnitTest attempt $i failed (transient Maven Central 429 or a real test failure — see posted test log); retrying..."
+            sleep $((i * 20))
+          done
+          exit 1
 
       - name: Report gradle log
         if: always()
@@ -141,7 +163,7 @@ jobs:
           {
             echo "### Gradle assemble errors"
             echo '```'
-            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | head -120 || true
+            grep -nE 'e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin' /tmp/gradle_assemble.log | head -120 || true
             echo '```'
             echo "### Gradle assemble log (head)"
             echo '```'
@@ -150,6 +172,18 @@ jobs:
             echo "### Gradle assemble log (tail)"
             echo '```'
             tail -n 120 /tmp/gradle_assemble.log
+            echo '```'
+            echo "### Gradle test dependency errors"
+            echo '```'
+            grep -nE 'e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task' /tmp/gradle_deps.log | head -120 || true
+            echo '```'
+            echo "### Gradle test errors"
+            echo '```'
+            grep -nE 'e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|There were failing|FAILED|tests completed|AssertionError|expected|but was' /tmp/gradle_test.log | head -120 || true
+            echo '```'
+            echo "### Gradle test log (tail)"
+            echo '```'
+            tail -n 120 /tmp/gradle_test.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
 
