@@ -58,7 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.aeron.browser.R
-import com.aeron.browser.ui.utils.UrlUtils
+import com.aeron.browser.util.UrlUtils
 
 /**
  * Address bar + toolbar, merged into a single bottom block.

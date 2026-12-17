@@ -35,25 +35,27 @@ object SessionSerializer {
         }.toString()
     }
 
-    fun decode(raw: String): SavedSession? = try {
-        val obj = JSONObject(raw)
-        val arr = obj.optJSONArray("tabs") ?: return null
-        val tabs = mutableListOf<Tab>()
-        for (i in 0 until arr.length()) {
-            val t = arr.getJSONObject(i)
-            tabs.add(
-                Tab(
-                    id = t.optString("id"),
-                    url = t.optString("url"),
-                    title = t.optString("title"),
-                    isIncognito = false
+    fun decode(raw: String): SavedSession? {
+        return try {
+            val obj = JSONObject(raw)
+            val arr = obj.optJSONArray("tabs") ?: return null
+            val tabs = mutableListOf<Tab>()
+            for (i in 0 until arr.length()) {
+                val t = arr.getJSONObject(i)
+                tabs.add(
+                    Tab(
+                        id = t.optString("id"),
+                        url = t.optString("url"),
+                        title = t.optString("title"),
+                        isIncognito = false
+                    )
                 )
-            )
+            }
+            if (tabs.isEmpty()) return null
+            SavedSession(tabs, obj.optString("selectedTabId").takeIf { it.isNotEmpty() })
+        } catch (_: Exception) {
+            null
         }
-        if (tabs.isEmpty()) return null
-        SavedSession(tabs, obj.optString("selectedTabId").takeIf { it.isNotEmpty() })
-    } catch (_: Exception) {
-        null
     }
 }
 
