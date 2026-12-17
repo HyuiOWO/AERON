@@ -82,12 +82,26 @@ jobs:
       - name: Assemble Debug APK
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log
+          for i in 1 2 3 4 5; do
+            if gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log; then
+              exit 0
+            fi
+            echo "::warning::assembleDebug attempt $i failed (likely a transient Maven Central 429); retrying..."
+            sleep $((i * 15))
+          done
+          exit 1
 
       - name: Run unit tests
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log
+          for i in 1 2 3 4 5; do
+            if gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log; then
+              exit 0
+            fi
+            echo "::warning::testDebugUnitTest attempt $i failed (likely a transient Maven Central 429); retrying..."
+            sleep $((i * 15))
+          done
+          exit 1
 
       - name: Report gradle log
         if: always()
@@ -97,7 +111,7 @@ jobs:
           {
             echo "### Gradle assemble errors"
             echo '```'
-            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception in" /tmp/gradle_assemble.log | head -80 || true
+            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task\" /tmp/gradle_assemble.log | head -80 || true
             echo '```'
             echo "### Gradle assemble log (tail)"
             echo '```'

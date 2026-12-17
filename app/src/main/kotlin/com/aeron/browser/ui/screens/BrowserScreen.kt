@@ -133,15 +133,25 @@ fun BrowserScreen(
             if (tab == null || tab.url.isBlank()) {
                 HomeScreen(nav, browserVm, bookmarkVm)
             } else {
-                key(tab.id) {
+                key(tab.id to browserVm.webViewGeneration.value) {
                     AndroidView(
-                        factory = { ctx -> app.tabManager.getOrCreate(tab) },
+                        factory = { ctx ->
+                            val wv = app.tabManager.getOrCreate(tab)
+                            // A WebView kept alive across tabs can still be
+                            // attached to its previous AndroidView host. Detach
+                            // it before Compose re-attaches it here, otherwise
+                            // Android throws "The specified child already has a
+                            // parent" and the app crashes.
+                            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                            wv
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
 
             if (loadError != null) {
+                val renderGone = loadError == "render_gone"
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -150,8 +160,14 @@ fun BrowserScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("Không thể tải trang", style = MaterialTheme.typography.titleMedium)
-                    Text("Kiểm tra kết nối mạng và thử lại.", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (renderGone) "Tiến trình hiển thị đã dừng" else "Không thể tải trang",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        if (renderGone) "Đang khởi tạo lại. Nếu vẫn lỗi, hãy mở tab mới." else "Kiểm tra kết nối mạng và thử lại.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
                     TextButton(onClick = { browserVm.reload() }) { Text("Thử lại") }
                     TextButton(onClick = { browserVm.loadError.value = null }) { Text("Đóng") }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -33,9 +34,17 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onProgress(tabId: String, progress: Int)
         fun onPageFinished(tabId: String, url: String)
         fun onError(tabId: String)
+        /** The renderer for [tabId] died; the UI should recreate its WebView. */
+        fun onRenderProcessGone(tabId: String)
     }
 
     private val webViews = ConcurrentHashMap<String, WebView>()
+    // Current page URL per tab, maintained on the main thread (load() and
+    // onPageStarted) and READ from the background thread that runs
+    // shouldInterceptRequest. This is the thread-safe replacement for calling
+    // WebView.getUrl() from that background thread, which is what crashed the
+    // app whenever a page was opened.
+    private val pageUrls = ConcurrentHashMap<String, String>()
     @Volatile var events: BrowserEvents? = null
 
     fun getOrCreate(tab: Tab): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
@@ -43,6 +52,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     /** Navigate a tab to [url], creating its WebView if needed. */
     fun load(tab: Tab, url: String) {
         val existing = webViews[tab.id]
+        pageUrls[tab.id] = url
         if (existing == null) {
             webViews[tab.id] = createWebView(tab.copy(url = url))
         } else {
@@ -123,7 +133,11 @@ class TabWebViewManager(private val context: android.content.Context) {
             // preloaded requests are not observable here at all.
             if (!AdblockManager.adblockEnabled) return null
             val url = request.url.toString()
-            val source = view.url ?: url
+            // IMPORTANT: shouldInterceptRequest runs on a background thread, so
+            // we must NOT touch the WebView (view.url would throw
+            // CalledFromWrongThreadException / crash the app). Use the
+            // thread-safe page URL captured on the main thread instead.
+            val source = pageUrls[tabId] ?: url
             val type = if (request.isForMainFrame) "document" else "other"
             return if (AdblockManager.shouldBlock(url, source, type)) {
                 WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
@@ -133,7 +147,21 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            url?.let { events?.onUrlChanged(tabId, it) }
+            url?.let {
+                pageUrls[tabId] = it
+                events?.onUrlChanged(tabId, it)
+            }
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // The renderer (a separate process) crashed or was killed. Returning
+            // true tells WebView we handled it, so the host app is NOT torn down.
+            // We drop the dead WebView from our maps; the UI recreates a fresh
+            // one (see BrowserViewModel.onRenderProcessGone).
+            webViews.remove(tabId)
+            pageUrls.remove(tabId)
+            events?.onRenderProcessGone(tabId)
+            return true
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
