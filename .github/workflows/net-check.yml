@@ -1,0 +1,23 @@
+name: Net check
+
+on:
+  push:
+    branches: [arena/*]
+  workflow_dispatch:
+
+jobs:
+  net:
+    runs-on: ubuntu-latest
+    steps:
+      - name: github.com (control)
+        run: curl -fsS --max-time 20 -o /dev/null https://github.com
+      - name: sh.rustup.rs
+        run: curl -fsS --max-time 20 -o /tmp/ru.sh https://sh.rustup.rs
+      - name: static.rust-lang.org
+        run: curl -fsS --max-time 20 -o /dev/null https://static.rust-lang.org
+      - name: static.crates.io
+        run: curl -fsS --max-time 20 -o /dev/null https://static.crates.io
+      - name: index.crates.io
+        run: curl -fsS --max-time 20 -o /dev/null https://index.crates.io
+      - name: services.gradle.org
+        run: curl -fsS --max-time 20 -o /dev/null https://services.gradle.org
