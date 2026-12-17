@@ -19,7 +19,8 @@ jobs:
 
       - name: Set up Rust
         run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
+          bash /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
           source "$HOME/.cargo/env"
           rustup component add rustfmt clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -48,7 +49,8 @@ jobs:
 
       - name: Set up Rust
         run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
+          bash /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
           source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
