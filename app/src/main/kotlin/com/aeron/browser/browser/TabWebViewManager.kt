@@ -3,6 +3,7 @@ package com.aeron.browser.browser
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.PermissionRequest
+import android.webkit.SslError
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
