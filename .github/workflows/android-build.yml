@@ -39,6 +39,8 @@ jobs:
 
       - name: Report rust setup log
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh issue comment 1 --body-file /tmp/rustup.log
 
       - name: Install cargo-ndk
