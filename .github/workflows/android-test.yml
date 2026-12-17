@@ -59,7 +59,7 @@ jobs:
         run: cargo build
 
       - name: Install uniffi-bindgen CLI
-        run: cargo install uniffi-bindgen-cli --version "0.27"
+        run: cargo install uniffi-bindgen-cli --version "0.27.3" --locked
 
       - name: Generate Kotlin bindings
         run: |

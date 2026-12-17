@@ -75,7 +75,12 @@ jobs:
         continue-on-error: true
         run: |
           set -x
-          cargo install uniffi-bindgen-cli --version "0.27" 2>&1 | tee /tmp/bindgen.log
+          # Use a complete version and `--locked` so cargo honors the
+          # published Cargo.lock (which pins `rmp` to a version compatible
+          # with rmp-serde 0.15.x). Otherwise the resolver picks rmp 0.8.15,
+          # whose `rmp::decode::read_data_*` helpers were removed and the
+          # uniffi-bindgen-cli fails to compile.
+          cargo install uniffi-bindgen-cli --version "0.27.3" --locked 2>&1 | tee /tmp/bindgen.log
           echo "BINDGEN_INSTALL rc=${PIPESTATUS[0]}" | tee -a /tmp/bindgen.log
 
       - name: Report uniffi-bindgen install log
