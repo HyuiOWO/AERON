@@ -37,6 +37,9 @@
 #![allow(clippy::extra_unused_lifetimes)]
 #![allow(clippy::needless_lifetimes)]
 #![allow(clippy::cloned_instead_of_copied)]
+// UniFFI's generated scaffolding emits a doc comment followed by a blank line
+// before the metadata const, which trips this lint under `-D warnings`.
+#![allow(clippy::empty_line_after_doc_comments)]
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
