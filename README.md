@@ -17,6 +17,10 @@ viết lại engine Chromium.
 > Trạng thái: **MVP đang phát triển**. Các tính năng cốt lõi đã có, đang xác nhận
 > build APK trên CI và kiểm thử thực tế trên thiết bị. Xem [`TODO.md`](TODO.md).
 
+Kiến trúc mục tiêu (Rust làm lõi, Kotlin lớp nền tảng mỏng) được mô tả trong
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Lộ trình chuyển logic sang Rust theo
+8 giai đoạn 0–7 được theo dõi trong [`TODO.md`](TODO.md).
+
 ## Tính năng
 
 ### Đã có (MVP)

@@ -3,6 +3,25 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.0] — Chuẩn bị chuyển logic sang Rust (giai đoạn 0)
+
+Bản chuẩn bị cho lộ trình đưa toàn bộ logic sang Rust, giữ Kotlin chỉ là lớp nền
+tảng mỏng. Không đổi hành vi người dùng; cùng một APK v0.4.1 về tính năng.
+
+### Kiến trúc & đo lường
+- Thêm `docs/ARCHITECTURE.md`: mô hình trạng thái một chiều `AeronCore.dispatch(Action) -> Update`
+  (`UiState` + `Vec<Effect>`), nguyên tắc UniFFI (gọi đồng bộ đường nóng, `RwLock`
+  cho engine, không `unwrap` xuyên FFI), ràng buộc crate (rustls, rusqlite bundled,
+  serde), và danh sách việc Kotlin được phép giữ (xem giai đoạn 6).
+- Đo LOC Kotlin hiện tại: **3605 LOC** (+214 test), phân tách UI 1966 / Logic 1080 /
+  Nền tảng 559. Cơ sở để giai đoạn 6 đưa Logic+Nền tảng về ≤ 800 LOC.
+- Khảo cấu trúc Room DB (`aeron.db`, bảng `history`/`bookmarks`,
+  `fallbackToDestructiveMigration`) để giai đoạn 3 migration an toàn, không mất dữ liệu.
+- `TODO.md` cập nhật kế hoạch 8 giai đoạn (0–7) chuyển logic sang Rust.
+
+### Build
+- Bump version `0.5.0` (versionCode 6).
+
 ## [0.4.1] — Sửa lỗi (màn hình đen, thanh địa chỉ, back, tải xuống, báo lỗi)
 
 Bản sửa lỗi tập trung, phát hành APK mới (versionCode 5).
