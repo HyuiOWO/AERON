@@ -28,12 +28,15 @@ android {
     }
 
     signingConfigs {
-        // Fixed keystore (committed, see .gitignore exception) so the debug APK
-        // is signed with a STABLE key across builds. This allows install-over on
-        // a device without first uninstalling the previous build. Reconfigures the
-        // auto-created `debug` config (do NOT `create("debug")` — AGP already
-        // owns that name).
-        debug {
+        // Fixed keystore (committed, see .gitignore exception) so the APK is
+        // signed with a STABLE key across builds. This lets a device install-over
+        // a previous build without first uninstalling it. AGP auto-creates a
+        // `debug` signing config, but configuring it inline via
+        // `signingConfigs { debug { ... } }` resolves `debug` to the *build-type*
+        // accessor in this AGP version (wrong receiver type), so we define an
+        // explicit `release` config backed by the committed debug.keystore and
+        // point the build types at it instead.
+        create("release") {
             storeFile = file("debug.keystore")
             storePassword = "aerondebugkey"
             keyAlias = "aeron"
@@ -54,7 +57,7 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
-            signingConfig = signingConfigs["debug"]
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
