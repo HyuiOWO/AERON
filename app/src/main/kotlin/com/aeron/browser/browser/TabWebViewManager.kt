@@ -20,6 +20,13 @@ import com.aeron.browser.model.Tab
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 
+// Chromium net error codes returned by WebResourceError.errorCode. These are not
+// exposed as named constants on android.webkit.WebViewClient.
+//   -3 = ERR_ABORTED        (navigation aborted / superseded by another request)
+//   -2 = ERR_USER_CANCELLED (navigation cancelled, e.g. by the app)
+private const val ERR_ABORTED = -3
+private const val ERR_USER_CANCELLED = -2
+
 /**
  * Owns one [WebView] per [Tab]. WebViews are created lazily and kept alive
  * (detached from the view tree when their tab is not visible) so that each
@@ -213,7 +220,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             // ERR_ABORTED (-3) / ERR_USER_CANCELLED (-2) are not real failures
             // (a navigation aborted or replaced by another). Do NOT show the
             // error overlay for them.
-            if (code == WebViewClient.ERROR_ABORTED || code == WebViewClient.ERROR_USER_CANCELLED) return
+            if (code == ERR_ABORTED || code == ERR_USER_CANCELLED) return
             events?.onError(tabId)
         }
 

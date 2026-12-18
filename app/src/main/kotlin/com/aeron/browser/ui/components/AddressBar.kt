@@ -1,7 +1,7 @@
 package com.aeron.browser.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focus.focusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -90,6 +90,7 @@ fun AddressBar(
         } else {
             CollapsedAddressBar(
                 host = host,
+                isLoading = isLoading,
                 isSecure = isSecure,
                 blockedCount = blockedCount,
                 onExpand = { onExpandedChange(true) },
@@ -102,6 +103,7 @@ fun AddressBar(
 @Composable
 private fun CollapsedAddressBar(
     host: String,
+    isLoading: Boolean,
     isSecure: Boolean,
     blockedCount: Long,
     onExpand: () -> Unit,

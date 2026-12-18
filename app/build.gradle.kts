@@ -72,6 +72,9 @@ android {
 
     buildFeatures {
         compose = true
+        // AGP 8 disables BuildConfig generation by default; CrashReporter.kt
+        // reads BuildConfig.VERSION_NAME / VERSION_CODE, so opt back in.
+        buildConfig = true
     }
 
     composeOptions {
