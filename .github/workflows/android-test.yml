@@ -55,13 +55,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
-            echo "### Clippy output"
+            echo "### Clippy errors"
             echo '```'
-            grep -nE "warning:|error" /tmp/clippy.log | head -40 || true
+            grep -nE "warning:|error|-->|panicked|cannot find|could not compile" /tmp/clippy.log | tail -60 || true
             echo '```'
-            echo "### Clippy log (head)"
+            echo "### Clippy log (tail)"
             echo '```'
-            head -n 200 /tmp/clippy.log
+            tail -n 250 /tmp/clippy.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
 
@@ -155,18 +155,18 @@ jobs:
           {
             echo "### Host lib build errors"
             echo '```'
-            grep -nE "error|warning: unused|-->|panicked|cannot find|could not compile" /tmp/hostbuild.log | head -80 || true
+            grep -nE "error|warning: unused|-->|panicked|cannot find|could not compile" /tmp/hostbuild.log | tail -60 || true
+            echo '```'
+            echo "### Host lib build log (tail)"
+            echo '```'
+            tail -n 200 /tmp/hostbuild.log
             echo '```'
             echo "### Gradle compile errors"
             echo '```'
-            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
-            echo '```'
-            echo "### Gradle compile log (head)"
-            echo '```'
-            head -n 200 /tmp/gradle_compile.log
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | tail -60 || true
             echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'
-            tail -n 80 /tmp/gradle_compile.log
+            tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
