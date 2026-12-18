@@ -1,9 +1,3 @@
-dictionary SearchEngine {
-    string id;
-    string name;
-    string search_url;
-};
-
 namespace aeron_core {
     sequence<SearchEngine> search_engines();
     string search_url(string engine_id, string query);
@@ -15,10 +9,16 @@ namespace aeron_core {
     boolean is_https(string input);
 };
 
+dictionary SearchEngine {
+    string id;
+    string name;
+    string search_url;
+};
+
 dictionary BlockerResult {
     boolean matched;
     boolean important;
-}
+};
 
 interface AdblockEngine {
     constructor(sequence<string> rules);
@@ -31,4 +31,4 @@ interface AdblockEngine {
 
     i64 blocked_count();
     void reset_stats();
-}
+};

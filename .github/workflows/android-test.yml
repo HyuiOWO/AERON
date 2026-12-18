@@ -81,9 +81,11 @@ jobs:
 
       - name: Build host lib for bindings
         working-directory: core
-        run: cargo build
-        # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
-        # on every build, so no separate `uniffi-bindgen` CLI step is needed.
+        run: |
+          set -o pipefail
+          # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
+          # on every build, so no separate `uniffi-bindgen` CLI step is needed.
+          cargo build 2>&1 | tee /tmp/hostbuild.log
 
       - name: Install Gradle
         run: |
@@ -142,9 +144,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
+            echo "### Host lib build errors"
+            echo '```'
+            grep -nE "error|warning: unused|-->|panicked|cannot find|could not compile" /tmp/hostbuild.log | head -80 || true
+            echo '```'
             echo "### Gradle compile errors"
             echo '```'
             grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
+            echo '```'
+            echo "### Gradle compile log (head)"
+            echo '```'
+            head -n 200 /tmp/gradle_compile.log
             echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'
