@@ -88,12 +88,16 @@ jobs:
       - name: Assemble Debug APK
         run: |
           set -o pipefail
-          for i in 1 2 3 4; do
+          # Maven Central rate-limits anonymous GitHub-hosted runners, so a cold
+          # build can hit 429. Retry with a growing backoff; Gradle keeps whatever
+          # it already fetched in ~/.gradle/caches, so each retry needs fewer
+          # downloads and the run converges.
+          for i in 1 2 3 4 5 6; do
             if gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log; then
               exit 0
             fi
             echo "::warning::assembleDebug attempt $i failed (likely a transient Maven Central 429); retrying..."
-            sleep $((i * 20))
+            sleep $((i * 45))
           done
           exit 1
 
@@ -115,11 +119,14 @@ jobs:
           done
           exit 1
 
-      # Persist the (now known-good) dependency cache — including the test deps
-      # resolved just above — only when everything so far succeeded.
+      # Persist the dependency cache — including the test deps resolved just
+      # above — even when the build failed on a transient 429. Gradle's cache is
+      # checksum-validated, so a partially downloaded set is safe to save; the
+      # next run restores it and fetches far fewer artifacts, so the build
+      # converges across runs instead of 429-ing forever on a never-saved cache.
       - name: Save Gradle dependencies cache
         uses: actions/cache/save@v4
-        if: success()
+        if: always()
         continue-on-error: true
         with:
           path: |
