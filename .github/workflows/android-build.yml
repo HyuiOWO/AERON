@@ -112,6 +112,24 @@ jobs:
           done
           exit 1
 
+      # `assembleDebug` only resolves the main compile/runtime classpath, so the
+      # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
+      # runs. Downloading them then, on every run, is what kept `Run unit tests`
+      # stuck behind Maven Central's 429 rate limit for the shared GitHub Actions
+      # IP ranges. Pre-resolve (and compile the tests) here and persist the
+      # dependencies to the cache so the test step below runs fully offline.
+      - name: Resolve & cache test dependencies
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4 5; do
+            if gradle :app:compileDebugUnitTestKotlin --no-daemon 2>&1 | tee /tmp/gradle_deps.log; then
+              exit 0
+            fi
+            echo "::warning::test dependency resolve attempt $i failed (likely Maven Central 429); retrying..."
+            sleep $((i * 30))
+          done
+          exit 1
+
       - name: Run unit tests
         run: |
           set -o pipefail
