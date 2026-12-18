@@ -9,6 +9,48 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > được thì ghi rõ. Logo mới: `branding/logo.png` (do người dùng cung cấp, dùng đúng
 > nguyên gốc, không vẽ lại).
 
+## Phiên bản hiện tại: v0.4.1 (PR này)
+
+Một PR duy nhất từ branch `arena/fc45094f-aeron` → `main`, tự động merge khi CI
+xanh. Mục tiêu: sửa các lỗi thực tế (màn hình đen, thanh địa chỉ, back, tải xuống,
+báo lỗi) và phát hành **APK mới** (versionCode 5 / versionName 0.4.1).
+
+- **A (P0 — màn hình đen):** helper `performSafePop()` chỉ pop khi
+  `previousBackStackEntry != null` (không bao giờ pop màn hình Browser); mọi
+  `navigate` dùng `launchSingleTop=true`. Thêm test bấm Back 10 lần mỗi màn hình.
+- **B (Thanh địa chỉ):** viết lại `AddressBar.kt` — một nguồn `expanded`, chỉ tạo
+  `BasicTextField` khi mở rộng, auto-focus 1 lần, không ghi đè text đã gõ, chỉ
+  navigate khi bấm Go; giữ nút thu nhỏ / xoá / sao chép; cao 48dp; Telex VN không
+  mất ký tự.
+- **C (Trình duyệt):** thứ tự Back = thu nhỏ thanh địa chỉ → nếu ở web & WebView
+  `canGoBack` thì `goBack` → nếu ở web thì về Home → nếu ở Home thì `moveTaskToBack`.
+  Cờ `onHome` riêng; `doUpdateVisitedHistory` cập nhật URL/thanh địa chỉ không reload;
+  adblock không chặn main-frame; `shouldOverrideUrlLoading` xử lý tel:/mailto:/sms:/
+  intent:/market:; lỗi ERR_ABORTED/user-cancel không hiện overlay; WebView
+  `onPause/onResume` theo lifecycle Activity + tab không hiển thị.
+- **D (Tải xuống & lỗi):** tên file từ Content-Disposition+MIME (`URLUtil.guessFileName`);
+  API<29 xin `WRITE_EXTERNAL_STORAGE` (MediaStore/scoped cho API≥29); xin
+  `POST_NOTIFICATIONS` API33+; `UncaughtExceptionHandler` ghi `filesDir`, lần sau
+  mở hiện dialog "app stopped unexpectedly" có Copy+Share; mục "Báo cáo lỗi" trong Cài đặt.
+- **E (Build/release):** keystore debug cố định `app/debug.keystore` (commit, bỏ ignore);
+  `signingConfigs.debug`; gradlew đầy đủ (jar + script); README sửa lệnh + ghi chú
+  cài đè; `release.yml` dùng chung build qua `build-and-test.yml` (không lặp lại
+  `android-build.yml`) và **báo lỗi rõ ràng** nếu release cùng versionName đã tồn tại
+  từ commit khác (yêu cầu bump version, không bỏ qua thầm). Cập nhật CHANGELOG/TODO.
+
+## Chưa kiểm thử trên thiết bị thật (v0.4.1) — ghi rõ
+
+- [ ] Màn hình đen không còn khi bấm Back nhiều lần trên mọi màn hình (đã có unit test logic).
+- [ ] Thanh địa chỉ: Telex Tiếng Việt không mất ký tự, auto-focus, chỉ navigate khi Go.
+- [ ] Thứ tự Back (web → home → moveTaskToBack), và `onHome` đúng sau `goHome`.
+- [ ] `doUpdateVisitedHistory` cập nhật URL SPA/fragment đúng.
+- [ ] Adblock không chặn main-frame; tel:/mailto:/intent:/market: mở đúng app.
+- [ ] WebView `onPause/onResume` khi ẩn app / chuyển tab không crash, không mất trang.
+- [ ] Tải xuống: tên file đúng từ Content-Disposition; xin quyền API<29; thông báo API33+.
+- [ ] Crash dialog Copy/Share; build APK thực tế trên CI (không build được ở local do
+      thiếu SDK/NDK).
+- [ ] Cài đè APK debug qua keystore cố định (lần đầu phải gỡ bản cũ do đổi key).
+
 ## KẾ HOẠCH 8 PHẦN (ghi vào TODO ở PR đầu để không quên)
 
 - **PHẦN 1 — SỬA LỖI** *(đang thực hiện — PR này)*
@@ -49,6 +91,10 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 - [x] GitHub Actions build/test (Rust + Android debug APK).
 - [x] **Release `v0.2.0`** (trước kế hoạch 8 phần): 3 giao diện Light/Dark/AMOLED,
       adaptive icon + splash + logo cũ. Sau đó chuyển sang kế hoạch 8 phần với logo mới.
+- [x] **Release `v0.3.0`** (PHẦN 1): Speedometer layout (MATCH_PARENT), thanh địa chỉ
+      BasicTextField 48dp, icon/splash/logo mới từ `branding/logo.png`.
+- [x] **Release `v0.4.0`**: logo launcher hiển thị đúng nguyên gốc (không cắt "AERON").
+- [x] **Release `v0.4.1`** (PR này): Groups A–E — xem phần "Phiên bản hiện tại" ở trên.
 
 ## PHẦN 1 — đang thực hiện (PR này)
 
@@ -84,6 +130,8 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 
 ## Công việc tiếp theo
 
-1. Chờ CI xanh + người dùng merge PR PHẦN 1.
-2. Kiểm thử thực tế trên thiết bị thật (các mục chưa thử ở trên).
-3. Bắt đầu **PHẦN 2 — GIAO DIỆN** (trên cùng branch, PR mới).
+1. Chờ `android-build.yml` (PR gate) xanh → tự động merge vào `main`.
+2. `release.yml` chạy trên `main` → build APK mới + tạo/sửa release `v0.4.1`.
+3. Xác nhận release `v0.4.1` có APK mới (versionCode 5).
+4. Kiểm thử thực tế trên thiết bị thật (các mục "Chưa kiểm thử" ở trên).
+5. Tiếp tục kế hoạch 8 phần (PHẦN 2+).

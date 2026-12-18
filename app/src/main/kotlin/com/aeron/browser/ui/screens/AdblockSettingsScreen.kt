@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.viewmodel.AdblockViewModel
 
 @Composable
@@ -97,7 +98,7 @@ fun AdblockSettingsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("Danh sách trắng", style = MaterialTheme.typography.titleMedium)
-            androidx.compose.material3.TextButton(onClick = { nav.navigate(Screen.Whitelist.route) }) {
+            androidx.compose.material3.TextButton(onClick = { nav.safeNavigate(Screen.Whitelist.route) }) {
                 Text("Quản lý")
             }
         }

@@ -19,6 +19,16 @@
     <string name="back">Quay lại</string>
     <string name="forward">Tiến tới</string>
     <string name="menu">Menu</string>
+    <string name="collapse">Thu nhỏ</string>
+    <string name="clear">Xóa chữ</string>
+    <string name="copy">Sao chép</string>
+
+    <!-- Crash / error reporting -->
+    <string name="app_crashed">Ứng dụng đã dừng đột ngột</string>
+    <string name="copy_log">Sao chép nhật ký</string>
+    <string name="share_log">Chia sẻ nhật ký</string>
+    <string name="error_report">Báo cáo lỗi</string>
+    <string name="no_crash_log">Không có báo cáo lỗi nào được lưu.</string>
     <string name="secure">Kết nối bảo mật</string>
     <string name="insecure">Kết nối không bảo mật</string>
     <string name="stop">Dừng tải</string>

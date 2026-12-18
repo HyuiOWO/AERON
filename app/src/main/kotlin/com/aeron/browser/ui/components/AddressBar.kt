@@ -1,11 +1,15 @@
 package com.aeron.browser.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focus.focusRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
@@ -16,15 +20,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -33,12 +40,21 @@ import com.aeron.browser.R
 import com.aeron.browser.util.UrlUtils
 
 /**
- * Bottom address bar: a single-line [BasicTextField] pill ~48dp tall with an 8dp
- * horizontal margin. When not focused it shows only the registrable host
- * (domain); tapping it reveals the full URL with the text selected.
+ * Bottom address bar (~48dp). The `expanded` flag is the single source of truth
+ * for the bar's mode and is owned by the caller (BrowserScreen) so the system
+ * Back press can collapse it before doing anything else.
+ *
+ * When collapsed the bar shows only the registrable host (domain); tapping it
+ * expands an editable [BasicTextField] with the full URL pre-selected. The field
+ * is created fresh on each expand and auto-focuses exactly once, so it never
+ * overwrites characters the user is typing. Navigation only happens when the
+ * user presses Go — collapsing or losing focus does not navigate. This keeps
+ * Vietnamese Telex input stable.
  */
 @Composable
 fun AddressBar(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     url: String,
     isLoading: Boolean,
     isSecure: Boolean,
@@ -47,14 +63,7 @@ fun AddressBar(
     blockedCount: Long = 0,
     modifier: Modifier = Modifier,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    var text by remember(url) { mutableStateOf(url) }
-    var selStart by remember { mutableStateOf(0) }
-    var selEnd by remember { mutableStateOf(0) }
-
-    // Idle => show the domain only; focused => show (and edit) the full URL.
-    val display = if (focused) text else (UrlUtils.hostOf(url) ?: url)
-    val selection = if (focused) TextRange(selStart, selEnd) else TextRange.Zero
+    val host = UrlUtils.hostOf(url) ?: url
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -65,72 +74,170 @@ fun AddressBar(
             .padding(horizontal = 8.dp)
             .height(48.dp),
     ) {
-        Row(
+        if (expanded) {
+            ExpandedAddressBar(
+                url = url,
+                isLoading = isLoading,
+                isSecure = isSecure,
+                blockedCount = blockedCount,
+                onNavigate = {
+                    onNavigate(it)
+                    onExpandedChange(false)
+                },
+                onCollapse = { onExpandedChange(false) },
+                onReload = onReload,
+            )
+        } else {
+            CollapsedAddressBar(
+                host = host,
+                isSecure = isSecure,
+                blockedCount = blockedCount,
+                onExpand = { onExpandedChange(true) },
+                onReload = onReload,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollapsedAddressBar(
+    host: String,
+    isSecure: Boolean,
+    blockedCount: Long,
+    onExpand: () -> Unit,
+    onReload: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+            contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
+            tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        // Tap the domain to reveal the editable field.
+        Text(
+            host,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+                .weight(1f)
+                .clickable(onClick = onExpand),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        if (blockedCount > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.blocked_count, blockedCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        IconButton(onClick = onReload) {
             Icon(
-                if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
-                tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(8.dp))
-            BasicTextField(
-                value = TextFieldValue(display, selection = selection),
-                onValueChange = { nv ->
-                    text = nv.text
-                    selStart = nv.selection.start
-                    selEnd = nv.selection.end
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { fs ->
-                        if (fs.isFocused) {
-                            // Tapping the bar reveals the full URL and selects it all.
-                            text = url
-                            selStart = 0
-                            selEnd = url.length
-                        } else if (text != url) {
-                            onNavigate(text)
-                        }
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onNavigate(text) }),
-                textStyle = MaterialTheme.typography.bodyMedium
-                    .copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth()) {
-                        if (display.isEmpty()) {
-                            Text(
-                                stringResource(R.string.address_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        inner()
+        }
+    }
+}
+
+@Composable
+private fun ExpandedAddressBar(
+    url: String,
+    isLoading: Boolean,
+    isSecure: Boolean,
+    blockedCount: Long,
+    onNavigate: (String) -> Unit,
+    onCollapse: () -> Unit,
+    onReload: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val focusRequester = remember { FocusRequester() }
+
+    // The field is created fresh on each expand, seeded with the current URL and
+    // fully selected. Because it is recomposed only while expanded, it never
+    // overwrites text the user is typing. onValueChange keeps the field's own
+    // selection/cursor, so Telex composition stays intact.
+    var field by remember(url) { mutableStateOf(TextFieldValue(url, TextRange(0, url.length))) }
+
+    // Focus exactly once when the field appears.
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Minimize: collapse back to the domain-only view.
+        IconButton(onClick = onCollapse) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.collapse),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        BasicTextField(
+            value = field,
+            onValueChange = { field = it },
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onNavigate(field.text) }),
+            textStyle = MaterialTheme.typography.bodyMedium
+                .copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth()) {
+                    if (field.text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.address_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                },
+                    inner()
+                }
+            },
+        )
+        // Clear the text but keep the cursor in the field.
+        IconButton(onClick = { field = TextFieldValue("", TextRange(0, 0)) }) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.clear),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (blockedCount > 0) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    stringResource(R.string.blocked_count, blockedCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            IconButton(onClick = onReload) {
-                Icon(
-                    if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
-                    contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        }
+        // Copy the current text (or the loaded URL when empty).
+        IconButton(onClick = { clipboard.setText(AnnotatedString(field.text.ifEmpty { url })) }) {
+            Icon(
+                Icons.Filled.ContentCopy,
+                contentDescription = stringResource(R.string.copy),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (blockedCount > 0) {
+            Text(
+                stringResource(R.string.blocked_count, blockedCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        IconButton(onClick = onReload) {
+            Icon(
+                if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

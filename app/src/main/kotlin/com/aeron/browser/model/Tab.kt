@@ -12,4 +12,6 @@ data class Tab(
     val url: String = "",
     val title: String = "",
     val isIncognito: Boolean = false,
+    /** True when the Home overlay should be shown for this tab (no web page loaded). */
+    val onHome: Boolean = true,
 )

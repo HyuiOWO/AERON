@@ -15,8 +15,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -24,6 +24,21 @@ android {
         // Only ship the ABIs we actually build the Rust core for.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        // Fixed keystore (committed, see .gitignore exception) so the debug APK
+        // is signed with a STABLE key across builds. This allows install-over on
+        // a device without first uninstalling the previous build. Reconfigures the
+        // auto-created `debug` config (do NOT `create("debug")` — AGP already
+        // owns that name).
+        debug {
+            storeFile = file("debug.keystore")
+            storePassword = "aerondebugkey"
+            keyAlias = "aeron"
+            keyPassword = "aerondebugkey"
+            storeType = "PKCS12"
         }
     }
 
@@ -39,6 +54,7 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs["debug"]
         }
     }
 

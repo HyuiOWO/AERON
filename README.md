@@ -63,7 +63,7 @@ aeron/
 │   ├── src/aeron_core.udl
 │   └── tests/
 ├── scripts/            # build-rust-android.sh
-├── .github/workflows/  # android-build.yml, android-test.yml
+├── .github/workflows/  # android-build.yml, android-test.yml, release.yml, build-and-test.yml
 ├── .devcontainer/      # Môi trường Codespaces (tùy chọn)
 ├── AGENTS.md  TODO.md  README.md  LICENSE  THIRD_PARTY_LICENSES.md
 ```
@@ -74,6 +74,10 @@ AERON build APK trên **GitHub Actions** (không cần cài Android SDK/NDK vào
 cá nhân). Mỗi push/PR sẽ tự động build APK debug và đính kèm dưới dạng artifact.
 
 ### Build cục bộ (cần Android SDK + NDK + Rust)
+
+> Kho đã kèm sẵn Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/`),
+> nên không cần cài Gradle riêng. APK vẫn được build chính thức trên GitHub
+> Actions (không cần SDK/NDK trên máy cá nhân).
 
 ```bash
 # 1. Build lõi Rust cho Android + sinh Kotlin bindings
@@ -98,6 +102,12 @@ cd core && cargo test          # Test lõi Rust chặn quảng cáo
 2. Tải `app-debug.apk` về thiết bị Android (API 26+).
 3. Bật "Cài đặt > Bảo mật > Nguồn không xác định" (cho phép cài APK).
 4. Mở file và cài đặt.
+
+> **Lưu ý cập nhật (từ bản 0.4.1):** APK debug được ký bằng một keystore cố
+> định trong kho (`app/debug.keystore`) để có thể cài đè lên bản cũ. Tuy nhiên,
+> bản 0.4.1 đổi key ký so với các pre-release cũ, nên **lần cài đầu tiên bạn
+> phải gỡ cài đặt bản cũ một lần**. Từ đó trở đi, các bản cập nhật mới có thể cài
+> đè trực tiếp và **giữ nguyên dữ liệu** (lịch sử, dấu trang, cài đặt).
 
 ## Giấy phép
 

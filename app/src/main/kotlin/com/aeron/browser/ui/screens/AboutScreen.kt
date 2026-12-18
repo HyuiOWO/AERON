@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.theme.AERONBackground
 import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.theme.AERONSpace
@@ -45,7 +46,7 @@ fun AboutScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.about)) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.performSafePop() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },

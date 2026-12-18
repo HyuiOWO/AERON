@@ -10,136 +10,24 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Build + test are delegated to the shared workflow so they are defined in
+  # exactly one place (also used by android-build.yml).
+  build:
+    uses: ./.github/workflows/build-and-test.yml
+
   release:
     name: Build and publish versioned pre-release
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Download APK from build
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Set up Rust
-        run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
-          bash /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
-          source "$HOME/.cargo/env"
-          rustup target add aarch64-linux-android armv7-linux-androideabi
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk
-
-      - name: Set up Android SDK
-        run: |
-          set -x
-          export ANDROID_HOME=$HOME/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip 2>&1 | tee /tmp/sdk.log
-          unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools" 2>&1 | tee -a /tmp/sdk.log
-          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-          export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | sdkmanager --licenses 2>&1 | tee -a /tmp/sdk.log
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" 2>&1 | tee -a /tmp/sdk.log
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo SDK_OK | tee -a /tmp/sdk.log
-
-      - name: Build Rust core for Android
-        working-directory: core
-        run: |
-          set -x
-          set -o pipefail
-          # `build.rs` regenerates the Rust scaffolding (src/aeron_core.udl ->
-          # OUT_DIR) and the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
-          # on every build, so no separate `uniffi-bindgen` CLI step is needed.
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log
-
-      - name: Install Gradle
-        run: |
-          curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
-          mkdir -p /opt/gradle && (cd /opt/gradle && unzip -q /tmp/gradle.zip)
-          echo "/opt/gradle/gradle-8.7/bin" >> "$GITHUB_PATH"
-
-      # Restore the dependency cache but do NOT save it here. A save happens
-      # only after the test-dependency pre-resolve step (see "Save Gradle
-      # dependencies cache" just before "Run unit tests").
-      #
-      # NOTE: the `-v3-` key segment orphans the previously cached (poisoned)
-      # entry from the combined-cache step, so it is never restored. The v2
-      # fallback still lets a warm main-deps cache speed up the first v3 run.
-      - name: Restore Gradle dependencies cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-v3-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-v3-
-            ${{ runner.os }}-gradle-v2-
-
-      - name: Assemble Debug APK
-        run: |
-          set -o pipefail
-          for i in 1 2 3 4; do
-            if gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_assemble.log; then
-              exit 0
-            fi
-            echo "::warning::assembleDebug attempt $i failed (likely a transient Maven Central 429); retrying..."
-            sleep $((i * 20))
-          done
-          exit 1
-
-      # `assembleDebug` only resolves the main compile/runtime classpath, so the
-      # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
-      # runs. Downloading them then, on every run, is what kept `Run unit tests`
-      # stuck behind Maven Central's 429 rate limit for the shared GitHub Actions
-      # IP ranges. Pre-resolve (and compile the tests) here and persist the
-      # dependencies to the cache so the test step below runs fully offline.
-      - name: Resolve & cache test dependencies
-        run: |
-          set -o pipefail
-          for i in 1 2 3 4 5; do
-            if gradle :app:compileDebugUnitTestKotlin --no-daemon 2>&1 | tee /tmp/gradle_deps.log; then
-              exit 0
-            fi
-            echo "::warning::test dependency resolve attempt $i failed (likely Maven Central 429); retrying..."
-            sleep $((i * 30))
-          done
-          exit 1
-
-      # Persist the (now known-good) dependency cache — including the test deps
-      # resolved just above — only when everything so far succeeded.
-      - name: Save Gradle dependencies cache
-        uses: actions/cache/save@v4
-        if: success()
-        continue-on-error: true
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-v3-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
-
-      - name: Run unit tests
-        run: |
-          set -o pipefail
-          for i in 1 2 3 4; do
-            if gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log; then
-              exit 0
-            fi
-            echo "::warning::testDebugUnitTest attempt $i failed (likely a transient Maven Central 429); retrying..."
-            sleep $((i * 20))
-          done
-          exit 1
+          name: aeron-debug-apk
+          path: apk
 
       - name: Read version name
         id: version
@@ -154,12 +42,21 @@ jobs:
         run: |
           set -e
           TAG="v${{ steps.version.outputs.version }}"
-          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          APK=$(ls apk/*.apk | head -n1)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # Release already exists: replace its APK with this fresh build so the
-            # published artifact always carries the latest code (e.g. logo fixes).
-            echo "Release $TAG exists — replacing APK asset with the latest build."
-            gh release upload "$TAG" "$APK" --clobber
+            EXISTING=$(gh release view "$TAG" --json tagCommit -q .tagCommit.oid)
+            if [ "$EXISTING" = "${{ github.sha }}" ]; then
+              # Re-run for the SAME commit (e.g. a flaky publish): replace the APK
+              # so the release always carries the latest artifact.
+              echo "Release $TAG already exists for this exact commit — replacing APK asset."
+              gh release upload "$TAG" "$APK" --clobber
+            else
+              # A release for this version already exists from a DIFFERENT commit.
+              # That means versionName was NOT bumped. Fail loudly and tell the
+              # user to bump versionCode/versionName instead of silently skipping.
+              echo "::error::Release $TAG already exists from a DIFFERENT commit ($EXISTING). Bump versionCode/versionName in app/build.gradle.kts and re-run, or delete the stale release if intentional."
+              exit 1
+            fi
           else
             gh release create "$TAG" \
               --prerelease \

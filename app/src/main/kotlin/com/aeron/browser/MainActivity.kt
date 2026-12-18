@@ -1,12 +1,29 @@
 package com.aeron.browser
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.ui.AERONApp
 
 class MainActivity : ComponentActivity() {
+
+    // Storage permission is only needed on API < 29; the result resumes a
+    // pending download via the DownloadCoordinator.
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> DownloadCoordinator.onStoragePermissionResult(granted) }
+
+    private val postNotificationsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* notification permission is best-effort; ignore the outcome */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Install the splash screen before Compose takes over; it swaps to
@@ -14,11 +31,35 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         // A URL opened from another app is handled by AERONApp on first composition.
         intent?.data?.toString()?.let { DeepLinkHandler.pendingUrl = it }
+
+        DownloadCoordinator.activity = this
+        DownloadCoordinator.storageLauncher = storagePermissionLauncher
+
+        // On Android 13+ the download-completion notification needs permission.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
         setContent { AERONApp() }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.data?.toString()?.let { DeepLinkHandler.pendingUrl = it }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Pause every WebView so timers / media stop while the app is hidden.
+        (applicationContext as? AERONApplication)?.tabManager?.pauseAll()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Resume the WebViews when the app returns to the foreground.
+        (applicationContext as? AERONApplication)?.tabManager?.resumeAll()
     }
 }

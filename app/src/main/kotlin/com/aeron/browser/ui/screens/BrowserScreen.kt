@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,7 +27,10 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.ui.components.AddressBar
+import com.aeron.browser.ui.components.CrashReportDialog
+import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.AdblockViewModel
 import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
@@ -54,10 +58,23 @@ fun BrowserScreen(
     val isSecure = (tab?.url ?: "").startsWith("https", ignoreCase = true)
 
     var menuExpanded by remember { mutableStateOf(false) }
+    // Single source of truth for the address-bar mode (see AddressBar). Lifted
+    // here so the system Back press can collapse it before anything else.
+    var addressExpanded by remember { mutableStateOf(false) }
+
+    // If the previous run crashed, surface the captured log on this launch.
+    var showCrash by remember { mutableStateOf(CrashReporter.hasCrash(app)) }
+    val crashLog = remember(showCrash) { if (showCrash) CrashReporter.getLastCrash(app) else null }
 
     BackHandler(enabled = true) {
-        if (browserVm.canGoBack.value) browserVm.goBack()
-        else if ((tab?.url ?: "").isNotBlank()) browserVm.goHome()
+        if (addressExpanded) {
+            // 1) Collapse an expanded address bar first.
+            addressExpanded = false
+        } else {
+            // 2) Back within the page, 3) back to Home, 4) otherwise minimise.
+            val handled = browserVm.handleSystemBack()
+            if (!handled) (context as? ComponentActivity)?.moveTaskToBack(true)
+        }
     }
 
     Scaffold(
@@ -80,6 +97,8 @@ fun BrowserScreen(
                 }
 
                 AddressBar(
+                    expanded = addressExpanded,
+                    onExpandedChange = { addressExpanded = it },
                     url = tab?.url ?: "",
                     isLoading = isLoading,
                     isSecure = isSecure,
@@ -138,19 +157,19 @@ fun BrowserScreen(
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.history)) },
-                                    onClick = { menuExpanded = false; nav.navigate(Screen.History.route) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.History.route) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.bookmarks)) },
-                                    onClick = { menuExpanded = false; nav.navigate(Screen.Bookmarks.route) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.Bookmarks.route) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.downloads)) },
-                                    onClick = { menuExpanded = false; nav.navigate(Screen.Downloads.route) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.Downloads.route) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.settings)) },
-                                    onClick = { menuExpanded = false; nav.navigate(Screen.Settings.route) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.Settings.route) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.new_tab)) },
@@ -208,6 +227,16 @@ fun BrowserScreen(
                     TextButton(onClick = { browserVm.reload() }) { Text(stringResource(R.string.retry)) }
                     TextButton(onClick = { browserVm.loadError.value = null }) { Text(stringResource(R.string.close)) }
                 }
+            }
+
+            if (showCrash && crashLog != null) {
+                CrashReportDialog(
+                    log = crashLog,
+                    onDismiss = {
+                        CrashReporter.clear(app)
+                        showCrash = false
+                    },
+                )
             }
         }
     }

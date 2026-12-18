@@ -3,6 +3,48 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.4.1] — Sửa lỗi (màn hình đen, thanh địa chỉ, back, tải xuống, báo lỗi)
+
+Bản sửa lỗi tập trung, phát hành APK mới (versionCode 5).
+
+### Sửa lỗi (P0)
+- **Màn hình đen khi bấm Back**: thêm helper `performSafePop()` chỉ pop khi
+  `previousBackStackEntry != null` — không bao giờ pop màn hình Browser. Mọi
+  `navigate` dùng `launchSingleTop=true` để không tạo nhiều bản sao. Thêm unit
+  test bấm Back 10 lần trên mọi màn hình không crash/không đen.
+
+### Thanh địa chỉ
+- Viết lại `AddressBar`: một nguồn `expanded` duy nhất; chỉ tạo `BasicTextField`
+  khi mở rộng, auto-focus đúng 1 lần, không ghi đè text đã gõ, chỉ navigate khi
+  bấm Go. Giữ nút thu nhỏ / xoá / sao chép. Cao 48dp. Telex Tiếng Việt không mất ký tự.
+- Không double-count padding bàn phím (giữ `adjustResize`, không thêm `imePadding`).
+
+### Trình duyệt
+- Thứ tự Back: thu nhỏ thanh địa chỉ → nếu ở web & WebView `canGoBack` thì `goBack`
+  → nếu ở web thì về Home → nếu ở Home thì `moveTaskToBack`.
+- Cờ `onHome` riêng cho mỗi tab; `canGoBack` = false khi đang ở Home.
+- Cập nhật URL/thanh địa chỉ khi URL đổi không reload (`doUpdateVisitedHistory`).
+- Adblock không chặn main-frame; `shouldOverrideUrlLoading` xử lý tel:/mailto:/sms:/
+  intent:/market: qua Intent, scheme lạ bỏ qua thầm.
+- `ERR_ABORTED`/user-cancel không hiện overlay lỗi.
+- WebView `onPause/onResume` theo lifecycle Activity và khi tab không hiển thị.
+
+### Tải xuống & báo lỗi
+- Tên file từ Content-Disposition + MIME (`URLUtil.guessFileName`).
+- API < 29 xin `WRITE_EXTERNAL_STORAGE`; API ≥ 29 dùng scoped storage. Xin
+  `POST_NOTIFICATIONS` trên API 33+.
+- `UncaughtExceptionHandler` ghi log vào `filesDir`; lần sau mở hiện dialog
+  "app stopped unexpectedly" có Copy + Share. Mục "Báo cáo lỗi" trong Cài đặt.
+
+### Build & phát hành
+- Keystore debug cố định `app/debug.keystore` (commit) + `signingConfigs.debug`
+  → cài đè APK không mất dữ liệu (lần đầu đổi key nên phải gỡ bản cũ 1 lần).
+- Thêm Gradle wrapper đầy đủ (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`).
+- `release.yml` dùng chung bước build qua `build-and-test.yml` (không lặp
+  `android-build.yml`); báo lỗi rõ nếu release cùng versionName đã tồn tại từ
+  commit khác (yêu cầu bump version).
+- Cập nhật README, CHANGELOG, TODO.
+
 ## [0.2.0] — đang phát triển (4-wave upgrade)
 
 Bản 0.2.0 là một đợt nâng cấp lớn, chia làm 4 giai đoạn (wave), mỗi giai đoạn một

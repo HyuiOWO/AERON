@@ -45,4 +45,32 @@ class UrlUtilsTest {
         assertEquals("example.com", UrlUtils.hostOf("https://example.com/path?x=1#frag"))
         assertEquals("example.com", UrlUtils.hostOf("http://example.com"))
     }
+
+    @Test
+    fun `vietnamese telex query is treated as search not url`() {
+        // Typing a Vietnamese sentence (with spaces) must be sent to search.
+        assertFalse(UrlUtils.looksLikeUrl("xin chào thế giới"))
+        assertFalse(UrlUtils.looksLikeUrl("tôi đang ăn cơm"))
+        // Telex-style input with tones is still just text.
+        assertFalse(UrlUtils.looksLikeUrl("toi dang an com"))
+    }
+
+    @Test
+    fun `normalizes vietnamese query to search engine`() {
+        val out = UrlUtils.normalize("cách nấu phở", google)
+        assertTrue(out.startsWith("https://www.google.com/search?q="))
+    }
+
+    @Test
+    fun `hostOf handles port and uppercase scheme`() {
+        assertEquals("example.com", UrlUtils.hostOf("https://EXAMPLE.COM:8080/path"))
+        assertEquals("example.com", UrlUtils.hostOf("http://example.com:443"))
+    }
+
+    @Test
+    fun `bare host with new tld-like suffix is a url`() {
+        // Accented-domain-like input with a dot and letter suffix counts as a URL.
+        assertTrue(UrlUtils.looksLikeUrl("trangchủ.vn"))
+        assertTrue(UrlUtils.looksLikeUrl("sub.domain.info"))
+    }
 }

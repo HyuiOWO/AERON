@@ -14,7 +14,9 @@ import com.aeron.browser.data.repository.HistoryRepository
 import com.aeron.browser.data.settings.SettingsDataStore
 import com.aeron.browser.model.SearchEngines
 import com.aeron.browser.model.Tab
+import com.aeron.browser.util.BackAction
 import com.aeron.browser.util.UrlUtils
+import com.aeron.browser.util.decideBackAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -76,7 +78,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     }
 
     fun selectTab(id: String) {
+        val old = currentTabId.value
+        if (old != id) tabManager.pause(old)
         currentTabId.value = id
+        tabManager.resume(id)
         syncNavigationState()
     }
 
@@ -99,9 +104,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         val url = UrlUtils.normalize(input, engine)
         val tab = currentTab ?: run { newTab(); currentTab!! }
         val idx = tabs.indexOfFirst { it.id == tab.id }
-        tabs[idx] = tab.copy(url = url)
+        tabs[idx] = tab.copy(url = url, onHome = false)
         loadError.value = null
-        tabManager.load(tab.copy(url = url), url)
+        tabManager.load(tab.copy(url = url, onHome = false), url)
         syncNavigationState()
     }
 
@@ -109,7 +114,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     fun goHome() {
         val tab = currentTab ?: return
         val idx = tabs.indexOfFirst { it.id == tab.id }
-        tabs[idx] = tab.copy(url = "", title = "")
+        tabs[idx] = tab.copy(url = "", title = "", onHome = true)
         syncNavigationState()
     }
 
@@ -131,6 +136,40 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     fun reload() = tabManager.reload(currentTabId.value)
     fun stop() = tabManager.stopLoading(currentTabId.value)
+
+    /** True when the active tab is on the Home overlay (no web page loaded). */
+    val isOnHome: Boolean
+        get() = currentTab?.onHome ?: true
+
+    /**
+     * System Back press handling, following the required order:
+     *   1. collapse an expanded address bar (handled by the UI layer),
+     *   2. if on a web page and the WebView can go back -> goBack;
+     *   3. if on a web page -> return to Home;
+     *   4. if already on Home -> move the task to the background.
+     * Returns true if the app consumed the back press (so no further handling).
+     */
+    fun handleSystemBack(): Boolean {
+        val tab = currentTab ?: return false
+        return when (
+            decideBackAction(
+                addressBarExpanded = false, // the UI collapses the bar before calling this
+                canGoBack = tabManager.canGoBack(tab.id),
+                onHome = tab.onHome,
+            )
+        ) {
+            BackAction.GO_BACK -> {
+                tabManager.goBack(tab.id)
+                syncNavigationState()
+                true
+            }
+            BackAction.GO_HOME -> {
+                goHome()
+                true
+            }
+            else -> false // caller should moveTaskToBack
+        }
+    }
 
     // --- TabWebViewManager.BrowserEvents ---
     override fun onUrlChanged(tabId: String, url: String) {
@@ -186,7 +225,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     private fun syncNavigationState() {
         val id = currentTabId.value
-        canGoBack.value = tabManager.canGoBack(id)
+        // Back navigation is only offered while on a real web page; when the tab
+        // is on Home there is nowhere to go back to (Back then minimises).
+        canGoBack.value = tabManager.canGoBack(id) && !(currentTab?.onHome ?: true)
         canGoForward.value = tabManager.canGoForward(id)
     }
 
