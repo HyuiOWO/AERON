@@ -182,6 +182,10 @@ jobs:
             echo '```'
             grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED\" /tmp/gradle_test.log | head -120 || true
             echo '```'
+            echo "### Gradle test log (head)"
+            echo '```'
+            head -n 120 /tmp/gradle_test.log
+            echo '```'
             echo "### Gradle test log (tail)"
             echo '```'
             tail -n 120 /tmp/gradle_test.log
