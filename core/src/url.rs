@@ -276,7 +276,7 @@ fn substring_before(s: &str, c: char) -> &str {
 
 /// True when `t` is a bare IPv4 address (`\d{1,3}(\.\d{1,3}){3}`, anchored).
 fn is_bare_ipv4(t: &str) -> bool {
-    let parts = t.split('.');
+    let mut parts = t.split('.');
     parts.clone().count() == 4
         && parts.all(|p| !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit()))
 }
