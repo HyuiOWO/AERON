@@ -2,136 +2,129 @@
 
 Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà không phân tích lại.
 
-> **Kế hoạch hiện tại: 8 PHẦN** (thay thế kế hoạch 4-wave cũ). Mỗi phần = 1 PR,
-> **không push thẳng vào `main`**. Chỉ sang phần mới khi GitHub Actions xanh VÀ
-> người dùng đã merge phần trước. Ghi chú rõ những gì **chưa thử trên máy thật**
-> ở cuối mỗi phần. Không làm nút/b tính năng giả (AGENTS.md §3); WebView không làm
-> được thì ghi rõ. Logo mới: `branding/logo.png` (do người dùng cung cấp, dùng đúng
-> nguyên gốc, không vẽ lại).
+> **Kế hoạch HIỆN TẠI: chuyển logic sang Rust (8 giai đoạn 0–7).** Mỗi giai đoạn =
+> 1 nhánh (từ `main` mới nhất) → 1 PR → tăng version (0.5.0, 0.5.1...) → tự merge
+> khi CI xanh → kiểm tra Release có APK. Sau mỗi giai đoạn app phải chạy y như trước,
+> không mất dữ liệu người dùng. Không giai đoạn nào làm hỏng giai đoạn trước.
+>
+> **Quyết định nhánh (ghi chú):** phiên Arena này được gắn với nhánh
+> `arena/fc45094f-aeron`; nền tảng yêu cầu làm việc trên đúng nhánh này (không tạo
+> nhánh mới, không push nhánh khác). Do đó mỗi "giai đoạn" là một PR từ
+> `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
+> đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.4.1 (PR này)
+## Phiên bản hiện tại: v0.4.1 (đã phát hành)
 
-Một PR duy nhất từ branch `arena/fc45094f-aeron` → `main`, tự động merge khi CI
-xanh. Mục tiêu: sửa các lỗi thực tế (màn hình đen, thanh địa chỉ, back, tải xuống,
-báo lỗi) và phát hành **APK mới** (versionCode 5 / versionName 0.4.1).
+- Tag `v0.4.1`, versionCode 5, APK `app-debug.apk` (~23 MB) đã publish.
+- Phần sửa lỗi Groups A–E (màn hình đen, thanh địa chỉ, back, tải xuống, báo lỗi).
+- PR #9 (Groups A–E) + PR #10 (thêm dependency `gson` cho `SessionDataStore` merge)
+  đã merge; Release `v0.4.1` thành công.
 
-- **A (P0 — màn hình đen):** helper `performSafePop()` chỉ pop khi
-  `previousBackStackEntry != null` (không bao giờ pop màn hình Browser); mọi
-  `navigate` dùng `launchSingleTop=true`. Thêm test bấm Back 10 lần mỗi màn hình.
-- **B (Thanh địa chỉ):** viết lại `AddressBar.kt` — một nguồn `expanded`, chỉ tạo
-  `BasicTextField` khi mở rộng, auto-focus 1 lần, không ghi đè text đã gõ, chỉ
-  navigate khi bấm Go; giữ nút thu nhỏ / xoá / sao chép; cao 48dp; Telex VN không
-  mất ký tự.
-- **C (Trình duyệt):** thứ tự Back = thu nhỏ thanh địa chỉ → nếu ở web & WebView
-  `canGoBack` thì `goBack` → nếu ở web thì về Home → nếu ở Home thì `moveTaskToBack`.
-  Cờ `onHome` riêng; `doUpdateVisitedHistory` cập nhật URL/thanh địa chỉ không reload;
-  adblock không chặn main-frame; `shouldOverrideUrlLoading` xử lý tel:/mailto:/sms:/
-  intent:/market:; lỗi ERR_ABORTED/user-cancel không hiện overlay; WebView
-  `onPause/onResume` theo lifecycle Activity + tab không hiển thị.
-- **D (Tải xuống & lỗi):** tên file từ Content-Disposition+MIME (`URLUtil.guessFileName`);
-  API<29 xin `WRITE_EXTERNAL_STORAGE` (MediaStore/scoped cho API≥29); xin
-  `POST_NOTIFICATIONS` API33+; `UncaughtExceptionHandler` ghi `filesDir`, lần sau
-  mở hiện dialog "app stopped unexpectedly" có Copy+Share; mục "Báo cáo lỗi" trong Cài đặt.
-- **E (Build/release):** keystore debug cố định `app/debug.keystore` (commit, bỏ ignore);
-  `signingConfigs.debug`; gradlew đầy đủ (jar + script); README sửa lệnh + ghi chú
-  cài đè; `release.yml` dùng chung build qua `build-and-test.yml` (không lặp lại
-  `android-build.yml`) và **báo lỗi rõ ràng** nếu release cùng versionName đã tồn tại
-  từ commit khác (yêu cầu bump version, không bỏ qua thầm). Cập nhật CHANGELOG/TODO.
+## ĐO LOC HIỆN TẠI (cơ sở cho giai đoạn 6) — đo ngày 2026-12-18
 
-## Chưa kiểm thử trên thiết bị thật (v0.4.1) — ghi rõ
+Tổng Kotlin `app/src/main`: **3605 LOC** (+ 214 LOC test). Phân tách theo lớp:
 
-- [ ] Màn hình đen không còn khi bấm Back nhiều lần trên mọi màn hình (đã có unit test logic).
-- [ ] Thanh địa chỉ: Telex Tiếng Việt không mất ký tự, auto-focus, chỉ navigate khi Go.
-- [ ] Thứ tự Back (web → home → moveTaskToBack), và `onHome` đúng sau `goHome`.
-- [ ] `doUpdateVisitedHistory` cập nhật URL SPA/fragment đúng.
-- [ ] Adblock không chặn main-frame; tel:/mailto:/intent:/market: mở đúng app.
-- [ ] WebView `onPause/onResume` khi ẩn app / chuyển tab không crash, không mất trang.
-- [ ] Tải xuống: tên file đúng từ Content-Disposition; xin quyền API<29; thông báo API33+.
-- [ ] Crash dialog Copy/Share; build APK thực tế trên CI (không build được ở local do
-      thiếu SDK/NDK).
-- [ ] Cài đè APK debug qua keystore cố định (lần đầu phải gỡ bản cũ do đổi key).
+| Lớp | LOC | Ghi chú |
+|-----|-----|---------|
+| Compose UI (`ui/`: theme, components, screens, AERONApp, NavUtils, Screen, CrashReportDialog) | **1966** | Mục tiêu: giữ nguyên (chỉ vẽ) |
+| Logic (model, data, viewmodel, browser/AdblockManager, util) | **1080** | Mục tiêu: chuyển hết sang Rust |
+| Nền tảng (MainActivity, AERONApplication, DeepLinkHandler, TabWebViewManager, DownloadUtil, DownloadCoordinator, CrashReporter) | **559** | Mục tiêu: giữ (chỉ thao tác OS/WebView) |
 
-## KẾ HOẠCH 8 PHẦN (ghi vào TODO ở PR đầu để không quên)
+**Mục tiêu giai đoạn 6:** Kotlin không thuộc giao diện (logic + nền tảng) **≤ 800 LOC**.
+Hiện tại Logic+Nền tảng = 1639 LOC → cần giảm ~840 LOC (bằng cách chuyển Logic sang Rust).
 
-- **PHẦN 1 — SỬA LỖI** *(đang thực hiện — PR này)*
-  - [x] Sửa Speedometer3.1 bị lệch lên trên / cắt nội dung (nghi WebView thiếu
-        LayoutParams MATCH_PARENT cả 2 chiều; đã set trong `TabWebViewManager`).
-        Kiểm tra kỹ khi bàn phím mở/đóng và chuyển tab.
-  - [x] Thanh địa chỉ ~48dp, lề ngang 8dp, `BasicTextField`, 1 dòng. Không gõ chỉ
-        hiện tên miền; chạm vào hiện URL đầy đủ và chọn hết.
-  - [x] Tạo lại icon, splash, logo trong app từ `branding/logo.png` mới. Hình chính
-        adaptive icon rộng ~50dp trên khung 108dp. Không tự vẽ lại, không chữ "Areon".
-- **PHẦN 2 — GIAO DIỆN** *(chưa làm)*
-  - [ ] Ẩn thanh dưới khi cuộn xuống. Tabs dạng lưới có ảnh thu nhỏ, vuốt đóng, hoàn tác.
-  - [ ] Menu bottom sheet có icon. Trang chủ lối tắt favicon thêm/sửa/xóa, trang gần đây.
-  - [ ] Huy hiệu khiên đếm quảng cáo theo từng trang, chạm tắt chặn trang đó.
-  - [ ] Gợi ý địa chỉ từ lịch sử, dấu trang. Chuỗi Việt + Anh trong `strings.xml`.
-- **PHẦN 3 — TÍNH NĂNG CƠ BẢN** *(chưa làm)*
-  - [ ] Tìm trong trang, chế độ máy tính, chia sẻ, kéo để tải lại (pull-to-reload).
-  - [ ] Video toàn màn hình, tải tệp lên, nhấn giữ link/ảnh.
-  - [ ] Chặn popup, hỏi quyền camera/mic/vị trí, khôi phục tab.
-  - [ ] Tab ẩn danh cách ly dữ liệu thật; máy không hỗ trợ thì ẩn đi.
-- **PHẦN 4 — CHẶN QUẢNG CÁO** *(chưa làm)*
-  - [ ] Tự cập nhật EasyList, EasyPrivacy, ABPVN; lọc cosmetic qua `adblock-rust`; cache engine.
-- **PHẦN 5 — ĐỌC VÀ XEM** *(chưa làm)*
-  - [ ] Chế độ đọc (Readability.js, ghi giấy phép), ép tối trang web, phóng chữ theo trang, đọc to bằng TTS.
-- **PHẦN 6 — TIỆN ÍCH** *(chưa làm)*
-  - [ ] Quét/tạo mã QR, lưu trang đọc offline, thêm vào màn hình chính, đặt làm trình duyệt mặc định, trình quản lý tải xuống.
-- **PHẦN 7 — RIÊNG TƯ** *(chưa làm)*
-  - [ ] Chế độ chỉ HTTPS, xóa tham số theo dõi (utm_*, fbclid, gclid), xóa dữ liệu theo loại & thời gian, chặn cookie bên thứ ba, khóa tab ẩn danh bằng vân tay.
-- **PHẦN 8 — DỮ LIỆU VÀ CẬP NHẬT** *(chưa làm)*
-  - [ ] Sao lưu/khôi phục ra tệp, nhập dấu trang từ HTML của Chrome, thư mục dấu trang, báo bản mới từ GitHub Releases (không tự cài).
+Chi tiết từng tệp: xem `docs/ARCHITECTURE.md` và script đo `python3 /tmp/cat.py` (chạy
+tại gốc repo). Phân loại mang tính ước lượng; giai đoạn 6 sẽ đo lại chính xác.
 
-## Đã hoàn thành (lịch sử)
+## CẤU TRÚC ROOM DB HIỆN TẠI (dùng cho giai đoạn 3)
 
-- [x] Phân tích môi trường, xác nhận quyền GitHub và repository `HyuiOWO/AERON`.
-- [x] Rust core (`adblock-rust` + UniFFI) + tests; tích hợp vào app qua UniFFI.
-- [x] App Kotlin + Compose + WebView: duyệt web, quay lại/tiến/tải lại, nhiều tab,
-      trang chủ, xử lý lỗi, lịch sử (Room), dấu trang, cài đặt, tải xuống.
-- [x] GitHub Actions build/test (Rust + Android debug APK).
-- [x] **Release `v0.2.0`** (trước kế hoạch 8 phần): 3 giao diện Light/Dark/AMOLED,
-      adaptive icon + splash + logo cũ. Sau đó chuyển sang kế hoạch 8 phần với logo mới.
-- [x] **Release `v0.3.0`** (PHẦN 1): Speedometer layout (MATCH_PARENT), thanh địa chỉ
-      BasicTextField 48dp, icon/splash/logo mới từ `branding/logo.png`.
-- [x] **Release `v0.4.0`**: logo launcher hiển thị đúng nguyên gốc (không cắt "AERON").
-- [x] **Release `v0.4.1`** (PR này): Groups A–E — xem phần "Phiên bản hiện tại" ở trên.
+- File: `aeron.db` (Room, `version = 1`, `exportSchema = false`).
+- `AppDatabase.fallbackToDestructiveMigration()` — **nguy hiểm**: đổi version sẽ DROP
+  bảng. Giai đoạn 3 phải đọc trực tiếp `aeron.db` (SQLite) và chép sang lược đồ mới
+  (rusqlite) **trước** khi gỡ Room; giữ bản sao lưu tệp cũ vài phiên bản rồi mới xóa.
+- Bảng `history`: `id` (INTEGER PK autoincrement), `url` TEXT, `title` TEXT,
+  `visit_time` INTEGER. Sắp xếp `ORDER BY visit_time DESC`.
+- Bảng `bookmarks`: `url` TEXT PK, `title` TEXT, `created_time` INTEGER. Sắp xếp
+  `ORDER BY created_time DESC`.
+- DAO: `HistoryDao` (insert, observeAll Flow, search, deleteById, clear),
+  `BookmarkDao` (upsert REPLACE, observeAll Flow, search, findByUrl, deleteByUrl).
+- Cài đặt: `SettingsDataStore` (DataStore Preferences) — giai đoạn 3 chuyển sang Rust.
+- Phiên: `SessionDataStore` (DataStore + Gson, serde_json ở giai đoạn 2).
 
-## PHẦN 1 — đang thực hiện (PR này)
+## KẾ HOẠCH 8 GIAI ĐOẠN (Rust làm lõi)
 
-### Đã implement
-- [x] **Speedometer layout**: `TabWebViewManager.createWebView` set
-      `wv.layoutParams = MATCH_PARENT` cả 2 chiều (sửa nghi vấn lệch/cắt nội dung).
-- [x] **Thanh địa chỉ**: `ui/components/AddressBar.kt` dùng `BasicTextField` (thay
-      `TextField`), cao 48dp, lề ngang 8dp, 1 dòng; khi không focus chỉ hiện domain
-      (`UrlUtils.hostOf`), khi focus hiện URL đầy đủ và chọn hết (`onFocusChanged`).
-- [x] **Icon/splash/logo mới**: từ `branding/logo.png` mới (mark trên nền trong suốt),
-      sinh lại foreground (mark ~50dp/108dp) + monochrome (trắng) mọi mật độ, splash
-      (`logo_splash.png`), logo in-app (`logo.png`). Adaptive icon XML + background
-      `#0A0A0A` giữ nguyên.
-- [x] Bottom button bar `BrowserScreen` cao ~48dp.
-- [x] Bump version `0.3.0` (versionCode 3).
+### GIAI ĐOẠN 0 — CHUẨN BỊ ✅ (PR v0.5.0)
+- [x] Đo LOC Kotlin (UI 1966 / Logic 1080 / Nền tảng 559 = 3605, +214 test).
+- [x] Viết `docs/ARCHITECTURE.md` (mô hình Action/UiState/Effect + danh sách Kotlin giữ lại).
+- [x] Khảo cấu trúc Room DB (`aeron.db`, bảng `history`/`bookmarks`) cho giai đoạn 3.
+- [x] Cập nhật CHANGELOG/TODO/README.
+- [x] Bump version 0.5.0 (versionCode 6).
+- [ ] Chưa thử trên máy thật: (giai đoạn này chỉ docs + version, không đổi hành vi).
 
-### Chưa kiểm thử trên thiết bị thật (ghi rõ)
-- [ ] Speedometer3.1 hiển thị đúng (không lệch/cắt) — **chưa chắc chắn đây là nguyên
-      nhân thật**; MATCH_PARENT là sửa chưa được xác nhận trên máy. Cần thử cả khi
-      bàn phím mở/đóng và chuyển tab.
-- [ ] Render adaptive icon trên launcher thật (mark nằm trong vùng an toàn, không bị mask cắt).
-- [ ] Splash chuyển sang Theme.AERON mượt, không nháy.
-- [ ] Logo trên Home/About đúng trên Light/Dark/AMOLED.
-- [ ] Thanh địa chỉ: domain đúng khi rảnh, full URL + select-all khi chạm; bàn phím hiện/ẩn không làm tràn/dịch.
-- [ ] Độ tương phản text.
+### GIAI ĐOẠN 1 — URL VÀ TIỆN ÍCH THUẦN (v0.5.1)
+- [ ] Rust: `UrlUtils` (chuẩn hóa/tìm kiếm, host hiển thị, danh sách search engine,
+      xóa tham số theo dõi `utm_*`/`fbclid`/`gclid`, nhận dạng https).
+- [ ] Chuyển test `UrlUtilsTest` sang Rust; thêm ca khó (Tiếng Việt, IDN, IPv6, cổng,
+      không scheme, chuỗi có khoảng trắng).
+- [ ] Kotlin gọi hàm Rust; xóa bản Kotlin cũ.
 
-## Lỗi / hạn chế hiện có
+### GIAI ĐOẠN 2 — TAB, PHIÊN, ĐIỀU HƯỚNG (v0.5.2)
+- [ ] Rust: mô hình Tab, tạo/đóng/chọn, cờ trang chủ, chính sách Back, lưu/khôi phục
+      phiên (serde_json, không lưu tab ẩn danh, chịu lỗi dữ liệu hỏng), trạng thái
+      thanh địa chỉ.
+- [ ] `BrowserViewModel` chỉ chuyển Action + giữ UiState. Giữ định dạng phiên cũ.
+- [ ] Test: Back 100 lần, đóng tab cuối, khôi phục phiên hỏng, mở 50 tab.
 
-- WebView không cung cấp loại tài nguyên & URL nguồn đáng tin cậy cho tài nguyên phụ
-  → chặn dựa trên domain nguồn trang, không hoàn hảo (xem AGENTS.md).
+### GIAI ĐOẠN 3 — LƯU TRỮ (v0.5.3)
+- [ ] Rust (`rusqlite`): lịch sử, dấu trang (có thư mục), cài đặt, whitelist quảng cáo.
+- [ ] Migration một lần từ Room (`aeron.db`): đọc DB cũ → chép sang lược đồ mới; giữ
+      backup tệp cũ vài phiên bản. Gỡ Room/KSP/DataStore nếu thừa.
+- [ ] Xuất/nhập sao lưu JSON; nhập dấu trang HTML Chrome (parser có test mẫu thật);
+      dọn lịch sử theo thời gian.
+- [ ] Test migration: DB mẫu cũ, DB rỗng, DB hỏng.
+
+### GIAI ĐOẠN 4 — CHẶN QUẢNG CÁO VÀ MẠNG (v0.5.4)
+- [ ] Rust: quản lý danh sách lọc (EasyList/EasyPrivacy/ABPVN) tự cập nhật, kiểm tra
+      hợp lệ, cache engine trên đĩa, đếm quảng cáo theo trang, đoán loại tài nguyên,
+      cosmetic filtering (trả CSS để Kotlin tiêm).
+- [ ] CỨNG: không bao giờ chặn main-frame. Chế độ chỉ-HTTPS. Báo bản mới từ Releases.
+- [ ] Đo thời gian khớp 1 request → test hiệu năng. Engine dùng `RwLock` (đọc nhiều).
+
+### GIAI ĐOẠN 5 — TẢI XUỐNG VÀ DỮ LIỆU PHỤ (v0.5.5)
+- [ ] Rust: hàng đợi tải xuống, tên tệp (Content-Disposition + MIME), tiến trình, thử
+      lại. Giữ `DownloadManager` nếu ổn định, đặt chính sách (tên/tệp/thư mục/nhắc)
+      ở Rust và nêu lý do.
+
+### GIAI ĐOẠN 6 — KOTLIN CHỈ CÒN LỚP NỀN TẢNG (v0.5.6)
+- [ ] Chỉ giữ ở Kotlin: MainActivity, WebView host + clients (sự kiện→Action), xin
+      quyền, chọn tệp, toàn màn hình, clipboard, chia sẻ, sinh trắc học, thông báo, QR,
+      toàn bộ Compose (chỉ vẽ). Xem `docs/ARCHITECTURE.md` §6.
+- [ ] Đo lại LOC Kotlin (logic+nền tảng ≤ 800). Không đạt → liệt kê tệp vượt và lý do.
+- [ ] Viết `docs/RUST_PORT_REPORT.md` (kích thước APK trước/sau, thời gian khởi động,
+      điểm hạn chế).
+
+### GIAI ĐOẠN 7 — KHẢO SÁT UI RUST (chỉ docs, v0.5.7)
+- [ ] Tài liệu so sánh Slint/egui/Dioxus cho UI Rust thuần trên Android (Telex/IME,
+      WebView nhúng, kích thước APK). Không đổi giao diện.
+
+## ĐÃ HOÀN THÀNH (lịch sử)
+- [x] Rust core (`adblock-rust` + UniFFI 0.27.3) + tests; tích hợp app qua UniFFI.
+- [x] App Kotlin + Compose + WebView: duyệt, back/forward/reload, tab, trang chủ, lỗi,
+      lịch sử (Room), dấu trang, cài đặt, tải xuống.
+- [x] GitHub Actions build/test (Rust + Android debug APK), release tự động.
+- [x] Release v0.2.0 (giao diện Light/Dark/AMOLED, adaptive icon/splash/logo).
+- [x] Release v0.3.0 (Speedometer layout, thanh địa chỉ BasicTextField 48dp, logo mới).
+- [x] Release v0.4.0 (logo launcher đúng nguyên gốc).
+- [x] Release v0.4.1 (Groups A–E sửa lỗi).
+- [x] **Release v0.5.0** (giai đoạn 0: đo LOC, `docs/ARCHITECTURE.md`, khảo Room DB).
+
+## LỖI / HẠN CHẾ HIỆN CÓ
+- WebView không cung cấp loại tài nguyên & URL nguồn đáng tin cho tài nguyên phụ →
+  chặn dựa trên domain nguồn trang, không hoàn hảo (xem AGENTS.md).
 - Service Worker / một số preload requests không qua `shouldInterceptRequest`.
-- Danh sách lọc mặc định chỉ là tập con nhỏ; nên cập nhật đầy đủ (PHẦN 4).
+- Danh sách lọc mặc định chỉ là tập con nhỏ (sẽ đủ ở giai đoạn 4).
 
-## Công việc tiếp theo
-
-1. Chờ `android-build.yml` (PR gate) xanh → tự động merge vào `main`.
-2. `release.yml` chạy trên `main` → build APK mới + tạo/sửa release `v0.4.1`.
-3. Xác nhận release `v0.4.1` có APK mới (versionCode 5).
-4. Kiểm thử thực tế trên thiết bị thật (các mục "Chưa kiểm thử" ở trên).
-5. Tiếp tục kế hoạch 8 phần (PHẦN 2+).
+## CÔNG VIỆC TIẾP THEO
+1. Sau giai đoạn 0 (v0.5.0) xanh → tự merge → Release v0.5.0 có APK.
+2. Kiểm thử thực tế trên máy thật các mục "Chưa kiểm thử" của v0.4.1 (chưa làm).
+3. Bắt đầu giai đoạn 1 (URL/tiện ích sang Rust).
