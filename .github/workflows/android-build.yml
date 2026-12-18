@@ -121,24 +121,26 @@ jobs:
       - name: Resolve & cache test dependencies
         run: |
           set -o pipefail
-          for i in 1 2 3 4 5; do
+          # As with assemble, Maven Central can 429 the shared GitHub IP, so the
+          # test classpath may need several attempts with a growing backoff.
+          for i in 1 2 3 4 5 6; do
             if gradle :app:compileDebugUnitTestKotlin --no-daemon 2>&1 | tee /tmp/gradle_deps.log; then
               exit 0
             fi
             echo "::warning::test dependency resolve attempt $i failed (likely Maven Central 429); retrying..."
-            sleep $((i * 30))
+            sleep $((i * 45))
           done
           exit 1
 
       - name: Run unit tests
         run: |
           set -o pipefail
-          for i in 1 2 3 4; do
+          for i in 1 2 3 4 5 6; do
             if gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_test.log; then
               exit 0
             fi
             echo "::warning::testDebugUnitTest attempt $i failed (likely a transient Maven Central 429); retrying..."
-            sleep $((i * 20))
+            sleep $((i * 45))
           done
           exit 1
 
