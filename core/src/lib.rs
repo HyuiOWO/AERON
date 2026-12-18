@@ -31,6 +31,12 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_wraps)]
 #![allow(clippy::type_complexity)]
+// Further `clippy::all` lints the UniFFI scaffolding is known to trip; allowing
+// them crate-wide keeps `-D warnings` focused on our own code.
+#![allow(clippy::derive_partial_eq_without_eq)]
+#![allow(clippy::extra_unused_lifetimes)]
+#![allow(clippy::needless_lifetimes)]
+#![allow(clippy::cloned_instead_of_copied)]
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};

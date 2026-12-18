@@ -32,6 +32,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "core -> target"
+          # Bust the cache (see android-test.yml): force a clean rebuild so a
+          # poisoned `target` can't make `build.rs` fail to compile.
+          key: "aeron-stage1-bust-v1"
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
