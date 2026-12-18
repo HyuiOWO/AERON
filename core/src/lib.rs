@@ -167,7 +167,7 @@ fn normalize_host(host: &str) -> String {
 
 /// True when `source` resolves to a whitelisted host or one of its parents.
 fn is_whitelisted_host(source: &str, whitelist: &HashSet<String>) -> bool {
-    let host = match url::Url::parse(source).ok().and_then(|u| u.host_str().map(str::to_string)) {
+    let host = match ::url::Url::parse(source).ok().and_then(|u| u.host_str().map(str::to_string)) {
         Some(h) => normalize_host(&h),
         None => normalize_host(source),
     };
