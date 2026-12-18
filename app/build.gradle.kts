@@ -118,6 +118,9 @@ dependencies {
     // Preferences / settings (theme, search engine, adblock toggle, ...)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
+    // JSON (de)serialisation for the session-restore store (SessionDataStore).
+    implementation("com.google.code.gson:gson:2.10.1")
+
     // JNA runtime required by the UniFFI-generated Kotlin bindings that call
     // into the Rust core (com.sun.jna.*). Version must be >= 5.12.0 per UniFFI.
     // On Android JNA MUST be the AAR variant: the plain JAR ships no native
