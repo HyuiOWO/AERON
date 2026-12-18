@@ -25,15 +25,6 @@ jobs:
           rustup component add rustfmt clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "core -> target"
-          # Bust the cache: an earlier poisoned `target` (stale uniffi rmeta from
-          # a half-built run) caused `build.rs` to fail to compile. A fresh key
-          # forces a clean rebuild, matching the passing v0.5.0 configuration.
-          key: "aeron-stage1-bust-v1"
-
       - name: Format (auto-fix + check)
         run: |
           cargo fmt --all
