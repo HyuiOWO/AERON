@@ -1,5 +1,10 @@
 name: Rust & Unit Tests
 
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
 on:
   push:
     branches: [main, arena/*]
@@ -53,6 +58,10 @@ jobs:
             echo "### Clippy output"
             echo '```'
             grep -nE "warning:|error" /tmp/clippy.log | head -40 || true
+            echo '```'
+            echo "### Clippy log (head)"
+            echo '```'
+            head -n 200 /tmp/clippy.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
 
