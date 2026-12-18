@@ -25,6 +25,12 @@ jobs:
           rustup component add rustfmt clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
+          key: "aeron-stage1-bust-v1"
+
       - name: Format (auto-fix + check)
         run: |
           cargo fmt --all

@@ -28,6 +28,12 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
+          key: "aeron-stage1-bust-v1"
+
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
 
