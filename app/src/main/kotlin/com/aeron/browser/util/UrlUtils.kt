@@ -50,7 +50,15 @@ object UrlUtils {
         val t = input.trim()
         val url = if (t.startsWith("http", ignoreCase = true)) t else "https://$t"
         val noScheme = url.substringAfter("://", url)
-        val host = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        // Authority runs up to the first '/', '?' or '#'.
+        val authority = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        // Drop any explicit port. IPv6 literals are wrapped in '[...]'; keep the
+        // brackets so the colon inside the address is not mistaken for a port.
+        val host = if (authority.startsWith('[')) {
+            authority.substringBefore(']') + "]"
+        } else {
+            authority.substringBefore(':')
+        }
         return if (host.isNotEmpty()) host.lowercase() else null
     }
 
