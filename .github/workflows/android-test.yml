@@ -1,5 +1,10 @@
 name: Rust & Unit Tests
 
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
 on:
   push:
     branches: [main, arena/*]
@@ -25,18 +30,24 @@ jobs:
           rustup component add rustfmt clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Format (auto-fix)
-        run: cargo fmt --all
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
+          key: "aeron-stage1-bust-v1"
 
-      # NOTE: we intentionally do NOT pass `-D warnings`. UniFFI expands
-      # `uniffi::include_scaffolding!` into generated code under OUT_DIR that
-      # trips several clippy::all lints we cannot edit without forking UniFFI.
-      # Clippy still runs and surfaces warnings in the build log for review; it
-      # just no longer fails CI on them.
+      - name: Format (auto-fix + check)
+        run: |
+          cargo fmt --all
+          cargo fmt --all --check
+
+      # Lint our own code under `-D warnings`. The UniFFI-generated scaffolding
+      # (included via `include_scaffolding!`) trips several `clippy::all` lints
+      # we cannot edit; those are suppressed crate-wide in `core/src/lib.rs`.
       - name: Clippy
         run: |
           set -o pipefail
-          cargo clippy --all-targets 2>&1 | tee /tmp/clippy.log
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
 
       - name: Report clippy log
         if: always()
@@ -44,9 +55,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
-            echo "### Clippy output"
+            echo "### Clippy errors"
             echo '```'
-            grep -nE "warning:|error" /tmp/clippy.log | head -40 || true
+            grep -nE "warning:|error|-->|panicked|cannot find|could not compile" /tmp/clippy.log | tail -60 || true
+            echo '```'
+            echo "### Clippy log (tail)"
+            echo '```'
+            tail -n 250 /tmp/clippy.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
 
@@ -75,9 +90,11 @@ jobs:
 
       - name: Build host lib for bindings
         working-directory: core
-        run: cargo build
-        # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
-        # on every build, so no separate `uniffi-bindgen` CLI step is needed.
+        run: |
+          set -o pipefail
+          # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
+          # on every build, so no separate `uniffi-bindgen` CLI step is needed.
+          cargo build 2>&1 | tee /tmp/hostbuild.log
 
       - name: Install Gradle
         run: |
@@ -136,12 +153,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
+            echo "### Host lib build errors"
+            echo '```'
+            grep -nE "error|warning: unused|-->|panicked|cannot find|could not compile" /tmp/hostbuild.log | tail -60 || true
+            echo '```'
+            echo "### Host lib build log (tail)"
+            echo '```'
+            tail -n 200 /tmp/hostbuild.log
+            echo '```'
             echo "### Gradle compile errors"
             echo '```'
-            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | tail -60 || true
             echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'
-            tail -n 80 /tmp/gradle_compile.log
+            tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } | gh issue comment 1 --body-file - || true

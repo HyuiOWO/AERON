@@ -21,7 +21,7 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.performSafePop
-import com.aeron.browser.util.UrlUtils
+import uniffi.aeron_core.prettyHost
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.HistoryViewModel
 import java.text.SimpleDateFormat
@@ -91,7 +91,7 @@ fun HistoryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(h.title.ifBlank { UrlUtils.prettyHost(h.url) }, style = MaterialTheme.typography.bodyLarge)
+                                Text(h.title.ifBlank { prettyHost(h.url) }, style = MaterialTheme.typography.bodyLarge)
                                 Text(h.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 Text(formatTime(h.visitTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

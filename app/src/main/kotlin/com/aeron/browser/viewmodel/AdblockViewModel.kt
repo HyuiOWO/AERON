@@ -5,7 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.data.settings.SettingsDataStore
-import com.aeron.browser.util.UrlUtils
+import uniffi.aeron_core.hostOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,13 +46,13 @@ class AdblockViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addWhitelist(domain: String) = viewModelScope.launch(Dispatchers.IO) {
-        val host = UrlUtils.hostOf(domain) ?: domain
+        val host = hostOf(domain) ?: domain
         ds.addWhitelist(host)
         AdblockManager.addWhitelist(host)
     }
 
     fun removeWhitelist(domain: String) = viewModelScope.launch(Dispatchers.IO) {
-        val host = UrlUtils.hostOf(domain) ?: domain
+        val host = hostOf(domain) ?: domain
         ds.removeWhitelist(host)
         AdblockManager.removeWhitelist(host)
     }

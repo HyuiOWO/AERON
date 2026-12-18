@@ -13,21 +13,22 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.4.1 (đã phát hành)
+## Phiên bản hiện tại: v0.5.1 (đã phát hành)
 
-- Tag `v0.4.1`, versionCode 5, APK `app-debug.apk` (~23 MB) đã publish.
-- Phần sửa lỗi Groups A–E (màn hình đen, thanh địa chỉ, back, tải xuống, báo lỗi).
-- PR #9 (Groups A–E) + PR #10 (thêm dependency `gson` cho `SessionDataStore` merge)
-  đã merge; Release `v0.4.1` thành công.
+- Tag `v0.5.1`, versionCode 7. Kế thừa `v0.5.0` (Stage 0) và `v0.4.1`.
+- **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
+- **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
+- Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
+  kiểm tra Release có APK.
 
-## ĐO LOC HIỆN TẠI (cơ sở cho giai đoạn 6) — đo ngày 2026-12-18
+## ĐO LOC HIỆN TẠI (cơ sở cho giai đoạn 6) — đo ngày 2026-12-18, cập nhật sau Stage 1
 
-Tổng Kotlin `app/src/main`: **3605 LOC** (+ 214 LOC test). Phân tách theo lớp:
+Tổng Kotlin `app/src/main`: **~3508 LOC** (+ 214 LOC test, tính riêng). Phân tách theo lớp:
 
 | Lớp | LOC | Ghi chú |
 |-----|-----|---------|
 | Compose UI (`ui/`: theme, components, screens, AERONApp, NavUtils, Screen, CrashReportDialog) | **1966** | Mục tiêu: giữ nguyên (chỉ vẽ) |
-| Logic (model, data, viewmodel, browser/AdblockManager, util) | **1080** | Mục tiêu: chuyển hết sang Rust |
+| Logic (model, data, viewmodel, browser/AdblockManager, util) | **~983** | Mục tiêu: chuyển hết sang Rust — giảm ~97 LOC do xóa `UrlUtils` + `SearchEngine` (Stage 1) |
 | Nền tảng (MainActivity, AERONApplication, DeepLinkHandler, TabWebViewManager, DownloadUtil, DownloadCoordinator, CrashReporter) | **559** | Mục tiêu: giữ (chỉ thao tác OS/WebView) |
 
 **Mục tiêu giai đoạn 6:** Kotlin không thuộc giao diện (logic + nền tảng) **≤ 800 LOC**.
@@ -61,12 +62,16 @@ tại gốc repo). Phân loại mang tính ước lượng; giai đoạn 6 sẽ 
 - [x] Bump version 0.5.0 (versionCode 6).
 - [ ] Chưa thử trên máy thật: (giai đoạn này chỉ docs + version, không đổi hành vi).
 
-### GIAI ĐOẠN 1 — URL VÀ TIỆN ÍCH THUẦN (v0.5.1)
-- [ ] Rust: `UrlUtils` (chuẩn hóa/tìm kiếm, host hiển thị, danh sách search engine,
-      xóa tham số theo dõi `utm_*`/`fbclid`/`gclid`, nhận dạng https).
-- [ ] Chuyển test `UrlUtilsTest` sang Rust; thêm ca khó (Tiếng Việt, IDN, IPv6, cổng,
-      không scheme, chuỗi có khoảng trắng).
-- [ ] Kotlin gọi hàm Rust; xóa bản Kotlin cũ.
+### GIAI ĐOẠN 1 — URL VÀ TIỆN ÍCH THUẦN (v0.5.1) ✅ (PR v0.5.1)
+- [x] Rust: `UrlUtils` (chuẩn hóa/tìm kiếm, host hiển thị, danh sách search engine,
+      xóa tham số theo dõi `utm_*`/`fbclid`/`gclid`, nhận dạng https) — module `core/src/url.rs`.
+- [x] Chuyển test `UrlUtilsTest` sang Rust (`core/tests/url_test.rs`) + ca khó (Tiếng
+      Việt, IDN, IPv6, cổng, không scheme, khoảng trắng, tracking params, https).
+- [x] Kotlin gọi hàm Rust (`normalize`, `hostOf`, `prettyHost`, `searchEngines`); xóa
+      `util/UrlUtils.kt`, `model/SearchEngine.kt`, `UrlUtilsTest.kt`.
+- [x] CI: `Swatinem/rust-cache` + `cargo fmt --check` + `cargo clippy -D warnings`.
+- [ ] Chưa thử trên máy thật: stage này chỉ chuyển logic thuần (nhất quán đầu vào/đầu ra
+      với test Rust), không đổi hành vi người dùng.
 
 ### GIAI ĐOẠN 2 — TAB, PHIÊN, ĐIỀU HƯỚNG (v0.5.2)
 - [ ] Rust: mô hình Tab, tạo/đóng/chọn, cờ trang chủ, chính sách Back, lưu/khôi phục

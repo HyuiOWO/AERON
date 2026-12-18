@@ -29,7 +29,7 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.performSafePop
-import com.aeron.browser.util.UrlUtils
+import uniffi.aeron_core.prettyHost
 import com.aeron.browser.viewmodel.BrowserViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,7 +84,7 @@ fun TabsScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = tab.title.ifBlank { UrlUtils.prettyHost(tab.url).ifBlank { stringResource(R.string.new_tab) } },
+                                text = tab.title.ifBlank { prettyHost(tab.url).ifBlank { stringResource(R.string.new_tab) } },
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             if (tab.url.isNotBlank()) {

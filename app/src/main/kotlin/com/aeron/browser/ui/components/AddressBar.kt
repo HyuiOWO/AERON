@@ -37,7 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.aeron.browser.R
-import com.aeron.browser.util.UrlUtils
+import uniffi.aeron_core.hostOf
 
 /**
  * Bottom address bar (~48dp). The `expanded` flag is the single source of truth
@@ -63,7 +63,7 @@ fun AddressBar(
     blockedCount: Long = 0,
     modifier: Modifier = Modifier,
 ) {
-    val host = UrlUtils.hostOf(url) ?: url
+    val host = hostOf(url) ?: url
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,

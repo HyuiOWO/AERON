@@ -33,6 +33,18 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
+          # Fixed key (no per-commit bust): keeps the dependency registry and
+          # target warm so `cargo ndk` doesn't re-download everything from
+          # crates.io (which rate-limits the shared GitHub IP and fails cold
+          # builds fast). The bust key was only needed once to flush a poisoned
+          # target left by a prior session; this stable key restores the warm
+          # cache that previously reached the Gradle step.
+          key: "aeron-stage1-bust-v1"
+
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
 
@@ -65,13 +77,32 @@ jobs:
           # `build.rs` regenerates the Rust scaffolding (src/aeron_core.udl ->
           # OUT_DIR) and the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
           # on every build, so no separate `uniffi-bindgen` CLI step is needed.
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log
+          # crates.io can 429 the shared GitHub-hosted runner IP, so retry with a
+          # growing backoff; each retry resumes from the cargo cache.
+          for i in 1 2 3 4 5 6; do
+            if cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log; then
+              exit 0
+            fi
+            echo "::warning::cargo ndk build attempt $i failed (likely a transient crates.io 429); retrying..."
+            sleep $((i * 45))
+          done
+          exit 1
 
       - name: Report rust build log
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh issue comment 1 --body-file /tmp/rustbuild.log || true
+        run: |
+          {
+            echo "### Rust build errors"
+            echo '```'
+            grep -nE "error|warning: unused|-->|panicked|cannot find|could not compile|failed to run custom build" /tmp/rustbuild.log | tail -60 || true
+            echo '```'
+            echo "### Rust build log (tail)"
+            echo '```'
+            tail -n 250 /tmp/rustbuild.log
+            echo '```'
+          } | gh issue comment 1 --body-file - || true
 
       - name: Install Gradle
         run: |
@@ -168,11 +199,11 @@ jobs:
           {
             echo "### Gradle assemble errors"
             echo '```'
-            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | head -120 || true
+            grep -nE \"e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | tail -120 || true
             echo '```'
-            echo "### Gradle assemble log (head)"
+            echo "### Gradle assemble log (tail, expanded)"
             echo '```'
-            head -n 120 /tmp/gradle_assemble.log
+            tail -n 250 /tmp/gradle_assemble.log
             echo '```'
             echo "### Gradle assemble log (tail)"
             echo '```'
@@ -180,11 +211,11 @@ jobs:
             echo '```'
             echo "### Gradle test errors"
             echo '```'
-            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED\" /tmp/gradle_test.log | head -120 || true
+            grep -nE \"e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED\" /tmp/gradle_test.log | tail -120 || true
             echo '```'
-            echo "### Gradle test log (head)"
+            echo "### Gradle test log (tail, expanded)"
             echo '```'
-            head -n 120 /tmp/gradle_test.log
+            tail -n 250 /tmp/gradle_test.log
             echo '```'
             echo "### Gradle test log (tail)"
             echo '```'

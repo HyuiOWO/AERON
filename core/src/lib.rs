@@ -17,10 +17,40 @@
 // to `String`), but in most cases we only read them. Clippy's
 // `needless_pass_by_value` would otherwise fail the build under `-D warnings`.
 #![allow(clippy::needless_pass_by_value)]
+// The UniFFI-generated scaffolding (included via `include_scaffolding!`) trips
+// several `clippy::all` lints we cannot edit. Allow them crate-wide so that
+// `cargo clippy -D warnings` (run in CI) only flags our own code.
+#![allow(clippy::let_and_return)]
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::missing_safety_doc)]
+#![allow(clippy::should_implement_trait)]
+#![allow(clippy::wrong_self_convention)]
+#![allow(clippy::new_ret_no_self)]
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+#![allow(clippy::missing_panics_doc)]
+#![allow(clippy::missing_errors_doc)]
+#![allow(clippy::unnecessary_wraps)]
+#![allow(clippy::type_complexity)]
+// Further `clippy::all` lints the UniFFI scaffolding is known to trip; allowing
+// them crate-wide keeps `-D warnings` focused on our own code.
+#![allow(clippy::derive_partial_eq_without_eq)]
+#![allow(clippy::extra_unused_lifetimes)]
+#![allow(clippy::needless_lifetimes)]
+#![allow(clippy::cloned_instead_of_copied)]
+// UniFFI's generated scaffolding emits a doc comment followed by a blank line
+// before the metadata const, which trips this lint under `-D warnings`.
+#![allow(clippy::empty_line_after_doc_comments)]
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+
+// URL utilities (normalization, host extraction, search engines, tracking-param
+// stripping) — ported from the old Kotlin `UrlUtils` / `SearchEngine`. The
+// `SearchEngine` record is re-exported at the crate root so UniFFI (UDL mode)
+// can resolve it by name.
+mod url;
+pub use crate::url::SearchEngine;
 
 /// Result of evaluating a single network request.
 ///
@@ -111,11 +141,11 @@ impl AdblockEngine {
     }
 
     pub fn add_to_whitelist(&self, domain: String) {
-        self.whitelist.lock().unwrap().insert(normalize(&domain));
+        self.whitelist.lock().unwrap().insert(normalize_host(&domain));
     }
 
     pub fn remove_from_whitelist(&self, domain: String) {
-        self.whitelist.lock().unwrap().remove(&normalize(&domain));
+        self.whitelist.lock().unwrap().remove(&normalize_host(&domain));
     }
 
     pub fn is_whitelisted(&self, domain: String) -> bool {
@@ -133,16 +163,16 @@ impl AdblockEngine {
 }
 
 /// Lower-case and strip a leading `www.` for stable host comparison.
-fn normalize(host: &str) -> String {
+fn normalize_host(host: &str) -> String {
     let h = host.trim().to_lowercase();
     h.strip_prefix("www.").unwrap_or(&h).to_string()
 }
 
 /// True when `source` resolves to a whitelisted host or one of its parents.
 fn is_whitelisted_host(source: &str, whitelist: &HashSet<String>) -> bool {
-    let host = match url::Url::parse(source).ok().and_then(|u| u.host_str().map(str::to_string)) {
-        Some(h) => normalize(&h),
-        None => normalize(source),
+    let host = match ::url::Url::parse(source).ok().and_then(|u| u.host_str().map(str::to_string)) {
+        Some(h) => normalize_host(&h),
+        None => normalize_host(source),
     };
     if whitelist.contains(&host) {
         return true;
@@ -152,6 +182,44 @@ fn is_whitelisted_host(source: &str, whitelist: &HashSet<String>) -> bool {
     whitelist
         .iter()
         .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
+// --- URL utilities (ported from Kotlin UrlUtils / SearchEngine) ---
+//
+// These are exposed as top-level UniFFI namespace functions so the Kotlin UI
+// layer carries no URL business logic of its own — it only forwards user input
+// and renders the result. The implementation lives in `src/url.rs`.
+
+pub fn search_engines() -> Vec<SearchEngine> {
+    crate::url::search_engines()
+}
+
+pub fn search_url(engine_id: String, query: String) -> String {
+    crate::url::search_url(&engine_id, &query)
+}
+
+pub fn looks_like_url(input: String) -> bool {
+    crate::url::looks_like_url(&input)
+}
+
+pub fn normalize(input: String, engine_id: String) -> String {
+    crate::url::normalize(&input, &engine_id)
+}
+
+pub fn host_of(input: String) -> Option<String> {
+    crate::url::host_of(&input)
+}
+
+pub fn pretty_host(url: String) -> String {
+    crate::url::pretty_host(&url)
+}
+
+pub fn strip_tracking_params(input: String) -> String {
+    crate::url::strip_tracking_params(&input)
+}
+
+pub fn is_https(input: String) -> bool {
+    crate::url::is_https(&input)
 }
 
 // Wire the UniFFI scaffolding. The UDL file at `src/aeron_core.udl` describes

@@ -1,4 +1,18 @@
 namespace aeron_core {
+    sequence<SearchEngine> search_engines();
+    string search_url(string engine_id, string query);
+    boolean looks_like_url(string input);
+    string normalize(string input, string engine_id);
+    string? host_of(string input);
+    string pretty_host(string url);
+    string strip_tracking_params(string input);
+    boolean is_https(string input);
+};
+
+dictionary SearchEngine {
+    string id;
+    string name;
+    string search_url;
 };
 
 dictionary BlockerResult {
