@@ -176,11 +176,11 @@ jobs:
           {
             echo "### Gradle assemble errors"
             echo '```'
-            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | head -120 || true
+            grep -nE \"e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | head -120 || true
             echo '```'
             echo "### Gradle assemble log (head)"
             echo '```'
-            head -n 120 /tmp/gradle_assemble.log
+            head -n 400 /tmp/gradle_assemble.log
             echo '```'
             echo "### Gradle assemble log (tail)"
             echo '```'
@@ -188,11 +188,11 @@ jobs:
             echo '```'
             echo "### Gradle test errors"
             echo '```'
-            grep -nE \"e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED\" /tmp/gradle_test.log | head -120 || true
+            grep -nE \"e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED\" /tmp/gradle_test.log | head -120 || true
             echo '```'
             echo "### Gradle test log (head)"
             echo '```'
-            head -n 120 /tmp/gradle_test.log
+            head -n 400 /tmp/gradle_test.log
             echo '```'
             echo "### Gradle test log (tail)"
             echo '```'

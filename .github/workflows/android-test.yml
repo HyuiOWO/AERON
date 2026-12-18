@@ -147,7 +147,7 @@ jobs:
           {
             echo "### Gradle compile errors"
             echo '```'
-            grep -nE "e: |error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | head -80 || true
             echo '```'
             echo "### Gradle compile log (tail)"
             echo '```'
