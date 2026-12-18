@@ -12,10 +12,10 @@ import com.aeron.browser.browser.TabWebViewManager
 import com.aeron.browser.data.db.AppDatabase
 import com.aeron.browser.data.repository.HistoryRepository
 import com.aeron.browser.data.settings.SettingsDataStore
-import com.aeron.browser.model.SearchEngines
+import uniffi.aeron_core.normalize
 import com.aeron.browser.model.Tab
 import com.aeron.browser.util.BackAction
-import com.aeron.browser.util.UrlUtils
+
 import com.aeron.browser.util.decideBackAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,8 +100,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     /** Load a URL (or search query) in the current tab, creating one if needed. */
     fun navigate(input: String) {
-        val engine = SearchEngines.byId(currentSearchEngineId())
-        val url = UrlUtils.normalize(input, engine)
+        val url = normalize(input, currentSearchEngineId())
         val tab = currentTab ?: run { newTab(); currentTab!! }
         val idx = tabs.indexOfFirst { it.id == tab.id }
         tabs[idx] = tab.copy(url = url, onHome = false)

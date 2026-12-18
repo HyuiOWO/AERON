@@ -3,7 +3,7 @@ package com.aeron.browser.browser
 import android.content.Context
 import android.util.Log
 import com.aeron.browser.data.settings.SettingsDataStore
-import com.aeron.browser.util.UrlUtils
+import uniffi.aeron_core.hostOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -108,15 +108,15 @@ object AdblockManager {
     fun blockedCount(): Long = runCatching { engine?.blockedCount() ?: 0 }.getOrDefault(0)
 
     fun addWhitelist(domain: String) {
-        UrlUtils.hostOf(domain)?.let { engine?.addToWhitelist(it) }
+        hostOf(domain)?.let { engine?.addToWhitelist(it) }
     }
 
     fun removeWhitelist(domain: String) {
-        UrlUtils.hostOf(domain)?.let { engine?.removeFromWhitelist(it) }
+        hostOf(domain)?.let { engine?.removeFromWhitelist(it) }
     }
 
     fun isWhitelisted(domain: String): Boolean =
-        UrlUtils.hostOf(domain)?.let { engine?.isWhitelisted(it) } ?: false
+        hostOf(domain)?.let { engine?.isWhitelisted(it) } ?: false
 
     fun resetStats() {
         runCatching { engine?.resetStats() }

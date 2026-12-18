@@ -150,7 +150,10 @@ nói Kotlin "hãy làm X". Kotlin thực thi xong có thể gửi `Action` báo 
 - Dùng `Swatinem/rust-cache` để đệm `~/.cargo` và `target/`, CI không chậm.
 - Android unit test (Kotlin) vẫn chạy cho lớp nền tảng mỏng; các bài test cũ của
   Kotlin (UrlUtilsTest, NavigationPolicyTest, SessionSerializerTest) được chuyển
-  sang Rust dần theo từng giai đoạn.
+  sang Rust dần theo từng giai đoạn. **Stage 1** đã chuyển `UrlUtilsTest` sang
+  `core/tests/url_test.rs` (module `url` trong `core/src/url.rs`: `looks_like_url`,
+  `normalize`, `host_of`, `pretty_host`, `search_engines`, `search_url`,
+  `strip_tracking_params`, `is_https`).
 
 ## 6. Điều được phép giữ ở Kotlin (lớp nền tảng)
 

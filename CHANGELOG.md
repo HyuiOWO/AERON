@@ -3,6 +3,38 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.1] — Chuyển URL/utils sang Rust (giai đoạn 1)
+
+Chuyển toàn bộ logic URL và tiện ích thuần sang Rust (`core/src/url.rs`), Kotlin
+chỉ còn gọi FFI. Không đổi hành vi người dùng so với v0.5.0; cùng một kết quả
+cho mọi đầu vào đã test (tên miền, IPv4, scheme, tiếng Việt, cổng, IPv6...).
+
+### Rust (`core/`)
+- Thêm module `url`: `looks_like_url`, `normalize`, `host_of`, `pretty_host`,
+  `search_engines` (8 engines), `search_url`, `strip_tracking_params`
+  (`utm_*`/`fbclid`/`gclid`), `is_https`. Định nghĩa qua `aeron_core.udl` và lộ
+  ra thành hàm tự do namespace `aeron_core` (gọi đồng bộ, không panic xuyên FFI).
+- `strip_tracking_params` / `is_https` là tiện ích mới (Kotlin chưa có) dùng cho
+  các giai đoạn sau (lưu/chi sẻ, huy hiệu https).
+- Test `core/tests/url_test.rs` port `UrlUtilsTest` + ca khó (Tiếng Việt, IDN,
+  IPv6, cổng, không scheme, khoảng trắng, tracking params, https).
+
+### Kotlin (`app/`)
+- Xoá `util/UrlUtils.kt` và `model/SearchEngine.kt`; mọi caller gọi hàm Rust
+  (`normalize`, `hostOf`, `prettyHost`, `searchEngines`).
+- `BrowserViewModel.navigate` chuẩn hóa input qua `normalize(input, engineId)`.
+- `SettingsScreen` lấy danh sách engine + tên từ `searchEngines()`.
+- Xoá `UrlUtilsTest.kt` (đã port sang Rust).
+
+### CI
+- Thêm `Swatinem/rust-cache` cho các job build Rust.
+- `cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` trong job
+  Rust & Unit Tests (lint UniFFI-generated code bị suppress crate-wide trong
+  `core/src/lib.rs`).
+
+### Build
+- Bump version `0.5.1` (versionCode 7).
+
 ## [0.5.0] — Chuẩn bị chuyển logic sang Rust (giai đoạn 0)
 
 Bản chuẩn bị cho lộ trình đưa toàn bộ logic sang Rust, giữ Kotlin chỉ là lớp nền

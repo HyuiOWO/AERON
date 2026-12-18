@@ -32,7 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
-import com.aeron.browser.model.SearchEngines
+import uniffi.aeron_core.searchEngines
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.performSafePop
@@ -89,7 +89,7 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.appearance_search))
             ClickableRow(themeRowLabel(themeMode)) { showTheme = true }
-            ClickableRow("Công cụ tìm kiếm: ${SearchEngines.byId(searchEngineId).name}") { showEngine = true }
+            ClickableRow("Công cụ tìm kiếm: ${searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId}") { showEngine = true }
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
@@ -149,7 +149,7 @@ fun SettingsScreen(
     if (showEngine) {
         SingleChoiceDialog(
             title = stringResource(R.string.search_engine),
-            options = SearchEngines.ALL.map { it.id to it.name },
+            options = searchEngines().map { it.id to it.name },
             current = searchEngineId,
             onChoose = { settingsVm.setSearchEngine(it); showEngine = false },
             onDismiss = { showEngine = false },

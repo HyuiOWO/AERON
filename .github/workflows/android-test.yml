@@ -25,18 +25,23 @@ jobs:
           rustup component add rustfmt clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Format (auto-fix)
-        run: cargo fmt --all
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
 
-      # NOTE: we intentionally do NOT pass `-D warnings`. UniFFI expands
-      # `uniffi::include_scaffolding!` into generated code under OUT_DIR that
-      # trips several clippy::all lints we cannot edit without forking UniFFI.
-      # Clippy still runs and surfaces warnings in the build log for review; it
-      # just no longer fails CI on them.
+      - name: Format (auto-fix + check)
+        run: |
+          cargo fmt --all
+          cargo fmt --all --check
+
+      # Lint our own code under `-D warnings`. The UniFFI-generated scaffolding
+      # (included via `include_scaffolding!`) trips several `clippy::all` lints
+      # we cannot edit; those are suppressed crate-wide in `core/src/lib.rs`.
       - name: Clippy
         run: |
           set -o pipefail
-          cargo clippy --all-targets 2>&1 | tee /tmp/clippy.log
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
 
       - name: Report clippy log
         if: always()
