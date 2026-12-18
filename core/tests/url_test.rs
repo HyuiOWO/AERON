@@ -4,8 +4,39 @@
 //! the normalization / host-extraction behaviour the app depends on, including
 //! the hard cases (Vietnamese, IDN, IPv6, port, no-scheme, whitespace) that the
 //! Kotlin suite already exercised plus the new tracking-strip / https checks.
+//!
+//! The public UniFFI functions take owned `String` (the UDL `string` type maps
+//! to `String`), so the `&str` test helpers below wrap each call. The function
+//! bodies read naturally with string literals while still exercising the real
+//! exported API.
 
-use uniffi_aeron_core::{host_of, is_https, looks_like_url, normalize, pretty_host, search_engines, search_url, strip_tracking_params};
+use uniffi_aeron_core::SearchEngine;
+
+// `&str` test helpers that delegate to the exported `String`-taking functions.
+fn looks_like_url(s: &str) -> bool {
+    uniffi_aeron_core::looks_like_url(s.to_string())
+}
+fn normalize(s: &str, e: &str) -> String {
+    uniffi_aeron_core::normalize(s.to_string(), e.to_string())
+}
+fn host_of(s: &str) -> Option<String> {
+    uniffi_aeron_core::host_of(s.to_string())
+}
+fn pretty_host(s: &str) -> String {
+    uniffi_aeron_core::pretty_host(s.to_string())
+}
+fn search_engines() -> Vec<SearchEngine> {
+    uniffi_aeron_core::search_engines()
+}
+fn search_url(e: &str, q: &str) -> String {
+    uniffi_aeron_core::search_url(e.to_string(), q.to_string())
+}
+fn strip_tracking_params(s: &str) -> String {
+    uniffi_aeron_core::strip_tracking_params(s.to_string())
+}
+fn is_https(s: &str) -> bool {
+    uniffi_aeron_core::is_https(s.to_string())
+}
 
 #[test]
 fn detects_plain_domain_as_url() {
