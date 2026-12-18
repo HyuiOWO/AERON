@@ -1,22 +1,24 @@
 package com.aeron.browser.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
-import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -25,7 +27,10 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.ui.components.AddressBar
+import com.aeron.browser.ui.components.CrashReportDialog
+import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.AdblockViewModel
 import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
@@ -37,7 +42,7 @@ fun BrowserScreen(
     adblockVm: AdblockViewModel,
     bookmarkVm: BookmarkViewModel,
 ) {
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as AERONApplication
 
     val tab = browserVm.currentTab
@@ -52,85 +57,33 @@ fun BrowserScreen(
     val isBookmarked = tab?.url?.let { u -> bookmarks.any { it.url == u } } ?: false
     val isSecure = (tab?.url ?: "").startsWith("https", ignoreCase = true)
 
-    // Whether the address bar is expanded to the full-width edit mode.
+    var menuExpanded by remember { mutableStateOf(false) }
+    // Single source of truth for the address-bar mode (see AddressBar). Lifted
+    // here so the system Back press can collapse it before anything else.
     var addressExpanded by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
-    // Android Back: collapse the address bar first, then navigate back, else home.
+    // If the previous run crashed, surface the captured log on this launch.
+    var showCrash by remember { mutableStateOf(CrashReporter.hasCrash(app)) }
+    val crashLog = remember(showCrash) { if (showCrash) CrashReporter.getLastCrash(app) else null }
+
     BackHandler(enabled = true) {
         if (addressExpanded) {
+            // 1) Collapse an expanded address bar first.
             addressExpanded = false
-        } else if (browserVm.canGoBack.value) {
-            browserVm.goBack()
-        } else if ((tab?.url ?: "").isNotBlank()) {
-            browserVm.goHome()
+        } else {
+            // 2) Back within the page, 3) back to Home, 4) otherwise minimise.
+            val handled = browserVm.handleSystemBack()
+            if (!handled) (context as? ComponentActivity)?.moveTaskToBack(true)
         }
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                if (tab == null || tab.url.isBlank()) {
-                    HomeScreen(nav, browserVm, bookmarkVm)
-                } else {
-                    key(tab.id to browserVm.webViewGeneration.value) {
-                        AndroidView(
-                            factory = { ctx ->
-                                val wv = app.tabManager.getOrCreate(tab)
-                                // Detach from any previous AndroidView host before
-                                // Compose re-attaches it (fixes "child already has a
-                                // parent" crashes when switching tabs).
-                                (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                                wv
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-
-                if (loadError != null) {
-                    val renderGone = loadError == "render_gone"
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            if (renderGone) stringResource(R.string.renderer_gone) else stringResource(R.string.load_failed),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            if (renderGone) stringResource(R.string.renderer_gone_hint) else stringResource(R.string.load_failed_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        TextButton(onClick = { browserVm.reload() }) { Text(stringResource(R.string.retry)) }
-                        TextButton(onClick = { browserVm.loadError.value = null }) { Text(stringResource(R.string.close)) }
-                    }
-                }
-            }
-
-            // Bottom block: address bar + merged toolbar (one unit).
-            // imePadding lifts the whole block above the soft keyboard when the
-            // address bar is expanded.
+        bottomBar = {
+            // The whole bottom area is padded for the system navigation bar so
+            // nothing is hidden behind gesture/home indicators.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .imePadding()
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(bottom = 4.dp),
             ) {
@@ -144,46 +97,144 @@ fun BrowserScreen(
                 }
 
                 AddressBar(
-                    url = tab?.url ?: "",
-                    title = tab?.title,
-                    isSecure = isSecure,
-                    isLoading = isLoading,
-                    canGoBack = canGoBack,
-                    canGoForward = canGoForward,
-                    blockedCount = blocked.toInt(),
-                    tabCount = browserVm.tabs.size,
-                    isBookmarked = isBookmarked,
                     expanded = addressExpanded,
                     onExpandedChange = { addressExpanded = it },
+                    url = tab?.url ?: "",
+                    isLoading = isLoading,
+                    isSecure = isSecure,
                     onNavigate = { browserVm.navigate(it) },
-                    onCopy = {
-                        val url = tab?.url ?: ""
-                        if (url.isNotBlank()) {
-                            val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("URL", url))
-                            scope.launch {
-                                snackbarHostState.showSnackbar(context.getString(R.string.copied))
+                    onReload = { if (isLoading) browserVm.stop() else browserVm.reload() },
+                    blockedCount = blocked,
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { if (browserVm.canGoBack.value) browserVm.goBack() },
+                            enabled = canGoBack,
+                        ) { Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
+
+                        IconButton(
+                            onClick = { browserVm.goForward() },
+                            enabled = canGoForward,
+                        ) { Icon(Icons.Filled.ArrowForward, contentDescription = stringResource(R.string.forward)) }
+
+                        IconButton(onClick = { browserVm.goHome() }) {
+                            Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.home))
+                        }
+
+                        IconButton(onClick = { nav.navigate(Screen.Tabs.route) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Dashboard, contentDescription = stringResource(R.string.tabs))
+                                Spacer(Modifier.width(2.dp))
+                                Text("${browserVm.tabs.size}", style = MaterialTheme.typography.labelMedium)
                             }
                         }
-                    },
-                    onMinimize = { addressExpanded = false },
-                    onBack = { browserVm.goBack() },
-                    onForward = { browserVm.goForward() },
-                    onHome = { browserVm.goHome() },
-                    onReload = { if (isLoading) browserVm.stop() else browserVm.reload() },
-                    onStop = { browserVm.stop() },
-                    onTabCount = { nav.navigate(Screen.Tabs.route) },
-                    onNewTab = { browserVm.newTab() },
-                    onCloseTab = { tab?.id?.let { browserVm.closeTab(it) } },
-                    onHistory = { nav.navigate(Screen.History.route) },
-                    onBookmarks = { nav.navigate(Screen.Bookmarks.route) },
-                    onSettings = { nav.navigate(Screen.Settings.route) },
-                    onAbout = { nav.navigate(Screen.About.route) },
-                    onBookmarkToggle = {
-                        tab?.url?.let { u ->
-                            if (isBookmarked) bookmarkVm.remove(u)
-                            else bookmarkVm.add(u, tab.title.ifBlank { u })
+
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu))
+                            }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.add_bookmark)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        tab?.url?.let { u ->
+                                            if (isBookmarked) bookmarkVm.remove(u)
+                                            else bookmarkVm.add(u, tab.title.ifBlank { u })
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.history)) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.History.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.bookmarks)) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.Bookmarks.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.downloads)) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.Downloads.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings)) },
+                                    onClick = { menuExpanded = false; nav.safeNavigate(Screen.Settings.route) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.new_tab)) },
+                                    onClick = { menuExpanded = false; browserVm.newTab() },
+                                )
+                            }
                         }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            if (tab == null || tab.url.isBlank()) {
+                HomeScreen(nav, browserVm, bookmarkVm)
+            } else {
+                key(tab.id to browserVm.webViewGeneration.value) {
+                    AndroidView(
+                        factory = { ctx ->
+                            val wv = app.tabManager.getOrCreate(tab)
+                            // Detach from any previous AndroidView host before
+                            // Compose re-attaches it (fixes "child already has a
+                            // parent" crashes when switching tabs).
+                            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                            wv
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            if (loadError != null) {
+                val renderGone = loadError == "render_gone"
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        if (renderGone) stringResource(R.string.renderer_gone) else stringResource(R.string.load_failed),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        if (renderGone) stringResource(R.string.renderer_gone_hint) else stringResource(R.string.load_failed_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(onClick = { browserVm.reload() }) { Text(stringResource(R.string.retry)) }
+                    TextButton(onClick = { browserVm.loadError.value = null }) { Text(stringResource(R.string.close)) }
+                }
+            }
+
+            if (showCrash && crashLog != null) {
+                CrashReportDialog(
+                    log = crashLog,
+                    onDismiss = {
+                        CrashReporter.clear(app)
+                        showCrash = false
                     },
                 )
             }

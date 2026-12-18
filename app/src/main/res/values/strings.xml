@@ -19,19 +19,22 @@
     <string name="back">Quay lại</string>
     <string name="forward">Tiến tới</string>
     <string name="menu">Menu</string>
+    <string name="collapse">Thu nhỏ</string>
+    <string name="clear">Xóa chữ</string>
+    <string name="copy">Sao chép</string>
+
+    <!-- Crash / error reporting -->
+    <string name="app_crashed">Ứng dụng đã dừng đột ngột</string>
+    <string name="copy_log">Sao chép nhật ký</string>
+    <string name="share_log">Chia sẻ nhật ký</string>
+    <string name="error_report">Báo cáo lỗi</string>
+    <string name="no_crash_log">Không có báo cáo lỗi nào được lưu.</string>
     <string name="secure">Kết nối bảo mật</string>
     <string name="insecure">Kết nối không bảo mật</string>
     <string name="stop">Dừng tải</string>
     <string name="reload">Tải lại</string>
     <string name="add_bookmark">Đánh dấu trang</string>
     <string name="remove_bookmark">Bỏ dấu trang</string>
-
-    <!-- Address bar (expanded) -->
-    <string name="minimize_address">Thu gọn</string>
-    <string name="clear_address">Xóa văn bản</string>
-    <string name="copy_url">Sao chép liên kết</string>
-    <string name="copied">Đã sao chép</string>
-    <string name="expand_address">Mở rộng thanh địa chỉ</string>
 
     <!-- Home -->
     <string name="shortcuts">Lối tắt</string>

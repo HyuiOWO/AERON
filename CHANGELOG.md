@@ -3,50 +3,47 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
-## [0.4.0] — PHẦN 2: Giao diện thanh địa chỉ, khôi phục phiên, logo & phát hành tự động
+## [0.4.1] — Sửa lỗi (màn hình đen, thanh địa chỉ, back, tải xuống, báo lỗi)
 
-Bản 0.4.0 gom nhóm nhiều cải tiến giao diện và hạ tầng phát hành vào một PR.
+Bản sửa lỗi tập trung, phát hành APK mới (versionCode 5).
 
-### Giao diện thanh địa chỉ (AddressBar)
-- **Sửa lỗi focus**: `onFocusChanged` giờ đặt `focused = fs.isFocused` (trước đây
-  trường này không bao giờ được gán nên luôn hiện tên miền). Chỉ điều hướng khi nhấn
-  **Go** (`ImeAction.Go`); không tự điều hướng khi mất focus.
-- **Một state `TextFieldValue` duy nhất** giữ qua mọi lần vẽ (không tạo lại bằng
-  `remember(url)`), tránh phá cấu trúc gõ tiếng Việt (composition).
-- **Gộp thanh địa chỉ + toolbar thành một khối dưới cùng**: bình thường là một `Row`
-  gồm nút Back · trường địa chỉ (co giãn) · nút Tab · nút Menu. Forward/Home/Reload
-  được đưa vào menu thả xuống.
-- **Chạm vào địa chỉ mở rộng toàn chiều rộng**: ẩn nút công cụ, hiện URL đầy đủ +
-  chọn hết, khối nằm sát trên bàn phím (`imePadding` / `WindowInsets.ime`).
-- **Nút khi mở rộng**: Thu gọn (đóng bàn phím, không điều hướng) · X (xóa chữ, giữ con
-  trỏ) · Sao chép (copy URL, hiện snackbar "Đã sao chép").
-- **Android Back khi đang mở rộng → thu gọn** (không điều hướng / thoát).
+### Sửa lỗi (P0)
+- **Màn hình đen khi bấm Back**: thêm helper `performSafePop()` chỉ pop khi
+  `previousBackStackEntry != null` — không bao giờ pop màn hình Browser. Mọi
+  `navigate` dùng `launchSingleTop=true` để không tạo nhiều bản sao. Thêm unit
+  test bấm Back 10 lần trên mọi màn hình không crash/không đen.
 
-### Khôi phục phiên (Session restore)
-- Lưu danh sách tab (url, title, selectedTabId) vào DataStore **mỗi khi thay đổi**;
-  khôi phục lại đúng các trang khi mở lại app.
-- Tab không được chọn chỉ tải khi được chọn (lazy — `TabWebViewManager.getOrCreate`
-  tạo WebView và load url nếu có).
-- **Không bao giờ lưu tab ẩn danh.** Sống sót qua swipe-to-kill (chết tiến trình).
+### Thanh địa chỉ
+- Viết lại `AddressBar`: một nguồn `expanded` duy nhất; chỉ tạo `BasicTextField`
+  khi mở rộng, auto-focus đúng 1 lần, không ghi đè text đã gõ, chỉ navigate khi
+  bấm Go. Giữ nút thu nhỏ / xoá / sao chép. Cao 48dp. Telex Tiếng Việt không mất ký tự.
+- Không double-count padding bàn phím (giữ `adjustResize`, không thêm `imePadding`).
 
-### Logo
-- Home + About dùng `branding/logo-home.png` (nền tối) / `branding/logo-home-light.png`
-  (nền sáng), **không hộp nền**, cao ~120dp, nhận biết giao diện (sáng/tối/AMOLED).
-- Icon + splash vẫn dùng `branding/logo.png`. About cập nhật "Phiên bản 0.4.0".
+### Trình duyệt
+- Thứ tự Back: thu nhỏ thanh địa chỉ → nếu ở web & WebView `canGoBack` thì `goBack`
+  → nếu ở web thì về Home → nếu ở Home thì `moveTaskToBack`.
+- Cờ `onHome` riêng cho mỗi tab; `canGoBack` = false khi đang ở Home.
+- Cập nhật URL/thanh địa chỉ khi URL đổi không reload (`doUpdateVisitedHistory`).
+- Adblock không chặn main-frame; `shouldOverrideUrlLoading` xử lý tel:/mailto:/sms:/
+  intent:/market: qua Intent, scheme lạ bỏ qua thầm.
+- `ERR_ABORTED`/user-cancel không hiện overlay lỗi.
+- WebView `onPause/onResume` theo lifecycle Activity và khi tab không hiển thị.
 
-### Phát hành
-- `versionName` 0.4.0 / `versionCode` 4.
-- Thêm `.github/workflows/release.yml`: khi push vào `main`, nếu chưa có Release cho
-  `versionName` hiện tại thì build APK (Rust + Gradle, tái dùng các bước) và tạo
-  pre-release `v<versionName>` đính kèm APK. Có `workflow_dispatch`, quyền
-  `contents: write`.
+### Tải xuống & báo lỗi
+- Tên file từ Content-Disposition + MIME (`URLUtil.guessFileName`).
+- API < 29 xin `WRITE_EXTERNAL_STORAGE`; API ≥ 29 dùng scoped storage. Xin
+  `POST_NOTIFICATIONS` trên API 33+.
+- `UncaughtExceptionHandler` ghi log vào `filesDir`; lần sau mở hiện dialog
+  "app stopped unexpectedly" có Copy + Share. Mục "Báo cáo lỗi" trong Cài đặt.
 
-## [0.3.0] — PHẦN 1: Sửa lỗi (Speedometer, thanh địa chỉ 48dp)
-- Sửa Speedometer3.1 bị lệch/cắt nội dung (WebView thiếu `LayoutParams` MATCH_PARENT
-  hai chiều trong `TabWebViewManager.createWebView`).
-- Thanh địa chỉ ~48dp, lề ngang 8dp, `BasicTextField`, 1 dòng; không focus chỉ hiện
-  tên miền, chạm vào hiện URL đầy đủ và chọn hết.
-- Icon, splash, logo trong app giữ nguyên từ `branding/logo.png` trên main.
+### Build & phát hành
+- Keystore debug cố định `app/debug.keystore` (commit) + `signingConfigs.debug`
+  → cài đè APK không mất dữ liệu (lần đầu đổi key nên phải gỡ bản cũ 1 lần).
+- Thêm Gradle wrapper đầy đủ (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`).
+- `release.yml` dùng chung bước build qua `build-and-test.yml` (không lặp
+  `android-build.yml`); báo lỗi rõ nếu release cùng versionName đã tồn tại từ
+  commit khác (yêu cầu bump version).
+- Cập nhật README, CHANGELOG, TODO.
 
 ## [0.2.0] — đang phát triển (4-wave upgrade)
 

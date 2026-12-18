@@ -2,8 +2,9 @@ package com.aeron.browser
 
 import android.app.Application
 import com.aeron.browser.browser.AdblockManager
-import com.aeron.browser.browser.DownloadUtil
+import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.browser.TabWebViewManager
+import com.aeron.browser.util.CrashReporter
 
 class AERONApplication : Application() {
 
@@ -14,6 +15,7 @@ class AERONApplication : Application() {
         super.onCreate()
         tabManager = TabWebViewManager(this)
         AdblockManager.init(this)
+        CrashReporter.install(this)
     }
 
     /** Called by a WebView's DownloadListener. */
@@ -23,6 +25,6 @@ class AERONApplication : Application() {
         contentDisposition: String?,
         mimeType: String?,
     ) {
-        DownloadUtil.enqueue(this, url, userAgent, contentDisposition, mimeType)
+        DownloadCoordinator.onDownloadRequested(this, url, userAgent, contentDisposition, mimeType)
     }
 }

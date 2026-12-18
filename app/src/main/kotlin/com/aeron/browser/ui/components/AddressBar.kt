@@ -1,42 +1,24 @@
 package com.aeron.browser.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,293 +28,218 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.aeron.browser.R
 import com.aeron.browser.util.UrlUtils
 
 /**
- * Address bar + toolbar, merged into a single bottom block.
+ * Bottom address bar (~48dp). The `expanded` flag is the single source of truth
+ * for the bar's mode and is owned by the caller (BrowserScreen) so the system
+ * Back press can collapse it before doing anything else.
  *
- * Normal state: [back] · address (weight) · [tab count] · [menu].
- * Tapping the address expands it to full width (hides the tool buttons) and lets
- * the user edit the full URL with select-all. The Forward / Home / Reload actions
- * move into the [menu] dropdown.
- *
- * Expand controls: [minimize] (collapse, no navigation) · [clear X] (clear text,
- * keep cursor) · [copy] (copy URL, parent shows a "copied" snackbar).
- *
- * Navigation happens ONLY on ImeAction.Go — never on focus loss.
+ * When collapsed the bar shows only the registrable host (domain); tapping it
+ * expands an editable [BasicTextField] with the full URL pre-selected. The field
+ * is created fresh on each expand and auto-focuses exactly once, so it never
+ * overwrites characters the user is typing. Navigation only happens when the
+ * user presses Go — collapsing or losing focus does not navigate. This keeps
+ * Vietnamese Telex input stable.
  */
 @Composable
 fun AddressBar(
-    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     url: String,
-    title: String? = null,
-    isSecure: Boolean = false,
-    isLoading: Boolean = false,
-    canGoBack: Boolean = false,
-    canGoForward: Boolean = false,
-    blockedCount: Int = 0,
-    tabCount: Int = 0,
-    isBookmarked: Boolean = false,
-    expanded: Boolean = false,
-    onExpandedChange: (Boolean) -> Unit = {},
-    onNavigate: (String) -> Unit = {},
-    onCopy: () -> Unit = {},
-    onMinimize: () -> Unit = {},
-    onBack: () -> Unit = {},
-    onForward: () -> Unit = {},
-    onHome: () -> Unit = {},
-    onReload: () -> Unit = {},
-    onStop: () -> Unit = {},
-    onMenu: () -> Unit = {},
-    onTabCount: () -> Unit = {},
-    onNewTab: () -> Unit = {},
-    onCloseTab: () -> Unit = {},
-    onHistory: () -> Unit = {},
-    onBookmarks: () -> Unit = {},
-    onSettings: () -> Unit = {},
-    onAbout: () -> Unit = {},
-    onBookmarkToggle: () -> Unit = {},
+    isLoading: Boolean,
+    isSecure: Boolean,
+    onNavigate: (String) -> Unit,
+    onReload: () -> Unit,
+    blockedCount: Long = 0,
+    modifier: Modifier = Modifier,
 ) {
-    // Single TextFieldValue kept across recompositions so Vietnamese (and any)
-    // text composition is never broken by a state reset. We never recreate it via
-    // remember(url); updates go through the effects below.
-    var textFieldValue by remember {
-        mutableStateOf(TextFieldValue(UrlUtils.hostOf(url) ?: url, TextRange.Zero))
-    }
-    var focused by remember { mutableStateOf(false) }
-    var menuExpanded by remember { mutableStateOf(false) }
+    val host = UrlUtils.hostOf(url) ?: url
 
-    val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    // Keep the shown text in sync with navigation while NOT being edited.
-    LaunchedEffect(url) {
-        if (!focused) {
-            textFieldValue = textFieldValue.copy(
-                text = UrlUtils.hostOf(url) ?: url,
-                selection = TextRange.Zero
-            )
-        }
-    }
-
-    // Expand / collapse drives focus + keyboard.
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            textFieldValue = TextFieldValue(text = url, selection = TextRange(0, url.length))
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        } else {
-            textFieldValue = textFieldValue.copy(
-                text = UrlUtils.hostOf(url) ?: url,
-                selection = TextRange.Zero
-            )
-            focusManager.clearFocus()
-            keyboardController?.hide()
-        }
-    }
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 3.dp,
+        shape = RoundedCornerShape(50),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .height(48.dp),
     ) {
-        if (!expanded) {
-            IconButton(
-                onClick = onBack,
-                enabled = canGoBack,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back)
-                )
-            }
+        if (expanded) {
+            ExpandedAddressBar(
+                url = url,
+                isLoading = isLoading,
+                isSecure = isSecure,
+                blockedCount = blockedCount,
+                onNavigate = {
+                    onNavigate(it)
+                    onExpandedChange(false)
+                },
+                onCollapse = { onExpandedChange(false) },
+                onReload = onReload,
+            )
+        } else {
+            CollapsedAddressBar(
+                host = host,
+                isLoading = isLoading,
+                isSecure = isSecure,
+                blockedCount = blockedCount,
+                onExpand = { onExpandedChange(true) },
+                onReload = onReload,
+            )
         }
+    }
+}
 
-        TextField(
-            value = textFieldValue,
-            onValueChange = { textFieldValue = it },
+@Composable
+private fun CollapsedAddressBar(
+    host: String,
+    isLoading: Boolean,
+    isSecure: Boolean,
+    blockedCount: Long,
+    onExpand: () -> Unit,
+    onReload: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+            contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
+            tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        // Tap the domain to reveal the editable field.
+        Text(
+            host,
             modifier = Modifier
                 .weight(1f)
-                .focusRequester(focusRequester)
-                .onFocusChanged { fs ->
-                    // FIX: previously `focused` was never assigned, so the bar always
-                    // showed the domain. Mirror the real focus state here.
-                    focused = fs.isFocused
-                    if (fs.isFocused) onExpandedChange(true)
-                },
-            placeholder = { Text(stringResource(R.string.address_hint)) },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium,
-            leadingIcon = if (!expanded) {
-                {
-                    if (isLoading) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                            contentDescription = stringResource(
-                                if (isSecure) R.string.secure else R.string.insecure
-                            ),
-                            tint = if (isSecure) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else null,
-            trailingIcon = if (!expanded && blockedCount > 0) {
-                {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Block,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = blockedCount.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.padding(start = 2.dp)
-                        )
-                    }
-                }
-            } else null,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Go
-            ),
-            keyboardActions = KeyboardActions(
-                onGo = {
-                    // Navigate on Go only. The special handling lets the user re-submit
-                    // the current URL (e.g. to retry a failed load) even if unchanged.
-                    onNavigate(textFieldValue.text.trim())
-                    onExpandedChange(false)
-                }
-            ),
-            colors = TextFieldDefaults.colors(
-                unfocusedContainerColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent
-            )
+                .clickable(onClick = onExpand),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
+        if (blockedCount > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.blocked_count, blockedCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        IconButton(onClick = onReload) {
+            Icon(
+                if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
-        if (expanded) {
-            // Edit controls: minimize (collapse, no navigate) · clear · copy.
-            IconButton(onClick = onMinimize) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.minimize_address)
-                )
-            }
-            IconButton(onClick = {
-                textFieldValue = TextFieldValue(text = "", selection = TextRange.Zero)
-            }) {
-                Icon(
-                    imageVector = Icons.Filled.Clear,
-                    contentDescription = stringResource(R.string.clear_address)
-                )
-            }
-            IconButton(onClick = onCopy) {
-                Icon(
-                    imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = stringResource(R.string.copy_url)
-                )
-            }
-        } else {
-            IconButton(onClick = onTabCount) {
-                Icon(
-                    imageVector = Icons.Filled.Tab,
-                    contentDescription = stringResource(R.string.tabs)
-                )
-            }
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Filled.Menu,
-                    contentDescription = stringResource(R.string.menu)
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.home)) },
-                    onClick = { menuExpanded = false; onHome() },
-                    leadingIcon = { Icon(Icons.Filled.Home, contentDescription = null) }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.forward)) },
-                    onClick = { menuExpanded = false; onForward() },
-                    leadingIcon = {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-                    },
-                    enabled = canGoForward
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (isLoading) R.string.stop else R.string.reload)) },
-                    onClick = { menuExpanded = false; if (isLoading) onStop() else onReload() },
-                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) }
-                )
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.add_bookmark)) },
-                    onClick = { menuExpanded = false; onBookmarkToggle() },
-                    leadingIcon = {
-                        Icon(
-                            if (isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = null
+@Composable
+private fun ExpandedAddressBar(
+    url: String,
+    isLoading: Boolean,
+    isSecure: Boolean,
+    blockedCount: Long,
+    onNavigate: (String) -> Unit,
+    onCollapse: () -> Unit,
+    onReload: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val focusRequester = remember { FocusRequester() }
+
+    // The field is created fresh on each expand, seeded with the current URL and
+    // fully selected. Because it is recomposed only while expanded, it never
+    // overwrites text the user is typing. onValueChange keeps the field's own
+    // selection/cursor, so Telex composition stays intact.
+    var field by remember(url) { mutableStateOf(TextFieldValue(url, TextRange(0, url.length))) }
+
+    // Focus exactly once when the field appears.
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Minimize: collapse back to the domain-only view.
+        IconButton(onClick = onCollapse) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.collapse),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        BasicTextField(
+            value = field,
+            onValueChange = { field = it },
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onNavigate(field.text) }),
+            textStyle = MaterialTheme.typography.bodyMedium
+                .copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth()) {
+                    if (field.text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.address_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.new_tab)) },
-                    onClick = { menuExpanded = false; onNewTab() },
-                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.close_tab)) },
-                    onClick = { menuExpanded = false; onCloseTab() },
-                    leadingIcon = { Icon(Icons.Filled.Clear, contentDescription = null) }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.history)) },
-                    onClick = { menuExpanded = false; onHistory() },
-                    leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bookmarks)) },
-                    onClick = { menuExpanded = false; onBookmarks() },
-                    leadingIcon = { Icon(Icons.Filled.BookmarkBorder, contentDescription = null) }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.settings)) },
-                    onClick = { menuExpanded = false; onSettings() },
-                    leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.about)) },
-                    onClick = { menuExpanded = false; onAbout() },
-                    leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) }
-                )
-            }
+                    inner()
+                }
+            },
+        )
+        // Clear the text but keep the cursor in the field.
+        IconButton(onClick = { field = TextFieldValue("", TextRange(0, 0)) }) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.clear),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Copy the current text (or the loaded URL when empty).
+        IconButton(onClick = { clipboard.setText(AnnotatedString(field.text.ifEmpty { url })) }) {
+            Icon(
+                Icons.Filled.ContentCopy,
+                contentDescription = stringResource(R.string.copy),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (blockedCount > 0) {
+            Text(
+                stringResource(R.string.blocked_count, blockedCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        IconButton(onClick = onReload) {
+            Icon(
+                if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

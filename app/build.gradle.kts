@@ -15,8 +15,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -24,6 +24,24 @@ android {
         // Only ship the ABIs we actually build the Rust core for.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        // Fixed keystore (committed, see .gitignore exception) so the APK is
+        // signed with a STABLE key across builds. This lets a device install-over
+        // a previous build without first uninstalling it. AGP auto-creates a
+        // `debug` signing config, but configuring it inline via
+        // `signingConfigs { debug { ... } }` resolves `debug` to the *build-type*
+        // accessor in this AGP version (wrong receiver type), so we define an
+        // explicit `release` config backed by the committed debug.keystore and
+        // point the build types at it instead.
+        create("release") {
+            storeFile = file("debug.keystore")
+            storePassword = "aerondebugkey"
+            keyAlias = "aeron"
+            keyPassword = "aerondebugkey"
+            storeType = "PKCS12"
         }
     }
 
@@ -39,6 +57,7 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -53,6 +72,9 @@ android {
 
     buildFeatures {
         compose = true
+        // AGP 8 disables BuildConfig generation by default; CrashReporter.kt
+        // reads BuildConfig.VERSION_NAME / VERSION_CODE, so opt back in.
+        buildConfig = true
     }
 
     composeOptions {
@@ -106,15 +128,6 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
-    // SessionSerializer (data/session) serializes the tab session to JSON. We use
-    // Gson rather than org.json because the mockable android.jar on the JVM
-    // unit-test classpath ships a *stub* org.json whose methods all throw
-    // RuntimeException("Stub!") — that made decode() throw and the tests asserting
-    // a non-null result NPE. Gson's package (com.google.gson) is not part of
-    // android.jar, so there is no stub to shadow it and the tests run on the JVM.
-    // It is small and is fetched through the cached Gradle dependencies, so the
-    // existing 429 retry in CI covers any transient download hiccup.
-    implementation("com.google.code.gson:gson:2.10.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }

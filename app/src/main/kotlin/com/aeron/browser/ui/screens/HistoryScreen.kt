@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.util.UrlUtils
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.HistoryViewModel
@@ -42,7 +43,7 @@ fun HistoryScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.history)) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.performSafePop() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -84,7 +85,7 @@ fun HistoryScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     browserVm.navigate(h.url)
-                                    nav.popBackStack()
+                                    nav.performSafePop()
                                 }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,

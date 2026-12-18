@@ -30,9 +30,18 @@ crate-type = ["lib", "cdylib"]
 #
 # NOTE: in 0.8.12 the `adblock::engine` module became private; the public
 # type is re-exported as `adblock::Engine` (used in `src/lib.rs`).
-adblock = { version = "0.8", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+# Pin EXACTLY to 0.8.12: from 0.8.12 the `adblock::engine` module became
+# private (re-exported as `adblock::Engine`, which `src/lib.rs` uses). No
+# `Cargo.lock` is committed and CI does not cache ~/.cargo, so the caret range
+# would otherwise float and potentially resolve an incompatible 0.8.x.
+adblock = { version = "=0.8.12", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 # UniFFI: language-agnostic FFI scaffolding generator (Rust <-> Kotlin).
-uniffi = "0.27"
+# Pin EXACTLY to 0.27.3 to stay in lock-step with `uniffi_bindgen` below.
+# Without this pin the resolver can pick a newer 0.27.x whose macro expansion
+# references `uniffi_build` and whose `BindingGeneratorDefault` API drifts,
+# which breaks `build.rs` (no `Cargo.lock` is committed, and CI does not cache
+# ~/.cargo, so versions float on every run).
+uniffi = "=0.27.3"
 # Robust URL parsing used for whitelist host matching.
 url = "2"
 # Pinned because `rmp-serde` 0.15.x (pulled in by uniffi 0.27) calls
@@ -45,7 +54,7 @@ rmp = "=0.8.11"
 [build-dependencies]
 # Required by `build.rs` to generate the UniFFI scaffolding from the UDL file.
 # `generate_scaffolding` is only exported when the `build` feature is enabled.
-uniffi = { version = "0.27", features = ["build"] }
+uniffi = { version = "=0.27.3", features = ["build"] }
 # The `uniffi_bindgen` library (used in `build.rs` to emit the Kotlin bindings).
 # This is the same toolchain the standalone `uniffi-bindgen` CLI wraps; we call
 # it directly because `uniffi-bindgen-cli` is not published for the 0.27.x

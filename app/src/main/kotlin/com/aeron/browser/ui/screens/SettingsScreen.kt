@@ -30,9 +30,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.model.SearchEngines
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.components.CrashReportDialog
+import com.aeron.browser.ui.performSafePop
+import com.aeron.browser.ui.safeNavigate
+import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.SettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,13 +52,18 @@ fun SettingsScreen(
 
     var showTheme by remember { mutableStateOf(false) }
     var showEngine by remember { mutableStateOf(false) }
+    var showCrash by remember { mutableStateOf(false) }
+    var crashShown by remember { mutableStateOf(false) }
+
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as AERONApplication
+    val crashLog = remember(app) { CrashReporter.getLastCrash(app) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.performSafePop() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -73,8 +83,8 @@ fun SettingsScreen(
                 checked = adblockEnabled,
                 onChecked = settingsVm::setAdblockEnabled,
             )
-            ClickableRow(stringResource(R.string.adblock_settings)) { nav.navigate(Screen.Adblock.route) }
-            ClickableRow(stringResource(R.string.whitelist)) { nav.navigate(Screen.Whitelist.route) }
+            ClickableRow(stringResource(R.string.adblock_settings)) { nav.safeNavigate(Screen.Adblock.route) }
+            ClickableRow(stringResource(R.string.whitelist)) { nav.safeNavigate(Screen.Whitelist.route) }
             Spacer8()
 
             SectionTitle(stringResource(R.string.appearance_search))
@@ -83,14 +93,43 @@ fun SettingsScreen(
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
-            ClickableRow(stringResource(R.string.history)) { nav.navigate(Screen.History.route) }
-            ClickableRow(stringResource(R.string.bookmarks)) { nav.navigate(Screen.Bookmarks.route) }
-            ClickableRow(stringResource(R.string.downloads)) { nav.navigate(Screen.Downloads.route) }
+            ClickableRow(stringResource(R.string.history)) { nav.safeNavigate(Screen.History.route) }
+            ClickableRow(stringResource(R.string.bookmarks)) { nav.safeNavigate(Screen.Bookmarks.route) }
+            ClickableRow(stringResource(R.string.downloads)) { nav.safeNavigate(Screen.Downloads.route) }
             Spacer8()
 
             SectionTitle(stringResource(R.string.about_aeron))
-            ClickableRow(stringResource(R.string.about)) { nav.navigate(Screen.About.route) }
+            ClickableRow(stringResource(R.string.about)) { nav.safeNavigate(Screen.About.route) }
+            Spacer8()
+
+            SectionTitle(stringResource(R.string.error_report))
+            ClickableRow(stringResource(R.string.error_report)) {
+                if (CrashReporter.hasCrash(app)) {
+                    showCrash = true
+                    crashShown = true
+                } else {
+                    crashShown = true
+                }
+            }
+            if (crashShown && !CrashReporter.hasCrash(app)) {
+                Text(
+                    stringResource(R.string.no_crash_log),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
         }
+    }
+
+    if (showCrash && crashLog != null) {
+        CrashReportDialog(
+            log = crashLog,
+            onDismiss = {
+                CrashReporter.clear(app)
+                showCrash = false
+            },
+        )
     }
 
     if (showTheme) {

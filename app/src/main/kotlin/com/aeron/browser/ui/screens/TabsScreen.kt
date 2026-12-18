@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.util.UrlUtils
 import com.aeron.browser.viewmodel.BrowserViewModel
 
@@ -44,7 +45,7 @@ fun TabsScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.tabs)) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.performSafePop() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -72,7 +73,7 @@ fun TabsScreen(
                         .fillMaxWidth()
                         .clickable {
                             browserVm.selectTab(tab.id)
-                            nav.popBackStack()
+                            nav.performSafePop()
                         },
                 ) {
                     Row(
@@ -104,7 +105,7 @@ fun TabsScreen(
                         }
                         IconButton(onClick = {
                             browserVm.closeTab(tab.id)
-                            if (browserVm.tabs.isEmpty()) nav.popBackStack()
+                            if (browserVm.tabs.isEmpty()) nav.performSafePop()
                         }) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close_tab))
                         }

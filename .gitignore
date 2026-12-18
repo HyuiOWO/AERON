@@ -8,6 +8,9 @@
 local.properties
 *.jks
 *.keystore
+# The fixed debug keystore is committed on purpose: a STABLE signing key lets
+# the debug APK install over a previous build without uninstalling first.
+!app/debug.keystore
 gradle.properties.local
 
 # Gradle / IDE

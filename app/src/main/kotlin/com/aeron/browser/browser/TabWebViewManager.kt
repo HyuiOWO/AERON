@@ -1,5 +1,6 @@
 package com.aeron.browser.browser
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
@@ -12,11 +13,19 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.Locale
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.data.settings.SettingsDataStore
 import com.aeron.browser.model.Tab
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
+
+// Chromium net error codes returned by WebResourceError.errorCode. These are not
+// exposed as named constants on android.webkit.WebViewClient.
+//   -3 = ERR_ABORTED        (navigation aborted / superseded by another request)
+//   -2 = ERR_USER_CANCELLED (navigation cancelled, e.g. by the app)
+private const val ERR_ABORTED = -3
+private const val ERR_USER_CANCELLED = -2
 
 /**
  * Owns one [WebView] per [Tab]. WebViews are created lazily and kept alive
@@ -90,6 +99,18 @@ class TabWebViewManager(private val context: android.content.Context) {
         webViews.clear()
     }
 
+    /** Pause a single tab's WebView (stops JS timers / media). */
+    fun pause(id: String) { webViews[id]?.onPause() }
+
+    /** Resume a single tab's WebView. */
+    fun resume(id: String) { webViews[id]?.onResume() }
+
+    /** Pause every WebView (Activity moved to the background). */
+    fun pauseAll() { webViews.values.forEach { it.onPause() } }
+
+    /** Resume every WebView (Activity returned to the foreground). */
+    fun resumeAll() { webViews.values.forEach { it.onResume() } }
+
     private fun createWebView(tab: Tab): WebView {
         val wv = WebView(context)
         // Fill the host container in both dimensions. Without explicit MATCH_PARENT
@@ -140,6 +161,10 @@ class TabWebViewManager(private val context: android.content.Context) {
             // majority of third-party ad/tracker domains but is not perfect
             // (see README "Known limitations"). Service-worker fetches and some
             // preloaded requests are not observable here at all.
+            //
+            // The MAIN FRAME is never intercepted: blocking it would blank the
+            // page, and the page itself always uses its own URL as the source.
+            if (request.isForMainFrame) return null
             if (!AdblockManager.adblockEnabled) return null
             val url = request.url.toString()
             // IMPORTANT: shouldInterceptRequest runs on a background thread, so
@@ -147,8 +172,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             // CalledFromWrongThreadException / crash the app). Use the
             // thread-safe page URL captured on the main thread instead.
             val source = pageUrls[tabId] ?: url
-            val type = if (request.isForMainFrame) "document" else "other"
-            return if (AdblockManager.shouldBlock(url, source, type)) {
+            return if (AdblockManager.shouldBlock(url, source, "other")) {
                 WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             } else {
                 null
@@ -156,6 +180,15 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            url?.let {
+                pageUrls[tabId] = it
+                events?.onUrlChanged(tabId, it)
+            }
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            // Fires when the URL changes WITHOUT a full reload (SPA history
+            // pushes, fragment changes, etc.). Keep the address bar in sync.
             url?.let {
                 pageUrls[tabId] = it
                 events?.onUrlChanged(tabId, it)
@@ -182,7 +215,13 @@ class TabWebViewManager(private val context: android.content.Context) {
             request: WebResourceRequest,
             error: WebResourceError,
         ) {
-            if (request.isForMainFrame) events?.onError(tabId)
+            if (!request.isForMainFrame) return
+            val code = error.errorCode
+            // ERR_ABORTED (-3) / ERR_USER_CANCELLED (-2) are not real failures
+            // (a navigation aborted or replaced by another). Do NOT show the
+            // error overlay for them.
+            if (code == ERR_ABORTED || code == ERR_USER_CANCELLED) return
+            events?.onError(tabId)
         }
 
         // NOTE: we intentionally do NOT override onReceivedSslError. The default
@@ -195,7 +234,29 @@ class TabWebViewManager(private val context: android.content.Context) {
         override fun shouldOverrideUrlLoading(
             view: WebView,
             request: WebResourceRequest,
-        ): Boolean = false
+        ): Boolean {
+            val uri = request.url
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            // http(s) navigations are handled by the WebView itself.
+            if (scheme == "http" || scheme == "https") return false
+            // External / app schemes (tel:, mailto:, sms:, intent:, market:, …):
+            // hand the URL to another app if one can handle it.
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                // The manager only holds the application Context, so launching an
+                // activity from here requires this flag.
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return try {
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                }
+                // Whether we launched it or it's an unknown scheme, we "handle"
+                // it so the WebView never shows an error page for it.
+                true
+            } catch (_: Exception) {
+                true
+            }
+        }
     }
 
     private fun makeChromeClient(tabId: String) = object : WebChromeClient() {
@@ -221,8 +282,3 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 }
 
-/** Helper used by download handling. */
-fun sanitizeFileName(url: String): String {
-    val last = Uri.parse(url).lastPathSegment ?: "aeron_download"
-    return last.replace(Regex("[^\\w.\\-]"), "_").ifEmpty { "aeron_download" }
-}
