@@ -4,9 +4,10 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
-  # TEMPORARY diagnostic: post the in-flight test (hang suspect) to the PR so it
-  # can be read back via the API (req 5). Will be removed after the fix.
-  pull-requests: write
+  # TEMPORARY diagnostic: CI posts a commit status carrying the in-flight
+  # (hanging) test name so it can be read back via the API (req 5). Removed
+  # after the root-cause fix.
+  statuses: write
 
 on:
   push:
@@ -116,17 +117,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           INFLIGHT=$(grep -E "^test " /tmp/test.log | tail -1 || true)
           LAST=$(tail -n 1 /tmp/test.log)
-          {
-            echo "## cargo test tail (rc=$rc, commit ${GITHUB_SHA:0:7})"
-            echo "IN-FLIGHT test (last \`test\` line): \`${INFLIGHT:-<none>}\`"
-            echo "LAST log line: \`${LAST:-<none>}\`"
-            echo '```'
-            tail -n 40 /tmp/test.log
-            echo '```'
-          } > /tmp/body.md
-          # Post to the PR so the diagnostic is readable off-platform. The PR
-          # number is known (13); hard-coding avoids PR-resolution gaps in CI.
-          gh pr comment 13 --body-file /tmp/body.md || true
+          # Surface the in-flight (hanging) test as a commit status so it is
+          # readable via the API even when CI logs can't be fetched off-platform.
+          DESC="hang rc=$rc inflight=${INFLIGHT:-none} last=${LAST:-none}"
+          DESC="${DESC:0:139}"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=failure -f context="diag/hang" -f "description=$DESC" || true
           if [ "$rc" -eq 124 ]; then
             echo "::error::cargo test timed out after 2m; last log line was: $LAST"
             exit 1
