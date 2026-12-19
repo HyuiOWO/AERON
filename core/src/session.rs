@@ -120,7 +120,7 @@ impl BrowserSession {
 
     /// Lock the inner state, recovering from a poisoned lock rather than
     /// panicking (a panic here would cross the FFI boundary and abort the app).
-    fn lock(&self) -> MutexGuard<SessionInner> {
+    fn lock(&self) -> MutexGuard<'_, SessionInner> {
         match self.inner.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
