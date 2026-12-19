@@ -243,16 +243,16 @@ impl BrowserSession {
 
     /// The selected tab, if any.
     pub fn selected_tab(&self) -> Option<TabState> {
-        self.lock().tabs.get(self.inner_selected()).cloned()
+        let inner = self.lock();
+        let idx = self.inner_selected(&inner);
+        inner.tabs.get(idx).cloned()
     }
 
     /// True when the selected tab is on its Home overlay.
     pub fn on_home(&self) -> bool {
-        self.lock()
-            .tabs
-            .get(self.inner_selected())
-            .map(|t| t.on_home)
-            .unwrap_or(true)
+        let inner = self.lock();
+        let idx = self.inner_selected(&inner);
+        inner.tabs.get(idx).map(|t| t.on_home).unwrap_or(true)
     }
 
     /// True when the selected tab can go back *and* is not on Home (matches the
@@ -269,11 +269,9 @@ impl BrowserSession {
 
     /// The URL shown in the address bar for the selected tab.
     pub fn display_url(&self) -> String {
-        self.lock()
-            .tabs
-            .get(self.inner_selected())
-            .map(|t| t.url.clone())
-            .unwrap_or_default()
+        let inner = self.lock();
+        let idx = self.inner_selected(&inner);
+        inner.tabs.get(idx).map(|t| t.url.clone()).unwrap_or_default()
     }
 
     pub fn address_expanded(&self) -> bool {
@@ -378,8 +376,13 @@ impl BrowserSession {
     }
 
     /// Helper: the selected index, clamped to a valid range (defensive).
-    fn inner_selected(&self) -> usize {
-        let inner = self.lock();
+    ///
+    /// Takes the already-locked `inner` rather than re-locking `self.inner`.
+    /// Re-locking here while a guard is held by the caller would deadlock,
+    /// because `std::sync::Mutex` is not reentrant (this was the cause of the
+    /// test-suite hang: `on_home`/`selected_tab`/`display_url` call this while
+    /// holding a guard).
+    fn inner_selected(&self, inner: &SessionInner) -> usize {
         inner.selected_index.min(inner.tabs.len().saturating_sub(1))
     }
 }

@@ -90,22 +90,26 @@ jobs:
           path: core/target/cargo-timings/
           if-no-files-found: warn
 
-      # TEMPORARY diagnostic: run each test binary in its own step with a short
-      # timeout so a hang is isolated to one binary (its step conclusion is
-      # readable via the Jobs API). Replaced by the clean full-suite step after
-      # the hang is fixed (req 5). --test-threads=1 reproduces the serial hang.
-      - name: Test · adblock
-        continue-on-error: true
-        run: timeout 120s cargo test --test adblock_test -- --test-threads=1 --nocapture
-      - name: Test · session
-        continue-on-error: true
-        run: timeout 120s cargo test --test session_test -- --test-threads=1 --nocapture
-      - name: Test · url
-        continue-on-error: true
-        run: timeout 120s cargo test --test url_test -- --test-threads=1 --nocapture
-      - name: Test · lib doctests
-        continue-on-error: true
-        run: timeout 120s cargo test --doc -- --test-threads=1
+      # Run the full suite serially (--test-threads=1). The 10m guard catches a
+      # hang; the last "test NAME ..." line in the tail (job summary) then names
+      # the offending test (req 5). Restoring a clean step after the deadlock
+      # fix in core/src/session.rs (re-entrant Mutex lock in inner_selected()).
+      - name: Test (Rust core)
+        run: |
+          set -o pipefail
+          timeout 10m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "### Test log (tail)"
+            echo '```'
+            tail -n 60 /tmp/test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 124 ]; then
+            echo "::error::cargo test timed out after 10m; the last 'test …' line above names the hang"
+            exit 1
+          fi
+          exit $rc
 
   android-compile:
     name: Android compile check
