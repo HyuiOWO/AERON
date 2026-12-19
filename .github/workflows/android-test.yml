@@ -104,7 +104,6 @@ jobs:
       - name: Test (capture in-flight test on hang)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
           timeout 3m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
@@ -121,6 +120,9 @@ jobs:
             tail -n 40 /tmp/test.log
             echo '```'
           } > /tmp/body.md
+          # Resolve the PR for this head branch robustly (covers pull_request
+          # and any event where github.event.pull_request.number is blank).
+          PR=$(gh pr list --head "$GITHUB_REF_NAME" --json number -q '.[0].number' 2>/dev/null || true)
           if [ -n "$PR" ]; then
             gh pr comment "$PR" --body-file /tmp/body.md || true
           fi
