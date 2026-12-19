@@ -31,6 +31,10 @@ import uniffi.aeron_core.TabState
  * mirrors the returned [TabState] list into a Compose-observable list for
  * rendering, and executes the WebView side-effects the Rust core cannot (loading
  * a URL, going back, pausing/resuming, …).
+ *
+ * NOTE: UniFFI exposes the UDL `snake_case` interface as `camelCase` Kotlin
+ * methods (e.g. `new_tab` -> `newTab`, `decide_back_action` -> `decideBackAction`),
+ * and flat enums as SHOUTY_SNAKE_CASE entries (`BackAction.GO_BACK`).
  */
 class BrowserViewModel(app: Application) : AndroidViewModel(app),
     TabWebViewManager.BrowserEvents {
@@ -46,7 +50,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     val searchEngineId = _searchEngineId
 
     val tabs: SnapshotStateList<Tab> = mutableStateListOf()
-    var currentTabId = mutableStateOf(session.selected_tab_id())
+    var currentTabId = mutableStateOf(session.selectedTabId())
         private set
 
     var canGoBack = mutableStateOf(false)
@@ -83,7 +87,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         viewModelScope.launch(Dispatchers.IO) {
             sessionStore.load()?.let { session.restore(it) }
             withContext(Dispatchers.Main) {
-                currentTabId.value = session.selected_tab_id()
+                currentTabId.value = session.selectedTabId()
                 syncTabs()
                 syncNavigationState()
             }
@@ -112,8 +116,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     }
 
     fun newTab(incognito: Boolean = false) {
-        session.new_tab(incognito)
-        currentTabId.value = session.selected_tab_id()
+        session.newTab(incognito)
+        currentTabId.value = session.selectedTabId()
         syncTabs()
         syncNavigationState()
         persistSession()
@@ -122,7 +126,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     fun selectTab(id: String) {
         val old = currentTabId.value
         if (old != id) tabManager.pause(old)
-        session.select_tab(id)
+        session.selectTab(id)
         currentTabId.value = id
         tabManager.resume(id)
         syncNavigationState()
@@ -130,9 +134,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     }
 
     fun closeTab(id: String) {
-        session.close_tab(id)
+        session.closeTab(id)
         tabManager.destroy(id)
-        currentTabId.value = session.selected_tab_id()
+        currentTabId.value = session.selectedTabId()
         syncTabs()
         syncNavigationState()
         persistSession()
@@ -152,7 +156,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     /** Clear the active tab's URL so the Home overlay is shown. */
     fun goHome() {
         val id = currentTabId.value
-        session.go_home(id)
+        session.goHome(id)
         syncTabs()
         syncNavigationState()
         persistSession()
@@ -160,7 +164,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     fun goBack() {
         val id = currentTabId.value
-        if (session.can_go_back_active()) {
+        if (session.canGoBackActive()) {
             tabManager.goBack(id)
             syncNavigationState()
         }
@@ -187,7 +191,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
      */
     fun handleSystemBack(): Boolean {
         val tab = currentTab ?: return false
-        return when (session.decide_back_action(false)) {
+        return when (session.decideBackAction(false)) {
             BackAction.GO_BACK -> {
                 tabManager.goBack(tab.id)
                 syncNavigationState()
@@ -203,7 +207,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     // --- TabWebViewManager.BrowserEvents ---
     override fun onUrlChanged(tabId: String, url: String) {
-        session.set_page_url(tabId, url)
+        session.setPageUrl(tabId, url)
         if (tabId == currentTabId.value) loadError.value = null
         if (tabId == currentTabId.value) {
             syncTabs()
@@ -220,7 +224,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     }
 
     override fun onTitleChanged(tabId: String, title: String) {
-        session.set_title(tabId, title)
+        session.setTitle(tabId, title)
         if (tabId == currentTabId.value) syncTabs()
     }
 
@@ -258,8 +262,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         val id = currentTabId.value
         // The WebView is the source of truth for canGoBack; feed it into the
         // Rust session so the Back policy can decide correctly.
-        session.set_can_go_back(tabManager.canGoBack(id))
-        canGoBack.value = session.can_go_back_active()
+        session.setCanGoBack(tabManager.canGoBack(id))
+        canGoBack.value = session.canGoBackActive()
         canGoForward.value = tabManager.canGoForward(id)
     }
 
