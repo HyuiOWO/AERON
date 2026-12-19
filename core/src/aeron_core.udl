@@ -22,10 +22,10 @@ dictionary BlockerResult {
 
 // Decision for a single system Back press (ported from Kotlin NavigationPolicy).
 enum BackAction {
-    "collapse_address_bar";
-    "go_back";
-    "go_home";
-    "minimize_app";
+    "collapse_address_bar",
+    "go_back",
+    "go_home",
+    "minimize_app",
 };
 
 // A tab's lightweight metadata (the page itself lives in a Kotlin-owned WebView).
