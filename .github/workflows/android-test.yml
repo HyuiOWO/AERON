@@ -114,20 +114,15 @@ jobs:
             tail -n 40 /tmp/test.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          {
-            echo "## cargo test tail (rc=$rc, commit ${GITHUB_SHA:0:7})"
-            echo '```'
-            tail -n 40 /tmp/test.log
-            echo '```'
-          } > /tmp/body.md
-          # Resolve the PR for this head branch robustly (covers pull_request
-          # and any event where github.event.pull_request.number is blank).
-          PR=$(gh pr list --head "$GITHUB_REF_NAME" --json number -q '.[0].number' 2>/dev/null || true)
-          if [ -n "$PR" ]; then
-            gh pr comment "$PR" --body-file /tmp/body.md || true
+          # Surface the in-flight (hanging) test as a workflow annotation so it
+          # is readable via `gh run view <id>` even when logs can't be fetched.
+          INFLIGHT=$(grep -E "^test " /tmp/test.log | tail -1)
+          LAST=$(tail -n 1 /tmp/test.log)
+          if [ -n "$INFLIGHT" ]; then
+            echo "::warning::cargo test in-flight (last 'test' line): $INFLIGHT"
           fi
           if [ "$rc" -eq 124 ]; then
-            echo "::error::cargo test timed out; the last 'test NAME ...' line above is the hang suspect"
+            echo "::error::cargo test timed out after 3m; last log line was: $LAST"
             exit 1
           fi
           exit $rc
