@@ -93,45 +93,36 @@ jobs:
           path: core/target/cargo-timings/
           if-no-files-found: warn
 
-      # Run every test with its OWN timeout so a single hanging/slow test fails
-      # clearly and is reported BY NAME (req 5: find the offending test at
-      # source instead of letting the whole suite hang). Results are posted to
-      # the PR as a comment (temporary, readable diagnostic) and to the job
-      # summary.
-      - name: Test (per-test timeout to pinpoint hangs)
+      # Run the FULL suite serially and capture the live log. With
+      # --test-threads=1 + --nocapture, cargo prints each test as
+      # "test NAME ... " *without a trailing newline* while it runs, so the last
+      # line in the log at timeout names the in-flight (hanging) test. The tail
+      # is posted to the PR comment + job summary so the hang can be pinpointed
+      # and fixed at source (req 5). A single test run in isolation cannot
+      # reproduce a shared-global-state deadlock, which is why the whole suite
+      # is exercised here.
+      - name: Test (capture in-flight test on hang)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
-          cargo test -- --list --format=terse 2>/dev/null \
-            | grep -E '^test .+:[[:space:]]*test$' | sed -E 's/^test //; s/:[[:space:]]*test$//' > /tmp/tests.txt
-          echo "Discovered $(wc -l < /tmp/tests.txt) tests"
-          : > /tmp/results.txt
-          failing=0
-          while IFS= read -r t; do
-            timeout 60s cargo test -- "$t" --nocapture --test-threads=1 > /tmp/one.log 2>&1
-            rc=$?
-            if [ "$rc" -eq 0 ]; then
-              echo "PASS        $t" | tee -a /tmp/results.txt
-            elif [ "$rc" -eq 124 ]; then
-              echo "TIMEOUT(60s) $t" | tee -a /tmp/results.txt
-            else
-              echo "FAIL(rc=$rc) $t" | tee -a /tmp/results.txt
-              failing=1
-            fi
-          done < /tmp/tests.txt
+          timeout 10m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
+          rc=${PIPESTATUS[0]}
           {
-            echo "### Test results"
+            echo "### Test log tail (rc=$rc)"
             echo '```'
-            cat /tmp/results.txt
+            tail -n 40 /tmp/test.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$PR" ]; then
-            { echo "## Per-test CI results (commit ${GITHUB_SHA:0:7})"; echo '```'; cat /tmp/results.txt; echo '```'; } \
-              | gh pr comment "$PR" --body-file -
+            { echo "## cargo test tail (rc=$rc, commit ${GITHUB_SHA:0:7})"; echo '```'; tail -n 40 /tmp/test.log; echo '```'; } | gh pr comment "$PR" --body-file -
           fi
-          exit $failing
+          if [ "$rc" -eq 124 ]; then
+            echo "::error::cargo test timed out after 10m; the last 'test NAME ...' line above is the hang suspect"
+            exit 1
+          fi
+          exit $rc
 
   android-compile:
     name: Android compile check
