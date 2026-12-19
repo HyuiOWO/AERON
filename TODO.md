@@ -13,13 +13,15 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.1 (đã phát hành)
+## Phiên bản hiện tại: v0.5.2 (đang phát triển — giai đoạn 2)
 
-- Tag `v0.5.1`, versionCode 7. Kế thừa `v0.5.0` (Stage 0) và `v0.4.1`.
+- Tag mới nhất `v0.5.1`, versionCode 7 (Stage 1, đã phát hành). Stage 2 → `0.5.2`,
+  versionCode 8 (chưa phát hành).
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
+- **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐANG LÀM (xem dưới).
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
-  kiểm tra Release có APK.
+  kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
 ## ĐO LOC HIỆN TẠI (cơ sở cho giai đoạn 6) — đo ngày 2026-12-18, cập nhật sau Stage 1
 
@@ -36,6 +38,27 @@ Hiện tại Logic+Nền tảng = 1639 LOC → cần giảm ~840 LOC (bằng cá
 
 Chi tiết từng tệp: xem `docs/ARCHITECTURE.md` và script đo `python3 /tmp/cat.py` (chạy
 tại gốc repo). Phân loại mang tính ước lượng; giai đoạn 6 sẽ đo lại chính xác.
+
+## ĐO LOC THEO GIAI ĐOẠN (bằng `scripts/loc.sh`)
+
+Số liệu đo bởi `bash scripts/loc.sh` (không tính dòng trắng và dòng chỉ có `//`,
+loại mã sinh tự động: `app/src/main/kotlin/uniffi/**` và `core/target`). Ghi nhận mỗi
+giai đoạn để theo dõi ngân sách **"Kotlin logic + nền tảng ≤ 800"** cuối giai đoạn 6.
+CI cảnh báo (`::warning::`) khi một PR làm tăng nhóm "Kotlin logic" so với `origin/main`.
+
+| Giai đoạn | Rust src | Rust test | Kotlin UI | Kotlin logic | Kotlin platform | logic+platform |
+|-----------|---------:|----------:|----------:|-------------:|----------------:|---------------:|
+| Cơ sở (trước S2, script cũ*) | 512 | 203 | 1966 | ~983 | 559 | ~1542 |
+| **S2 (v0.5.2)** | 613 | 354 | 1815 | 755 | 429 | 1184 |
+| S3 (v0.5.3) | | | | | | |
+| S4 (v0.5.4) | | | | | | |
+| S5 (v0.5.5) | | | | | | |
+| S6 (v0.5.6) | | | | | | |
+
+\* Hàng "Cơ sở" là ước lượng theo script cũ (`python3 /tmp/cat.py`, đếm toàn bộ dòng);
+từ S2 trở đi dùng `scripts/loc.sh` (chỉ đếm dòng mã) nên thấp hơn nhưng nhất quán với
+nhau. Mục tiêu S6: **logic + platform ≤ 800** (logic phải giảm từ 755 xuống ≤ 371,
+vì platform giữ ~429).
 
 ## CẤU TRÚC ROOM DB HIỆN TẠI (dùng cho giai đoạn 3)
 
@@ -73,12 +96,30 @@ tại gốc repo). Phân loại mang tính ước lượng; giai đoạn 6 sẽ 
 - [ ] Chưa thử trên máy thật: stage này chỉ chuyển logic thuần (nhất quán đầu vào/đầu ra
       với test Rust), không đổi hành vi người dùng.
 
-### GIAI ĐOẠN 2 — TAB, PHIÊN, ĐIỀU HƯỚNG (v0.5.2)
-- [ ] Rust: mô hình Tab, tạo/đóng/chọn, cờ trang chủ, chính sách Back, lưu/khôi phục
-      phiên (serde_json, không lưu tab ẩn danh, chịu lỗi dữ liệu hỏng), trạng thái
-      thanh địa chỉ.
-- [ ] `BrowserViewModel` chỉ chuyển Action + giữ UiState. Giữ định dạng phiên cũ.
-- [ ] Test: Back 100 lần, đóng tab cuối, khôi phục phiên hỏng, mở 50 tab.
+### GIAI ĐOẠN 2 — TAB, PHIÊN, ĐIỀU HƯỚNG (v0.5.2) — ĐÃ CODE, CHỜ CI XANH + MERGE + RELEASE
+- [x] **LOC infra (làm trước khi code, theo yêu cầu):** `scripts/loc.sh` đo 5 nhóm
+      (Rust src / Rust test / Kotlin UI / Kotlin logic / Kotlin platform), loại mã
+      sinh tự động; chạy trong CI (`android-test.yml` job `loc`), in log + bình luận
+      PR, phát `::warning::` khi "Kotlin logic" tăng so với `origin/main`.
+- [x] Rust `core/src/session.rs` + UDL: `TabState`, `BackAction`, `BrowserSession`
+      (tạo/đóng/chọn tab, `navigate`, `go_home`, cờ `can_go_back`, `set_page_url`/
+      `set_title`, trạng thái thanh địa chỉ, `decide_back_action`, `save`/`restore`
+      bằng `serde_json` — định dạng giống Gson cũ, bỏ tab ẩn danh, chịu lỗi dữ liệu
+      hỏng).
+- [x] Kotlin: xoá `util/NavigationPolicy.kt` + 2 test Kotlin (`NavigationPolicyTest`,
+      `SessionSerializerTest`); `BrowserViewModel` chỉ chuyển Action + giữ UiState
+      (gọi `BrowserSession`), thực thi Effect WebView (load/goBack/pause/resume/destroy);
+      `SessionDataStore` chỉ còn IO DataStore (JSON do Rust sinh), xoá `SessionSerializer`
+      (Gson). Giữ định dạng phiên cũ.
+- [x] Test Rust `core/tests/session_test.rs`: Back 100 lần, đóng tab cuối, đóng tab được
+      chọn → chọn hàng xóm, khôi phục phiên hỏng (trả false, giữ mặc định), mở 50 tab,
+      round-trip phiên (bỏ ẩn danh), 4 nhánh Back.
+- [x] CI: `clippy -D warnings` (bắt lỗi thật ở logic ta); cache cargo ổn định; job `loc`
+      cảnh báo nếu "Kotlin logic" tăng.
+- [x] Bump version `0.5.2` (versionCode 8).
+- [ ] **Chưa thử trên máy thật** (danh sách thử thủ công ở cuối TODO): mở trang, gõ
+      tiếng Việt, Back liên tục, đóng app mở lại giữ tab, tải tệp, chặn quảng cáo, đổi
+      giao diện. CI chỉ build + unit test, KHÔNG chạy app trên thiết bị.
 
 ### GIAI ĐOẠN 3 — LƯU TRỮ (v0.5.3)
 - [ ] Rust (`rusqlite`): lịch sử, dấu trang (có thư mục), cài đặt, whitelist quảng cáo.

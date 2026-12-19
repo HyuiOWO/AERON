@@ -49,6 +49,9 @@ use std::sync::Mutex;
 // stripping) — ported from the old Kotlin `UrlUtils` / `SearchEngine`. The
 // `SearchEngine` record is re-exported at the crate root so UniFFI (UDL mode)
 // can resolve it by name.
+mod session;
+pub use crate::session::{BackAction, BrowserSession, TabState};
+
 mod url;
 pub use crate::url::SearchEngine;
 

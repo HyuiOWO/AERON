@@ -2,19 +2,27 @@ name: Rust & Unit Tests
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
+  # upload-artifact@v4 needs actions: write to store the cargo-timings report.
+  actions: write
 
 on:
   push:
-    branches: [main, arena/*]
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+# Cancel superseded runs on the same ref so duplicate pushes (e.g. amends)
+# don't pile up contending runners — previously this was the main cause of
+# cold-cache rebuild storms and multi-hour cargo hangs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rust:
     name: Rust core tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: core
@@ -30,11 +38,15 @@ jobs:
           rustup component add rustfmt clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      # Default cache key is derived from Cargo.lock (now committed), so a warm
+      # dependency cache survives across commits. cache-on-failure keeps the
+      # cache even when compilation fails, so a flaky/failing build still
+      # warms the next run instead of rebuilding from zero.
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "core -> target"
-          key: "aeron-stage1-bust-v1"
+          cache-on-failure: true
 
       - name: Format (auto-fix + check)
         run: |
@@ -49,10 +61,8 @@ jobs:
           set -o pipefail
           cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clippy.log
 
-      - name: Report clippy log
+      - name: Report clippy to job summary
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
             echo "### Clippy errors"
@@ -63,14 +73,48 @@ jobs:
             echo '```'
             tail -n 250 /tmp/clippy.log
             echo '```'
-          } | gh issue comment 1 --body-file - || true
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Test
-        run: cargo test
+      # Compile the test binaries in their own step so the dependency + test
+      # compile is cached by rust-cache even when the test *run* later fails or
+      # times out. Also emits crate-level `--timings` for the per-step timing
+      # report (req: identify which step dominates the build).
+      - name: Compile tests (cached even if tests fail)
+        run: cargo test --no-run --timings
+
+      - name: Upload build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-timings
+          path: core/target/cargo-timings/
+          if-no-files-found: warn
+
+      # Run the full suite serially (--test-threads=1). The 10m guard catches a
+      # hang; the last "test NAME ..." line in the tail (job summary) then names
+      # the offending test (req 5). Restoring a clean step after the deadlock
+      # fix in core/src/session.rs (re-entrant Mutex lock in inner_selected()).
+      - name: Test (Rust core)
+        run: |
+          set -o pipefail
+          timeout 10m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "### Test log (tail)"
+            echo '```'
+            tail -n 60 /tmp/test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 124 ]; then
+            echo "::error::cargo test timed out after 10m; the last 'test …' line above names the hang"
+            exit 1
+          fi
+          exit $rc
 
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -105,7 +149,6 @@ jobs:
       # Restore the dependency cache but do NOT save it here. Saving happens
       # only after a successful compile (see the "Save Gradle dependencies
       # cache" step below) so a half-downloaded, corrupt set is never cached.
-      # The `-v2-` segment orphans the previously poisoned cache entry.
       - name: Restore Gradle dependencies cache
         uses: actions/cache/restore@v4
         with:
@@ -133,10 +176,10 @@ jobs:
           exit 1
 
       # Persist the dependency cache even when the compile failed on a transient
-      # 429. Gradle's cache is checksum-validated, so a partially downloaded set
-      # is safe to save; the next run restores it and fetches far fewer
-      # artifacts, so the build converges across runs instead of 429-ing forever
-      # on a never-saved (always cold) cache.
+      # 429. Gradle's cache is checksum-validated, so saving a partially
+      # downloaded set is safe; the next run restores it and needs to fetch far
+      # fewer artifacts, so the build converges across runs instead of 429-ing
+      # forever on a never-saved (always cold) cache.
       - name: Save Gradle dependencies cache
         uses: actions/cache/save@v4
         if: always()
@@ -147,10 +190,8 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      - name: Report gradle log
+      - name: Report gradle log to job summary
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
             echo "### Host lib build errors"
@@ -169,4 +210,28 @@ jobs:
             echo '```'
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
-          } | gh issue comment 1 --body-file - || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  loc:
+    name: LOC report & Kotlin-logic budget guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch base branch for comparison
+        if: github.event_name == 'pull_request'
+        run: git fetch origin main --depth=1
+
+      - name: Measure LOC (report + warn on Kotlin-logic increase)
+        run: bash scripts/loc.sh | tee /tmp/loc.txt
+
+      - name: Report LOC to job summary
+        run: |
+          {
+            echo "## LOC report"
+            echo '```'
+            sed -n '/=== AERON LOC/,/===/p' /tmp/loc.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

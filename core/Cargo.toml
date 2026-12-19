@@ -31,19 +31,24 @@ crate-type = ["lib", "cdylib"]
 # NOTE: in 0.8.12 the `adblock::engine` module became private; the public
 # type is re-exported as `adblock::Engine` (used in `src/lib.rs`).
 # Pin EXACTLY to 0.8.12: from 0.8.12 the `adblock::engine` module became
-# private (re-exported as `adblock::Engine`, which `src/lib.rs` uses). No
-# `Cargo.lock` is committed and CI does not cache ~/.cargo, so the caret range
-# would otherwise float and potentially resolve an incompatible 0.8.x.
+# private (re-exported as `adblock::Engine`, which `src/lib.rs` uses). A
+# `Cargo.lock` is now committed (see core/Cargo.lock), so this `=0.8.12` pin
+# plus the lockfile keep the resolution deterministic across CI and local
+# builds (CI also uses Swatinem/rust-cache keyed off the lockfile).
 adblock = { version = "=0.8.12", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 # UniFFI: language-agnostic FFI scaffolding generator (Rust <-> Kotlin).
 # Pin EXACTLY to 0.27.3 to stay in lock-step with `uniffi_bindgen` below.
 # Without this pin the resolver can pick a newer 0.27.x whose macro expansion
 # references `uniffi_build` and whose `BindingGeneratorDefault` API drifts,
-# which breaks `build.rs` (no `Cargo.lock` is committed, and CI does not cache
-# ~/.cargo, so versions float on every run).
+# which breaks `build.rs`. A `Cargo.lock` is now committed (core/Cargo.lock),
+# so the `=0.27.3` pins plus the lockfile keep the resolution deterministic.
 uniffi = "=0.27.3"
 # Robust URL parsing used for whitelist host matching.
 url = "2"
+# JSON (de)serialization for tab-session save/restore. The session format is
+# kept Gson-compatible so previously-saved sessions restore without migration.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 # Pinned because `rmp-serde` 0.15.x (pulled in by uniffi 0.27) calls
 # `rmp::decode::read_data_*` helpers that were *removed* in rmp 0.8.12+.
 # rmp-serde 0.15.5 was built against rmp 0.8.11, which still exports them.
