@@ -21,7 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 ///
 /// Mirrors the old Kotlin `BackAction` enum. Returned by
 /// [`BrowserSession::decide_back_action`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum BackAction {
     CollapseAddressBar,
     GoBack,
@@ -340,7 +340,7 @@ impl BrowserSession {
     /// session untouched) when the data is missing, empty, or corrupt — callers
     /// then keep their default tab.
     pub fn restore(&self, json: String) -> bool {
-        let parsed: SessionFile = match serde_json::from_str(&json) {
+        let parsed: SessionFile = match serde_json::from_str::<SessionFile>(&json) {
             Ok(f) if !f.tabs.is_empty() => f,
             _ => return false,
         };
