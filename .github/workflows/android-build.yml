@@ -2,19 +2,24 @@ name: Android Build (Debug APK)
 
 permissions:
   contents: write
-  issues: write
-  pull-requests: write
 
 on:
   push:
-    branches: [main, arena/*]
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+# Cancel superseded runs on the same ref so duplicate pushes don't pile up
+# contending runners (previously caused cold-cache rebuild storms).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Build debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,13 +42,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "core -> target"
-          # Fixed key (no per-commit bust): keeps the dependency registry and
-          # target warm so `cargo ndk` doesn't re-download everything from
-          # crates.io (which rate-limits the shared GitHub IP and fails cold
-          # builds fast). The bust key was only needed once to flush a poisoned
-          # target left by a prior session; this stable key restores the warm
-          # cache that previously reached the Gradle step.
-          key: "aeron-stage1-bust-v1"
+          # Default key is derived from Cargo.lock (now committed), so the warm
+          # dependency cache survives across commits instead of being flushed by
+          # a fixed bust key. cache-on-failure keeps it even on a failed build.
+          cache-on-failure: true
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
@@ -67,8 +69,6 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo SDK_OK | tee -a /tmp/sdk.log
 
-
-
       - name: Build Rust core for Android
         working-directory: core
         run: |
@@ -88,10 +88,8 @@ jobs:
           done
           exit 1
 
-      - name: Report rust build log
+      - name: Report rust build log to job summary
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
             echo "### Rust build errors"
@@ -102,7 +100,7 @@ jobs:
             echo '```'
             tail -n 250 /tmp/rustbuild.log
             echo '```'
-          } | gh issue comment 1 --body-file - || true
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Gradle
         run: |
@@ -114,9 +112,6 @@ jobs:
       # only after a successful build (see the "Save Gradle dependencies cache"
       # step near the end). This avoids caching a half-downloaded, corrupt
       # dependency set when the build aborts on a transient Maven Central 429.
-      #
-      # NOTE: the `-v2-` key segment deliberately orphans the previously cached
-      # (poisoned) entry from the combined-cache step, so it is never restored.
       - name: Restore Gradle dependencies cache
         uses: actions/cache/restore@v4
         with:
@@ -145,15 +140,11 @@ jobs:
 
       # `assembleDebug` only resolves the main compile/runtime classpath, so the
       # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
-      # runs. Downloading them then, on every run, is what kept `Run unit tests`
-      # stuck behind Maven Central's 429 rate limit for the shared GitHub Actions
-      # IP ranges. Pre-resolve (and compile the tests) here and persist the
+      # runs. Pre-resolve (and compile the tests) here and persist the
       # dependencies to the cache so the test step below runs fully offline.
       - name: Resolve & cache test dependencies
         run: |
           set -o pipefail
-          # As with assemble, Maven Central can 429 the shared GitHub IP, so the
-          # test classpath may need several attempts with a growing backoff.
           for i in 1 2 3 4 5 6; do
             if gradle :app:compileDebugUnitTestKotlin --no-daemon 2>&1 | tee /tmp/gradle_deps.log; then
               exit 0
@@ -191,37 +182,27 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      - name: Report gradle log
+      - name: Report gradle log to job summary
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           {
             echo "### Gradle assemble errors"
             echo '```'
-            grep -nE \"e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin\" /tmp/gradle_assemble.log | tail -120 || true
-            echo '```'
-            echo "### Gradle assemble log (tail, expanded)"
-            echo '```'
-            tail -n 250 /tmp/gradle_assemble.log
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin" /tmp/gradle_assemble.log | tail -120 || true
             echo '```'
             echo "### Gradle assemble log (tail)"
             echo '```'
-            tail -n 120 /tmp/gradle_assemble.log
+            tail -n 250 /tmp/gradle_assemble.log
             echo '```'
             echo "### Gradle test errors"
             echo '```'
-            grep -nE \"e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED\" /tmp/gradle_test.log | tail -120 || true
-            echo '```'
-            echo "### Gradle test log (tail, expanded)"
-            echo '```'
-            tail -n 250 /tmp/gradle_test.log
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED|Execution failed for task|OutOfMemory|daemon|Kotlin|FAILED" /tmp/gradle_test.log | tail -120 || true
             echo '```'
             echo "### Gradle test log (tail)"
             echo '```'
-            tail -n 120 /tmp/gradle_test.log
+            tail -n 250 /tmp/gradle_test.log
             echo '```'
-          } | gh issue comment 1 --body-file - || true
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

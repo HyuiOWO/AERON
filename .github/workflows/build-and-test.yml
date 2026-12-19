@@ -10,6 +10,7 @@ jobs:
   build:
     name: Build debug APK & run tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,7 +33,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "core -> target"
-          key: "aeron-stage1-bust-v1"
+          # Default key is derived from Cargo.lock (now committed), so the warm
+          # dependency cache survives across commits. cache-on-failure keeps it
+          # even when the build fails.
+          cache-on-failure: true
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
