@@ -90,17 +90,36 @@ jobs:
           path: core/target/cargo-timings/
           if-no-files-found: warn
 
-      # Bound the test *run* with an explicit timeout so a runtime hang fails
-      # clearly in ~10m instead of running for hours. --test-threads=1 makes any
-      # single stuck test identifiable from the output.
-      - name: Test
+      # Run every test with its OWN timeout so a single hanging/slow test fails
+      # clearly and is reported BY NAME (req 5: find the offending test at
+      # source instead of letting the whole suite hang for hours). Each timeout
+      # emits a `::error::` annotation that is readable from the checks API even
+      # when the raw logs are unavailable.
+      - name: Test (per-test timeout to pinpoint hangs)
         run: |
           set -o pipefail
-          timeout 10m cargo test -- --nocapture --test-threads=1 2>&1 | tee /tmp/test.log
-          echo "### Test results" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          tail -n 120 /tmp/test.log >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cargo test -- --list --format=terse 2>/dev/null \
+            | grep -E '^test .+:\s*test$' | sed -E 's/^test //; s/:\s*test$//' > /tmp/tests.txt
+          echo "Discovered $(wc -l < /tmp/tests.txt) tests"
+          failing=0
+          while IFS= read -r t; do
+            echo "::group::test $t"
+            if ! timeout 90s cargo test -- --exact "$t" --nocapture --test-threads=1 2>&1 | tail -4; then
+              rc=${PIPESTATUS[0]}
+              if [ "$rc" -eq 124 ]; then
+                echo "::error::TEST TIMEOUT (90s): $t"
+              else
+                echo "::error::TEST FAILED (rc=$rc): $t"
+                failing=1
+              fi
+            fi
+            echo "::endgroup::"
+          done < /tmp/tests.txt
+          {
+            echo "### Test results"
+            echo "Ran $(wc -l < /tmp/tests.txt) tests; see groups/annotations for any TIMEOUT/FAILED test."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $failing
 
   android-compile:
     name: Android compile check
