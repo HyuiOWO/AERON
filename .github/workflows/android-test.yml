@@ -106,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          timeout 10m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
+          timeout 3m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
           rc=${PIPESTATUS[0]}
           {
             echo "### Test log tail (rc=$rc)"
@@ -120,9 +120,11 @@ jobs:
             tail -n 40 /tmp/test.log
             echo '```'
           } > /tmp/body.md
-          gh issue comment 1 --body-file /tmp/body.md || true
+          # #1 is actually a pull request, so the `gh issue` subcommand can't
+          # post to it; use the REST API directly (works for both issues/PRs).
+          gh api -X POST "repos/${{ github.repository }}/issues/1/comments" -f body=@/tmp/body.md || true
           if [ "$rc" -eq 124 ]; then
-            echo "::error::cargo test timed out after 10m; the last 'test NAME ...' line above is the hang suspect"
+            echo "::error::cargo test timed out; the last 'test NAME ...' line above is the hang suspect"
             exit 1
           fi
           exit $rc
