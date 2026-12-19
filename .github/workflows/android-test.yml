@@ -4,6 +4,9 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
+  # TEMPORARY diagnostic: post per-test results to the PR so the hang can be
+  # pinpointed (req 5). Will be removed once the offending test is fixed.
+  pull-requests: write
 
 on:
   push:
@@ -92,33 +95,42 @@ jobs:
 
       # Run every test with its OWN timeout so a single hanging/slow test fails
       # clearly and is reported BY NAME (req 5: find the offending test at
-      # source instead of letting the whole suite hang for hours). Each timeout
-      # emits a `::error::` annotation that is readable from the checks API even
-      # when the raw logs are unavailable.
+      # source instead of letting the whole suite hang). Results are posted to
+      # the PR as a comment (temporary, readable diagnostic) and to the job
+      # summary.
       - name: Test (per-test timeout to pinpoint hangs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
           cargo test -- --list --format=terse 2>/dev/null \
-            | grep -E '^test .+:\s*test$' | sed -E 's/^test //; s/:\s*test$//' > /tmp/tests.txt
+            | grep -E '^test .+:[[:space:]]*test$' | sed -E 's/^test //; s/:[[:space:]]*test$//' > /tmp/tests.txt
           echo "Discovered $(wc -l < /tmp/tests.txt) tests"
+          : > /tmp/results.txt
           failing=0
           while IFS= read -r t; do
-            echo "::group::test $t"
-            if ! timeout 90s cargo test -- --exact "$t" --nocapture --test-threads=1 2>&1 | tail -4; then
-              rc=${PIPESTATUS[0]}
-              if [ "$rc" -eq 124 ]; then
-                echo "::error::TEST TIMEOUT (90s): $t"
-              else
-                echo "::error::TEST FAILED (rc=$rc): $t"
-                failing=1
-              fi
+            timeout 60s cargo test -- "$t" --nocapture --test-threads=1 > /tmp/one.log 2>&1
+            rc=$?
+            if [ "$rc" -eq 0 ]; then
+              echo "PASS        $t" | tee -a /tmp/results.txt
+            elif [ "$rc" -eq 124 ]; then
+              echo "TIMEOUT(60s) $t" | tee -a /tmp/results.txt
+            else
+              echo "FAIL(rc=$rc) $t" | tee -a /tmp/results.txt
+              failing=1
             fi
-            echo "::endgroup::"
           done < /tmp/tests.txt
           {
             echo "### Test results"
-            echo "Ran $(wc -l < /tmp/tests.txt) tests; see groups/annotations for any TIMEOUT/FAILED test."
+            echo '```'
+            cat /tmp/results.txt
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PR" ]; then
+            { echo "## Per-test CI results (commit ${GITHUB_SHA:0:7})"; echo '```'; cat /tmp/results.txt; echo '```'; } \
+              | gh pr comment "$PR" --body-file -
+          fi
           exit $failing
 
   android-compile:
