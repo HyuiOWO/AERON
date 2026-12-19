@@ -4,9 +4,9 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
-  # TEMPORARY diagnostic: post per-test results to the PR so the hang can be
-  # pinpointed (req 5). Will be removed once the offending test is fixed.
-  pull-requests: write
+  # TEMPORARY diagnostic: post the in-flight test (hang suspect) to issue #1 so
+  # it can be read back via the API (req 5). Will be removed after the fix.
+  issues: write
 
 on:
   push:
@@ -104,7 +104,6 @@ jobs:
       - name: Test (capture in-flight test on hang)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
           timeout 10m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
@@ -115,9 +114,13 @@ jobs:
             tail -n 40 /tmp/test.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$PR" ]; then
-            { echo "## cargo test tail (rc=$rc, commit ${GITHUB_SHA:0:7})"; echo '```'; tail -n 40 /tmp/test.log; echo '```'; } | gh pr comment "$PR" --body-file -
-          fi
+          {
+            echo "## cargo test tail (rc=$rc, commit ${GITHUB_SHA:0:7})"
+            echo '```'
+            tail -n 40 /tmp/test.log
+            echo '```'
+          } > /tmp/body.md
+          gh issue comment 1 --body-file /tmp/body.md || true
           if [ "$rc" -eq 124 ]; then
             echo "::error::cargo test timed out after 10m; the last 'test NAME ...' line above is the hang suspect"
             exit 1
