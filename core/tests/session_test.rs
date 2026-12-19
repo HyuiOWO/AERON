@@ -64,7 +64,7 @@ fn close_selected_picks_neighbour() {
 fn navigate_resolves_url_and_leaves_home() {
     let s = BrowserSession::new();
     let id = s.selected_tab_id();
-    let url = s.navigate(id.clone(), "example.com", "google");
+    let url = s.navigate(id.clone(), "example.com".to_string(), "google".to_string());
     assert_eq!(url, "https://example.com");
     assert_eq!(s.display_url(), "https://example.com");
     assert!(!s.on_home());
@@ -75,7 +75,7 @@ fn navigate_resolves_url_and_leaves_home() {
 fn go_home_clears_page() {
     let s = BrowserSession::new();
     let id = s.selected_tab_id();
-    s.navigate(id.clone(), "example.com", "google");
+    s.navigate(id.clone(), "example.com".to_string(), "google".to_string());
     assert!(!s.on_home());
     s.go_home(id.clone());
     assert!(s.on_home());
@@ -89,7 +89,7 @@ fn back_policy_four_branches() {
     // 1) expanded address bar collapses first.
     assert_eq!(s.decide_back_action(true), BackAction::CollapseAddressBar);
     // 2) on a real page that can go back -> GoBack.
-    s.navigate(id.clone(), "example.com", "google");
+    s.navigate(id.clone(), "example.com".to_string(), "google".to_string());
     s.set_can_go_back(true);
     assert_eq!(s.decide_back_action(false), BackAction::GoBack);
     // 3) on a real page that cannot go back -> GoHome.
@@ -105,7 +105,7 @@ fn back_policy_four_branches() {
 fn back_policy_repeatable_100_times() {
     let s = BrowserSession::new();
     let id = s.selected_tab_id();
-    s.navigate(id.clone(), "example.com", "google");
+    s.navigate(id.clone(), "example.com".to_string(), "google".to_string());
     s.set_can_go_back(true);
     for _ in 0..100 {
         assert_eq!(s.decide_back_action(false), BackAction::GoBack);
@@ -117,8 +117,8 @@ fn session_round_trips_and_drops_incognito() {
     let s = BrowserSession::new();
     // Seed a normal tab with content.
     let id = s.selected_tab_id();
-    s.navigate(id.clone(), "https://a.com", "google");
-    s.set_title(id.clone(), "Site A");
+    s.navigate(id.clone(), "https://a.com".to_string(), "google".to_string());
+    s.set_title(id.clone(), "Site A".to_string());
     // Add an incognito tab; it must NOT be persisted.
     let inc = s.new_tab(true);
     s.select_tab(inc.id.clone());
@@ -129,7 +129,7 @@ fn session_round_trips_and_drops_incognito() {
     let tabs = s2.tabs();
     assert_eq!(tabs.len(), 1, "incognito tab must not be saved");
     assert_eq!(tabs[0].url, "https://a.com");
-    assert_eq!(tabs[0].title, "Site A");
+    assert_eq!(tabs[0].title, "Site A".to_string());
     assert!(!tabs[0].is_incognito);
     // Selected id survives the round-trip.
     assert_eq!(s2.selected_tab_id(), tabs[0].id);
