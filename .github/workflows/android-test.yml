@@ -106,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          timeout 3m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
+          timeout 2m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
           rc=${PIPESTATUS[0]}
           {
             echo "### Test log tail (rc=$rc)"
@@ -114,15 +114,21 @@ jobs:
             tail -n 40 /tmp/test.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          # Surface the in-flight (hanging) test as a workflow annotation so it
-          # is readable via `gh run view <id>` even when logs can't be fetched.
-          INFLIGHT=$(grep -E "^test " /tmp/test.log | tail -1)
+          INFLIGHT=$(grep -E "^test " /tmp/test.log | tail -1 || true)
           LAST=$(tail -n 1 /tmp/test.log)
-          if [ -n "$INFLIGHT" ]; then
-            echo "::warning::cargo test in-flight (last 'test' line): $INFLIGHT"
-          fi
+          {
+            echo "## cargo test tail (rc=$rc, commit ${GITHUB_SHA:0:7})"
+            echo "IN-FLIGHT test (last \`test\` line): \`${INFLIGHT:-<none>}\`"
+            echo "LAST log line: \`${LAST:-<none>}\`"
+            echo '```'
+            tail -n 40 /tmp/test.log
+            echo '```'
+          } > /tmp/body.md
+          # Post to the PR so the diagnostic is readable off-platform. The PR
+          # number is known (13); hard-coding avoids PR-resolution gaps in CI.
+          gh pr comment 13 --body-file /tmp/body.md || true
           if [ "$rc" -eq 124 ]; then
-            echo "::error::cargo test timed out after 3m; last log line was: $LAST"
+            echo "::error::cargo test timed out after 2m; last log line was: $LAST"
             exit 1
           fi
           exit $rc
