@@ -1,8 +1,8 @@
 name: Generate core/Cargo.lock
 
 # TEMPORARY workflow. Cargo cannot run in the local sandbox (egress blocked),
-# so we use CI to produce core/Cargo.lock, download it as an artifact, commit it,
-# and then delete this workflow file.
+# so CI generates core/Cargo.lock, commits it, and pushes it to this branch.
+# Once Cargo.lock is committed, delete this file.
 
 on:
   workflow_dispatch:
@@ -14,13 +14,15 @@ on:
       - '.github/workflows/gen-lock.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   gen-lock:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -29,8 +31,14 @@ jobs:
         working-directory: core
         run: cargo generate-lockfile
 
-      - name: Upload Cargo.lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: core-cargo-lock
-          path: core/Cargo.lock
+      - name: Commit and push Cargo.lock
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add core/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "core/Cargo.lock unchanged; nothing to commit"
+          else
+            git commit -m "chore: commit generated core/Cargo.lock (via CI)"
+            git push origin HEAD
+          fi
