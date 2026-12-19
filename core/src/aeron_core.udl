@@ -21,11 +21,14 @@ dictionary BlockerResult {
 };
 
 // Decision for a single system Back press (ported from Kotlin NavigationPolicy).
+// NOTE: in UDL mode UniFFI uses the variant *string* verbatim as the Rust enum
+// variant identifier (cf. the `Animal` fixture: UDL "Dog" -> Rust `Dog`). The
+// Rust `BackAction` enum therefore uses the same PascalCase spellings here.
 enum BackAction {
-    "collapse_address_bar",
-    "go_back",
-    "go_home",
-    "minimize_app",
+    "CollapseAddressBar",
+    "GoBack",
+    "GoHome",
+    "MinimizeApp",
 };
 
 // A tab's lightweight metadata (the page itself lives in a Kotlin-owned WebView).
