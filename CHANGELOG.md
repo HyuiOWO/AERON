@@ -3,6 +3,43 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.2] — Tab/phiên/điều hướng sang Rust (giai đoạn 2)
+
+Chuyển mô hình Tab, phiên, điều hướng Back và lưu/khôi phục phiên sang Rust
+(`core/src/session.rs`); Kotlin chỉ còn lớp cầu nối mỏng. Không đổi hành vi người
+dùng so với v0.5.1; cùng một đầu ra cho mọi thao tác tab/back đã test.
+
+### Rust (`core/`)
+- Thêm module `session`: `TabState`, `BackAction`, `BrowserSession` (interface UniFFI).
+  - Tab: tạo/đóng/chọn (đóng tab cuối luôn giữ 1 tab; đóng tab đang chọn → chọn hàng
+    xóm), `navigate` (chuẩn hóa qua `url::normalize`), `go_home`.
+  - Back: `decide_back_action` (thu nhỏ thanh địa chỉ → GoBack trên trang → GoHome →
+    Minimise), `set_can_go_back` + `can_go_back_active` (= `canGoBack && !onHome`).
+  - Địa chỉ: `set_address_expanded`/`set_address_text` + query tương ứng.
+  - Phiên: `save`/`restore` bằng `serde_json`, định dạng **giống Gson cũ**
+    (`{"selected_tab_id","tabs":[{"id","url","title"}]}`), bỏ tab ẩn danh, chịu lỗi dữ
+    liệu hỏng (trả false, giữ mặc định).
+- Test `core/tests/session_test.rs`: Back 100 lần, đóng tab cuối, đóng tab chọn → hàng
+  xóm, khôi phục hỏng, mở 50 tab, round-trip phiên (bỏ ẩn danh), 4 nhánh Back.
+- Thêm `serde`/`serde_json` vào `core/Cargo.toml`.
+
+### Kotlin (`app/`)
+- Xoá `util/NavigationPolicy.kt` + 2 test Kotlin (`NavigationPolicyTest`,
+  `SessionSerializerTest`) — logic đã sang Rust.
+- `BrowserViewModel` chỉ chuyển Action + giữ UiState: mọi quyết định tab/phiên/back gọi
+  `BrowserSession` (Rust); effect WebView (load/goBack/pause/resume/destroy) do Kotlin
+  thực thi. Khôi phục phiên khi mở app (best-effort, tolerant).
+- `SessionDataStore` chỉ còn IO DataStore (JSON do Rust sinh); xoá `SessionSerializer` (Gson).
+
+### Đo lường & CI
+- Thêm `scripts/loc.sh` đo 5 nhóm LOC (loại mã sinh tự động), chạy trong
+  `android-test.yml` (job `loc`): in log + bình luận PR, cảnh báo nếu "Kotlin logic"
+  tăng so với `origin/main`. Số liệu từng giai đoạn ghi vào `TODO.md`.
+- `clippy -D warnings` vẫn bắt lỗi thật ở logic ta.
+
+### Build
+- Bump version `0.5.2` (versionCode 8).
+
 ## [0.5.1] — Chuyển URL/utils sang Rust (giai đoạn 1)
 
 Chuyển toàn bộ logic URL và tiện ích thuần sang Rust (`core/src/url.rs`), Kotlin

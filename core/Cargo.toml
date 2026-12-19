@@ -44,6 +44,10 @@ adblock = { version = "=0.8.12", default-features = false, features = ["embedded
 uniffi = "=0.27.3"
 # Robust URL parsing used for whitelist host matching.
 url = "2"
+# JSON (de)serialization for tab-session save/restore. The session format is
+# kept Gson-compatible so previously-saved sessions restore without migration.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 # Pinned because `rmp-serde` 0.15.x (pulled in by uniffi 0.27) calls
 # `rmp::decode::read_data_*` helpers that were *removed* in rmp 0.8.12+.
 # rmp-serde 0.15.5 was built against rmp 0.8.11, which still exports them.

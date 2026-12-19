@@ -170,3 +170,32 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } | gh issue comment 1 --body-file - || true
+
+  loc:
+    name: LOC report & Kotlin-logic budget guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch base branch for comparison
+        if: github.event_name == 'pull_request'
+        run: git fetch origin main --depth=1
+
+      - name: Measure LOC (report + warn on Kotlin-logic increase)
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && 'origin/main' || '' }}
+        run: bash scripts/loc.sh | tee /tmp/loc.txt
+
+      - name: Post LOC report to PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## LOC report"
+            echo '```'
+            sed -n '/=== AERON LOC/,/===/p' /tmp/loc.txt
+            echo '```'
+          } | gh pr comment "$PR" --body-file -

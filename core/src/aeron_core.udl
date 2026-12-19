@@ -20,6 +20,23 @@ dictionary BlockerResult {
     boolean important;
 };
 
+// Decision for a single system Back press (ported from Kotlin NavigationPolicy).
+enum BackAction {
+    "collapse_address_bar";
+    "go_back";
+    "go_home";
+    "minimize_app";
+};
+
+// A tab's lightweight metadata (the page itself lives in a Kotlin-owned WebView).
+dictionary TabState {
+    string id;
+    string url;
+    string title;
+    boolean is_incognito;
+    boolean on_home;
+};
+
 interface AdblockEngine {
     constructor(sequence<string> rules);
 
@@ -31,4 +48,39 @@ interface AdblockEngine {
 
     i64 blocked_count();
     void reset_stats();
+};
+
+// Tab / session / navigation / address-bar model (ported from the Kotlin
+// BrowserViewModel + SessionDataStore). Kotlin forwards events here and renders
+// the returned TabState list; it keeps no tab/navigation business logic of its
+// own. WebView side-effects (load, goBack, …) are executed by Kotlin.
+interface BrowserSession {
+    constructor();
+
+    TabState new_tab(boolean incognito);
+    void close_tab(string id);
+    void select_tab(string id);
+    string navigate(string id, string input, string engine_id);
+    void go_home(string id);
+
+    void set_can_go_back(boolean can);
+    void set_page_url(string id, string url);
+    void set_title(string id, string title);
+
+    void set_address_expanded(boolean expanded);
+    void set_address_text(string text);
+
+    sequence<TabState> tabs();
+    string selected_tab_id();
+    TabState? selected_tab();
+    boolean on_home();
+    boolean can_go_back_active();
+    string display_url();
+    boolean address_expanded();
+    string address_text();
+
+    BackAction decide_back_action(boolean address_bar_expanded);
+
+    string save();
+    boolean restore(string json);
 };
