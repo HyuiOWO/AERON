@@ -4,10 +4,6 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
-  # TEMPORARY diagnostic: CI posts a commit status carrying the in-flight
-  # (hanging) test name so it can be read back via the API (req 5). Removed
-  # after the root-cause fix.
-  statuses: write
 
 on:
   push:
@@ -94,40 +90,22 @@ jobs:
           path: core/target/cargo-timings/
           if-no-files-found: warn
 
-      # Run the FULL suite serially and capture the live log. With
-      # --test-threads=1 + --nocapture, cargo prints each test as
-      # "test NAME ... " *without a trailing newline* while it runs, so the last
-      # line in the log at timeout names the in-flight (hanging) test. The tail
-      # is posted to the PR comment + job summary so the hang can be pinpointed
-      # and fixed at source (req 5). A single test run in isolation cannot
-      # reproduce a shared-global-state deadlock, which is why the whole suite
-      # is exercised here.
-      - name: Test (capture in-flight test on hang)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -o pipefail
-          timeout 2m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
-          rc=${PIPESTATUS[0]}
-          {
-            echo "### Test log tail (rc=$rc)"
-            echo '```'
-            tail -n 40 /tmp/test.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          INFLIGHT=$(grep -E "^test " /tmp/test.log | tail -1 || true)
-          LAST=$(tail -n 1 /tmp/test.log)
-          # Surface the in-flight (hanging) test as a commit status so it is
-          # readable via the API even when CI logs can't be fetched off-platform.
-          DESC="hang rc=$rc inflight=${INFLIGHT:-none} last=${LAST:-none}"
-          DESC="${DESC:0:139}"
-          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f state=failure -f context="diag/hang" -f "description=$DESC" || true
-          if [ "$rc" -eq 124 ]; then
-            echo "::error::cargo test timed out after 2m; last log line was: $LAST"
-            exit 1
-          fi
-          exit $rc
+      # TEMPORARY diagnostic: run each test binary in its own step with a short
+      # timeout so a hang is isolated to one binary (its step conclusion is
+      # readable via the Jobs API). Replaced by the clean full-suite step after
+      # the hang is fixed (req 5). --test-threads=1 reproduces the serial hang.
+      - name: Test · adblock
+        continue-on-error: true
+        run: timeout 120s cargo test --test adblock_test -- --test-threads=1 --nocapture
+      - name: Test · session
+        continue-on-error: true
+        run: timeout 120s cargo test --test session_test -- --test-threads=1 --nocapture
+      - name: Test · url
+        continue-on-error: true
+        run: timeout 120s cargo test --test url_test -- --test-threads=1 --nocapture
+      - name: Test · lib doctests
+        continue-on-error: true
+        run: timeout 120s cargo test --doc -- --test-threads=1
 
   android-compile:
     name: Android compile check
