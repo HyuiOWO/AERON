@@ -4,9 +4,9 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
-  # TEMPORARY diagnostic: post the in-flight test (hang suspect) to issue #1 so
-  # it can be read back via the API (req 5). Will be removed after the fix.
-  issues: write
+  # TEMPORARY diagnostic: post the in-flight test (hang suspect) to the PR so it
+  # can be read back via the API (req 5). Will be removed after the fix.
+  pull-requests: write
 
 on:
   push:
@@ -104,6 +104,7 @@ jobs:
       - name: Test (capture in-flight test on hang)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
           timeout 3m cargo test -- --test-threads=1 --nocapture 2>&1 | tee /tmp/test.log
@@ -120,9 +121,9 @@ jobs:
             tail -n 40 /tmp/test.log
             echo '```'
           } > /tmp/body.md
-          # #1 is actually a pull request, so the `gh issue` subcommand can't
-          # post to it; use the REST API directly (works for both issues/PRs).
-          gh api -X POST "repos/${{ github.repository }}/issues/1/comments" -f body=@/tmp/body.md || true
+          if [ -n "$PR" ]; then
+            gh pr comment "$PR" --body-file /tmp/body.md || true
+          fi
           if [ "$rc" -eq 124 ]; then
             echo "::error::cargo test timed out; the last 'test NAME ...' line above is the hang suspect"
             exit 1
