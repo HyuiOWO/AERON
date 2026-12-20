@@ -61,7 +61,7 @@ fn write_legacy_db(dir: &Path) {
 fn migrate_from_legacy_room_db_preserves_data() {
     let dir = temp_dir("legacy");
     write_legacy_db(&dir);
-    let storage = Storage::new(dir.to_string_lossy().into_owned());
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
 
     let bm: Vec<BookmarkRow> = storage.list_bookmarks();
     assert_eq!(bm.len(), 1, "legacy bookmark must survive migration");
@@ -84,7 +84,7 @@ fn migrate_from_legacy_room_db_preserves_data() {
 #[test]
 fn empty_db_starts_clean() {
     let dir = temp_dir("empty");
-    let storage = Storage::new(dir.to_string_lossy().into_owned());
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
     assert!(storage.list_bookmarks().is_empty());
     assert!(storage.recent_history().is_empty());
 
@@ -127,7 +127,7 @@ fn corrupt_db_recovers_from_backup() {
     .expect("write corrupt");
 
     // Must not panic; must recover the bookmark from .bak.
-    let storage = Storage::new(dir.to_string_lossy().into_owned());
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
     let bm: Vec<BookmarkRow> = storage.list_bookmarks();
     assert_eq!(bm.len(), 1, "should recover the bookmark from .bak");
     assert_eq!(bm[0].url, "https://recovered.example/");
@@ -138,14 +138,14 @@ fn corrupt_db_recovers_from_backup() {
 #[test]
 fn export_import_json_roundtrip() {
     let dir = temp_dir("json");
-    let storage = Storage::new(dir.to_string_lossy().into_owned());
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
     storage.add_visit("https://a.com".to_string(), "A".to_string(), 1i64);
     storage.add_bookmark("https://b.com".to_string(), "B".to_string());
     storage.set_setting("theme_mode".to_string(), "AMOLED".to_string());
     storage.add_to_whitelist("ads.example".to_string());
 
     let json = storage.export_json();
-    let storage2 = Storage::new(dir.join("second").to_string_lossy().into_owned());
+    let storage2 = Storage::new(dir.join("second").to_string_lossy().into_owned()).unwrap();
     assert!(storage2.import_json(json));
     assert_eq!(storage2.recent_history().len(), 1);
     assert_eq!(storage2.list_bookmarks().len(), 1);
@@ -154,6 +154,147 @@ fn export_import_json_roundtrip() {
         Some("AMOLED".to_string())
     );
     assert!(storage2.is_whitelisted("ads.example".to_string()));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// --- protobuf (DataStore preferences) encoder helpers for the migration test ---
+// These mirror the wire format we hand-decode in `storage.rs`, so we can build a
+// realistic sample `aeron_settings.preferences_pb` without pulling in the
+// DataStore library on the host.
+
+fn pb_varint(mut v: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let mut b = (v & 0x7f) as u8;
+        v >>= 7;
+        if v != 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if v == 0 {
+            break;
+        }
+    }
+    out
+}
+
+fn pb_tag(field: u32, wire: u32) -> Vec<u8> {
+    pb_varint(((field << 3) | wire) as u64)
+}
+
+fn pb_len_delim(field: u32, content: &[u8]) -> Vec<u8> {
+    let mut out = pb_tag(field, 2);
+    out.extend(pb_varint(content.len() as u64));
+    out.extend_from_slice(content);
+    out
+}
+
+fn pb_string(field: u32, s: &str) -> Vec<u8> {
+    pb_len_delim(field, s.as_bytes())
+}
+
+fn pb_bool(field: u32, b: bool) -> Vec<u8> {
+    let mut out = pb_tag(field, 0);
+    out.push(if b { 1 } else { 0 });
+    out
+}
+
+/// A `PreferenceMap` entry: key (field 1) + value (field 2, the oneof payload).
+fn pb_preference_map(key: &str, value: &[u8]) -> Vec<u8> {
+    let mut pm = Vec::new();
+    pm.extend(pb_string(1, key));
+    pm.extend(pb_len_delim(2, value));
+    pm
+}
+
+/// Build a sample v0.5.3 `aeron_settings.preferences_pb` with one of every key
+/// the migration maps.
+fn build_sample_preferences_pb() -> Vec<u8> {
+    let mut prefs = Vec::new();
+    prefs.extend(pb_len_delim(1, &pb_preference_map("adblock_enabled", &pb_bool(1, true))));
+    prefs.extend(pb_len_delim(1, &pb_preference_map("theme_mode", &pb_string(6, "DARK"))));
+    prefs.extend(pb_len_delim(1, &pb_preference_map("search_engine", &pb_string(6, "google"))));
+    prefs.extend(pb_len_delim(1, &pb_preference_map("javascript_enabled", &pb_bool(1, false))));
+    prefs.extend(pb_len_delim(1, &pb_preference_map("filter_list_url", &pb_string(6, ""))));
+    // whitelist is a StringSet (value field 7 = repeated string field 1).
+    let mut set = Vec::new();
+    set.extend(pb_string(1, "a.com"));
+    set.extend(pb_string(1, "b.com"));
+    prefs.extend(pb_len_delim(1, &pb_preference_map("whitelist", &pb_len_delim(7, &set))));
+    prefs
+}
+
+#[test]
+fn migrate_old_datastore_settings_idempotent() {
+    let dir = temp_dir("migrate_settings");
+    let pb_path = dir.join("aeron_settings.preferences_pb");
+    fs::write(&pb_path, build_sample_preferences_pb()).expect("write sample pb");
+
+    // First migration run.
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+    assert!(
+        storage.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned()),
+        "migration should succeed for a valid old settings file"
+    );
+    assert_eq!(
+        storage.get_setting("adblock_enabled".to_string()),
+        Some("true".to_string())
+    );
+    assert_eq!(
+        storage.get_setting("theme_mode".to_string()),
+        Some("DARK".to_string())
+    );
+    assert_eq!(
+        storage.get_setting("search_engine".to_string()),
+        Some("google".to_string())
+    );
+    assert_eq!(
+        storage.get_setting("javascript_enabled".to_string()),
+        Some("false".to_string())
+    );
+    assert_eq!(
+        storage.get_setting("filter_list_url".to_string()),
+        Some("".to_string())
+    );
+    assert!(storage.is_whitelisted("a.com".to_string()));
+    assert!(storage.is_whitelisted("b.com".to_string()));
+    assert_eq!(
+        storage.get_setting("migrated_v1".to_string()),
+        Some("1".to_string())
+    );
+    assert_eq!(storage.list_whitelist().len(), 2, "exactly two whitelist domains");
+
+    // A second run (simulating a second process launch) must not duplicate rows
+    // or change values — idempotency is required by the migration spec.
+    let storage2 = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+    assert!(storage2.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned()));
+    assert_eq!(
+        storage2.list_whitelist().len(),
+        2,
+        "no duplicate whitelist entries on re-run"
+    );
+    assert_eq!(
+        storage2.get_setting("theme_mode".to_string()),
+        Some("DARK".to_string())
+    );
+    assert!(storage2.is_whitelisted("a.com".to_string()));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn migrate_settings_missing_old_file_is_noop() {
+    let dir = temp_dir("migrate_missing");
+    let pb_path = dir.join("aeron_settings.preferences_pb"); // intentionally not created
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+    // No old file: nothing to import, but the flag must still be set so we never loop.
+    assert!(storage.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned()));
+    assert_eq!(
+        storage.get_setting("migrated_v1".to_string()),
+        Some("1".to_string())
+    );
+    assert!(storage.list_whitelist().is_empty());
 
     let _ = fs::remove_dir_all(&dir);
 }
