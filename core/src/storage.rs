@@ -420,7 +420,7 @@ impl Storage {
             Ok(v) => v,
             Err(_) => return false,
         };
-        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = match conn.transaction() {
             Ok(t) => t,
             Err(_) => return false,
