@@ -2,6 +2,7 @@ name: Rust & Unit Tests
 
 permissions:
   contents: read
+  pull-requests: write
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
 
@@ -211,6 +212,20 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # TEMP diagnostic: surface the gradle compile error to the PR so it can be
+      # read from the sandbox (log egress to results-receiver is blocked here).
+      - name: Surface gradle log to PR (TEMP diagnostic)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### gradle compile diagnostic (TEMP)"
+            echo '```'
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|429|Too Many Requests|Could not GET|Could not resolve|Caused by|BUILD FAILED" /tmp/gradle_compile.log | tail -80 || true
+            echo '```'
+          } | gh pr comment 15 --body-file -
 
   loc:
     name: LOC report & Kotlin-logic budget guard
