@@ -43,7 +43,9 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::RwLock;
+use std::sync::RwLockReadGuard;
+use std::sync::RwLockWriteGuard;
 
 // URL utilities (normalization, host extraction, search engines, tracking-param
 // stripping) — ported from the old Kotlin `UrlUtils` / `SearchEngine`. The
@@ -66,12 +68,15 @@ pub struct BlockerResult {
 
 /// A thread-safe ad-blocking engine.
 ///
-/// Internally it holds an `adblock::engine::Engine` behind a `Mutex` (the
-/// engine is not internally mutable for adds, but queries are cheap reads),
-/// a whitelist set, and an atomic blocked-request counter.
+/// Internally it holds an `adblock::engine::Engine` behind an `RwLock` (many
+/// parallel `check_network` calls only need a read lock; the engine is built
+/// once) and the whitelist behind its own `RwLock`, plus an atomic
+/// blocked-request counter. Every lock recovers from poisoning instead of
+/// panicking, because a panic would cross the UniFFI FFI boundary and abort
+/// the app.
 pub struct AdblockEngine {
-    inner: Mutex<adblock::Engine>,
-    whitelist: Mutex<HashSet<String>>,
+    inner: RwLock<adblock::Engine>,
+    whitelist: RwLock<HashSet<String>>,
     blocked: AtomicU64,
 }
 
@@ -89,9 +94,34 @@ impl AdblockEngine {
         filter_set.add_filter_list(&joined, adblock::lists::ParseOptions::default());
         let engine = adblock::Engine::from_filter_set(filter_set, true);
         Self {
-            inner: Mutex::new(engine),
-            whitelist: Mutex::new(HashSet::new()),
+            inner: RwLock::new(engine),
+            whitelist: RwLock::new(HashSet::new()),
             blocked: AtomicU64::new(0),
+        }
+    }
+
+    /// Read-lock the engine, recovering from a poisoned lock instead of
+    /// panicking (a panic would cross the FFI boundary and abort the app).
+    fn engine(&self) -> RwLockReadGuard<'_, adblock::Engine> {
+        match self.inner.read() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        }
+    }
+
+    /// Read-lock the whitelist (see [`Self::engine`] for the poison rationale).
+    fn whitelist_read(&self) -> RwLockReadGuard<'_, HashSet<String>> {
+        match self.whitelist.read() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        }
+    }
+
+    /// Write-lock the whitelist.
+    fn whitelist_write(&self) -> RwLockWriteGuard<'_, HashSet<String>> {
+        match self.whitelist.write() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
         }
     }
 
@@ -110,7 +140,7 @@ impl AdblockEngine {
         request_type: String,
     ) -> BlockerResult {
         {
-            let wl = self.whitelist.lock().unwrap();
+            let wl = self.whitelist_read();
             if is_whitelisted_host(&source_url, &wl) {
                 return BlockerResult {
                     matched: false,
@@ -125,8 +155,9 @@ impl AdblockEngine {
             Ok(r) => r,
             Err(_) => return BlockerResult { matched: false, important: false },
         };
+        // Parallel requests only need a read lock on the engine.
         let result = {
-            let engine = self.inner.lock().unwrap();
+            let engine = self.engine();
             engine.check_network_request(&request)
         };
 
@@ -144,15 +175,15 @@ impl AdblockEngine {
     }
 
     pub fn add_to_whitelist(&self, domain: String) {
-        self.whitelist.lock().unwrap().insert(normalize_host(&domain));
+        self.whitelist_write().insert(normalize_host(&domain));
     }
 
     pub fn remove_from_whitelist(&self, domain: String) {
-        self.whitelist.lock().unwrap().remove(&normalize_host(&domain));
+        self.whitelist_write().remove(&normalize_host(&domain));
     }
 
     pub fn is_whitelisted(&self, domain: String) -> bool {
-        let wl = self.whitelist.lock().unwrap();
+        let wl = self.whitelist_read();
         is_whitelisted_host(&domain, &wl)
     }
 

@@ -167,3 +167,46 @@ fn open_fifty_tabs_no_crash() {
     }
     assert!(s.tabs().len() >= 50);
 }
+
+/// Many threads mix tab create/close/select, navigate, Back policy, and
+/// save/restore on a single `BrowserSession` at once. The session's single
+/// `Mutex` must never deadlock under this interleaving; a watchdog fails the
+/// test after 10s instead of hanging CI. Per project rules every concurrent test
+/// carries its own timeout.
+#[test]
+fn concurrent_session_mixed_no_deadlock() {
+    use std::sync::mpsc;
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
+
+    let session = Arc::new(BrowserSession::new());
+    let (done_tx, done_rx) = mpsc::channel();
+    let mut handles = Vec::new();
+    for i in 0..8usize {
+        let s = session.clone();
+        handles.push(thread::spawn(move || {
+            for n in 0..500 {
+                let id = s.selected_tab_id();
+                s.new_tab(i % 2 == 0);
+                s.navigate(id.clone(), "example.com".to_string(), "google".to_string());
+                s.set_can_go_back(true);
+                let _ = s.decide_back_action(n % 2 == 0);
+                s.go_home(id.clone());
+                s.close_tab(id.clone());
+                let json = s.save();
+                let _ = s.restore(json);
+            }
+        }));
+    }
+    thread::spawn(move || {
+        for h in handles {
+            let _ = h.join();
+        }
+        let _ = done_tx.send(());
+    });
+    match done_rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(_) => {}
+        Err(_) => panic!("DEADLOCK: concurrent BrowserSession ops did not finish within 10s"),
+    }
+}

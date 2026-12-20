@@ -1,9 +1,14 @@
 package com.aeron.browser.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,21 +67,32 @@ fun AERONApp() {
     }
 
     AERONTheme(darkTheme = darkTheme, amoled = amoled) {
-        val nav = rememberNavController()
-        NavHost(navController = nav, startDestination = Screen.Browser.route) {
-            composable(Screen.Browser.route) {
-                BrowserScreen(nav, browserVm, adblockVm, bookmarkVm)
+        if (!browserVm.isReady.value) {
+            // Brief loading screen while the saved session is restored, so the
+            // real tabs appear all at once instead of flashing empty.
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
             }
-            composable(Screen.Tabs.route) { TabsScreen(nav, browserVm) }
-            composable(Screen.History.route) { HistoryScreen(nav, historyVm, browserVm) }
-            composable(Screen.Bookmarks.route) { BookmarksScreen(nav, bookmarkVm, browserVm) }
-            composable(Screen.Settings.route) { SettingsScreen(nav, settingsVm) }
-            composable(Screen.Adblock.route) {
-                AdblockSettingsScreen(nav, adblockVm, adblockEnabled, settingsVm::setAdblockEnabled)
+        } else {
+            val nav = rememberNavController()
+            NavHost(navController = nav, startDestination = Screen.Browser.route) {
+                composable(Screen.Browser.route) {
+                    BrowserScreen(nav, browserVm, adblockVm, bookmarkVm)
+                }
+                composable(Screen.Tabs.route) { TabsScreen(nav, browserVm) }
+                composable(Screen.History.route) { HistoryScreen(nav, historyVm, browserVm) }
+                composable(Screen.Bookmarks.route) { BookmarksScreen(nav, bookmarkVm, browserVm) }
+                composable(Screen.Settings.route) { SettingsScreen(nav, settingsVm) }
+                composable(Screen.Adblock.route) {
+                    AdblockSettingsScreen(nav, adblockVm, adblockEnabled, settingsVm::setAdblockEnabled)
+                }
+                composable(Screen.Whitelist.route) { WhitelistScreen(adblockVm) }
+                composable(Screen.Downloads.route) { DownloadsScreen() }
+                composable(Screen.About.route) { AboutScreen(nav, browserVm) }
             }
-            composable(Screen.Whitelist.route) { WhitelistScreen(adblockVm) }
-            composable(Screen.Downloads.route) { DownloadsScreen() }
-            composable(Screen.About.route) { AboutScreen(nav, browserVm) }
         }
     }
 }
