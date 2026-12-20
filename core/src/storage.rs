@@ -12,7 +12,7 @@
 //!   an in-memory DB, so the UI always has somewhere to talk to.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -151,44 +151,45 @@ impl Storage {
 
     fn query_history(&self, query: &str) -> Vec<HistoryRow> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let (sql, like): (String, String) = if query.is_empty() {
-            (
-                "SELECT id, url, title, visit_time FROM history ORDER BY visit_time DESC".to_string(),
-                String::new(),
-            )
+        let rows: Vec<HistoryRow> = if query.is_empty() {
+            match conn.prepare(
+                "SELECT id, url, title, visit_time FROM history ORDER BY visit_time DESC",
+            ) {
+                Ok(mut stmt) => stmt
+                    .query_map(params![], |row| {
+                        Ok(HistoryRow {
+                            id: row.get(0)?,
+                            url: row.get(1)?,
+                            title: row.get(2)?,
+                            visit_time: row.get(3)?,
+                        })
+                    })
+                    .ok()
+                    .map(|r| r.filter_map(|x| x.ok()).collect())
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            }
         } else {
-            (
-                "SELECT id, url, title, visit_time FROM history WHERE title LIKE ?1 OR url LIKE ?1 ORDER BY visit_time DESC".to_string(),
-                format!("%{query}%"),
-            )
+            let like = format!("%{query}%");
+            match conn.prepare(
+                "SELECT id, url, title, visit_time FROM history WHERE title LIKE ?1 OR url LIKE ?1 ORDER BY visit_time DESC",
+            ) {
+                Ok(mut stmt) => stmt
+                    .query_map(params![like], |row| {
+                        Ok(HistoryRow {
+                            id: row.get(0)?,
+                            url: row.get(1)?,
+                            title: row.get(2)?,
+                            visit_time: row.get(3)?,
+                        })
+                    })
+                    .ok()
+                    .map(|r| r.filter_map(|x| x.ok()).collect())
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            }
         };
-        let mut stmt = match conn.prepare(&sql) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        let iter = if query.is_empty() {
-            stmt.query_map(params![], |row| {
-                Ok(HistoryRow {
-                    id: row.get(0)?,
-                    url: row.get(1)?,
-                    title: row.get(2)?,
-                    visit_time: row.get(3)?,
-                })
-            })
-        } else {
-            stmt.query_map(params![like], |row| {
-                Ok(HistoryRow {
-                    id: row.get(0)?,
-                    url: row.get(1)?,
-                    title: row.get(2)?,
-                    visit_time: row.get(3)?,
-                })
-            })
-        };
-        match iter {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
-            Err(_) => vec![],
-        }
+        rows
     }
 
     pub fn delete_history(&self, id: i64) {
@@ -243,42 +244,43 @@ impl Storage {
 
     fn query_bookmarks(&self, query: &str) -> Vec<BookmarkRow> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let (sql, like): (String, String) = if query.is_empty() {
-            (
-                "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC".to_string(),
-                String::new(),
-            )
+        let rows: Vec<BookmarkRow> = if query.is_empty() {
+            match conn.prepare(
+                "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC",
+            ) {
+                Ok(mut stmt) => stmt
+                    .query_map(params![], |row| {
+                        Ok(BookmarkRow {
+                            url: row.get(0)?,
+                            title: row.get(1)?,
+                            created_time: row.get(2)?,
+                        })
+                    })
+                    .ok()
+                    .map(|r| r.filter_map(|x| x.ok()).collect())
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            }
         } else {
-            (
-                "SELECT url, title, created_time FROM bookmarks WHERE title LIKE ?1 OR url LIKE ?1 ORDER BY created_time DESC".to_string(),
-                format!("%{query}%"),
-            )
+            let like = format!("%{query}%");
+            match conn.prepare(
+                "SELECT url, title, created_time FROM bookmarks WHERE title LIKE ?1 OR url LIKE ?1 ORDER BY created_time DESC",
+            ) {
+                Ok(mut stmt) => stmt
+                    .query_map(params![like], |row| {
+                        Ok(BookmarkRow {
+                            url: row.get(0)?,
+                            title: row.get(1)?,
+                            created_time: row.get(2)?,
+                        })
+                    })
+                    .ok()
+                    .map(|r| r.filter_map(|x| x.ok()).collect())
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            }
         };
-        let mut stmt = match conn.prepare(&sql) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        let iter = if query.is_empty() {
-            stmt.query_map(params![], |row| {
-                Ok(BookmarkRow {
-                    url: row.get(0)?,
-                    title: row.get(1)?,
-                    created_time: row.get(2)?,
-                })
-            })
-        } else {
-            stmt.query_map(params![like], |row| {
-                Ok(BookmarkRow {
-                    url: row.get(0)?,
-                    title: row.get(1)?,
-                    created_time: row.get(2)?,
-                })
-            })
-        };
-        match iter {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
-            Err(_) => vec![],
-        }
+        rows
     }
 
     /// Toggle a bookmark; returns the new bookmarked state (true = now saved).
