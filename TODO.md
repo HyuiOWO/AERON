@@ -23,7 +23,9 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 - **Stage 2.5 (v0.5.3)**: Dọn kỹ thuật (RwLock engine, test đa luồng có timeout,
   `syncTabs` diff theo id, khôi phục phiên không nhấp nháy) — ĐÃ PHÁT HÀNH.
 - **Stage 3 (v0.5.4)**: Lưu trữ sang Rust (history/bookmarks/settings/whitelist qua
-  `rusqlite`, xoá Room + DataStore + Gson) — ĐANG LÀM (xem dưới).
+  `rusqlite`, xoá Room + DataStore + Gson) — **ĐÃ HOÀN THÀNH** (PR #15, CI xanh:
+  Rust core tests + Android compile check + Build debug APK + LOC guard đều pass).
+  ⚠️ Chưa test trên thiết bị thật (xem CHANGELOG v0.5.4).
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
