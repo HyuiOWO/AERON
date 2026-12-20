@@ -77,3 +77,50 @@ fn reset_stats_clears_counter() {
     engine.reset_stats();
     assert_eq!(engine.blocked_count(), 0);
 }
+
+/// Many threads hammer `check_network` (read-locked engine) and the whitelist
+/// (read/write-locked set) at the same time. A contended or re-entrant lock must
+/// NOT deadlock the suite: a watchdog fails the test after 15s instead of
+/// hanging CI. Per project rules every concurrent test carries its own timeout.
+#[test]
+fn concurrent_check_network_no_deadlock() {
+    use std::sync::mpsc;
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
+
+    let engine = Arc::new(AdblockEngine::new(sample_rules()));
+    let (done_tx, done_rx) = mpsc::channel();
+    let mut handles = Vec::new();
+    for t in 0..8usize {
+        let e = engine.clone();
+        handles.push(thread::spawn(move || {
+            for _ in 0..2000 {
+                let _ = e.check_network(
+                    "https://securepub.ad.doubleclick.net/foo/bar".to_string(),
+                    "https://news.example.org/article".to_string(),
+                    "script".to_string(),
+                );
+            }
+            // Also churn the whitelist from several threads.
+            if t % 2 == 0 {
+                e.add_to_whitelist("news.example.org".to_string());
+            } else {
+                e.remove_from_whitelist("news.example.org".to_string());
+            }
+            let _ = e.is_whitelisted("news.example.org".to_string());
+            let _ = e.blocked_count();
+        }));
+    }
+    // Watchdog: join all workers, then signal; main fails fast if it never does.
+    thread::spawn(move || {
+        for h in handles {
+            let _ = h.join();
+        }
+        let _ = done_tx.send(());
+    });
+    match done_rx.recv_timeout(Duration::from_secs(15)) {
+        Ok(_) => {}
+        Err(_) => panic!("DEADLOCK: concurrent check_network did not finish within 15s"),
+    }
+}

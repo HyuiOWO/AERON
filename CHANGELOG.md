@@ -3,6 +3,34 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.3] — Dọn kỹ thuật (RwLock engine, không deadlock, UI không nhấp nháy)
+
+Dọn dẹp lõi trước giai đoạn 3: làm cho engine chặn quảng cáo an toàn luồng và
+không bao giờ treo (deadlock) khi nhiều luồng gọi đồng thời, đồng thời sửa UI
+chớp tab rỗng khi khôi phục phiên. Không đổi hành vi người dùng so với v0.5.2.
+
+### Rust (`core/`)
+- `AdblockEngine`: thay `Mutex` bằng `RwLock` cho engine (nhiều request song song
+  chỉ cần khóa đọc) và cho danh sách trắng; xử lý khóa bị nhiễm độc (poison) bằng
+  `into_inner()` thay vì `unwrap()` — không bao giờ panic xuyên FFI. Bỏ mọi
+  `.lock().unwrap()` trong `check_network` / whitelist.
+- Test `core/tests/adblock_test.rs::concurrent_check_network_no_deadlock`: 8 luồng
+  gọi `check_network` + whitelist cùng lúc, có watchdog timeout 15s — fail ngay nếu
+  deadlock thay vì treo CI.
+- Test `core/tests/session_test.rs::concurrent_session_mixed_no_deadlock`: 8 luồng
+  trộn lẫn tab/back/save/restore, watchdog 10s.
+
+### Kotlin (`app/`)
+- `BrowserViewModel.syncTabs()`: cập nhật theo khác biệt theo `id` (xóa tab biến
+  mất, cập nhật tại chỗ, thêm mới) — không `clear()` rồi thêm lại toàn bộ (nguyên
+  nhân gây chớp tab rỗng).
+- `BrowserViewModel.init`: khôi phục phiên trên luồng IO, chỉ hiện UI sau khi xong
+  (`isReady`), không hiện tab mặc định rồi thay thế.
+- `AERONApp`: màn chờ ngắn (spinner) trong khi `!isReady`, tránh tab trống nhấp nháy.
+
+### Build
+- Bump version `0.5.3` (versionCode 9).
+
 ## [0.5.2] — Tab/phiên/điều hướng sang Rust (giai đoạn 2)
 
 Chuyển mô hình Tab, phiên, điều hướng Back và lưu/khôi phục phiên sang Rust

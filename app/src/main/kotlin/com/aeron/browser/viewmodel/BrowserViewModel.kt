@@ -66,6 +66,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     var blockedCount = mutableStateOf(0L)
         private set
 
+    /**
+     * True once the saved session has been restored. The UI shows a short
+     * loading screen until this flips, so restored tabs never flash empty.
+     */
+    var isReady = mutableStateOf(false)
+        private set
+
     /** Bumped when a tab's WebView must be rebuilt (e.g. renderer died). */
     var webViewGeneration = mutableStateOf(0)
         private set
@@ -81,15 +88,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         viewModelScope.launch {
             settings.searchEngineId.collect { _searchEngineId.value = it }
         }
-        // Reflect the initial (default) tab immediately so the UI is never empty,
-        // then best-effort restore the previous session (tolerant of corrupt data).
-        syncTabs()
+        // Restore the previous session on a background thread, then reveal the UI.
+        // We deliberately do NOT mirror a default tab first — that would flash a
+        // placeholder tab before the real session appears. A short loading
+        // screen (browserVm.isReady) covers the gap instead.
         viewModelScope.launch(Dispatchers.IO) {
-            sessionStore.load()?.let { session.restore(it) }
-            withContext(Dispatchers.Main) {
-                currentTabId.value = session.selectedTabId()
-                syncTabs()
-                syncNavigationState()
+            try {
+                sessionStore.load()?.let { session.restore(it) }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    currentTabId.value = session.selectedTabId()
+                    syncTabs()
+                    syncNavigationState()
+                    isReady.value = true
+                }
             }
         }
     }
@@ -97,11 +109,28 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     private fun TabState.toKotlin(): Tab =
         Tab(id = id, url = url, title = title, isIncognito = isIncognito, onHome = onHome)
 
-    /** Mirror the Rust tab list into the Compose-observable list. */
+    /**
+     * Mirror the Rust tab list into the Compose-observable list using a
+     * diff-by-id update: drop tabs that disappeared, update existing tabs in
+     * place, and append new ones. We never `clear()` the whole list — doing so
+     * briefly empties the UI and flashes the Home overlay / empty tabs.
+     */
     private fun syncTabs() {
-        val list = session.tabs()
-        tabs.clear()
-        list.forEach { tabs.add(it.toKotlin()) }
+        val incoming = session.tabs().associateBy { it.id }
+        // Remove tabs that no longer exist (by id).
+        tabs.map { it.id }.filter { it !in incoming }.forEach { gone ->
+            tabs.removeIf { it.id == gone }
+        }
+        // Update existing tabs in place; append new ones.
+        for (ts in session.tabs()) {
+            val k = ts.toKotlin()
+            val pos = tabs.indexOfFirst { it.id == k.id }
+            if (pos >= 0) {
+                if (tabs[pos] != k) tabs[pos] = k
+            } else {
+                tabs.add(k)
+            }
+        }
     }
 
     /** Persist the (non-incognito) session; clears the blob when nothing to save. */

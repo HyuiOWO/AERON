@@ -13,13 +13,15 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.2 (đang phát triển — giai đoạn 2)
+## Phiên bản hiện tại: v0.5.3 (đang phát triển — dọn kỹ thuật)
 
-- Tag mới nhất `v0.5.1`, versionCode 7 (Stage 1, đã phát hành). Stage 2 → `0.5.2`,
-  versionCode 8 (chưa phát hành).
+- Tag mới nhất `v0.5.2`, versionCode 8 (Stage 2, đã phát hành). Stage 2.5 → `0.5.3`,
+  versionCode 9 (chưa phát hành).
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
-- **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐANG LÀM (xem dưới).
+- **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐÃ PHÁT HÀNH (PR #13).
+- **Stage 2.5 (v0.5.3)**: Dọn kỹ thuật (RwLock engine, test đa luồng có timeout,
+  `syncTabs` diff theo id, khôi phục phiên không nhấp nháy) — ĐANG LÀM (xem dưới).
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
@@ -50,9 +52,9 @@ CI cảnh báo (`::warning::`) khi một PR làm tăng nhóm "Kotlin logic" so v
 |-----------|---------:|----------:|----------:|-------------:|----------------:|---------------:|
 | Cơ sở (trước S2, script cũ*) | 512 | 203 | 1966 | ~983 | 559 | ~1542 |
 | **S2 (v0.5.2)** | 613 | 354 | 1815 | 755 | 429 | 1184 |
-| S3 (v0.5.3) | | | | | | |
-| S4 (v0.5.4) | | | | | | |
-| S5 (v0.5.5) | | | | | | |
+| S3 (v0.5.4) | | | | | | |
+| S4 (v0.5.5) | | | | | | |
+| S5 (v0.5.6) | | | | | | |
 | S6 (v0.5.6) | | | | | | |
 
 \* Hàng "Cơ sở" là ước lượng theo script cũ (`python3 /tmp/cat.py`, đếm toàn bộ dòng);
@@ -121,7 +123,19 @@ vì platform giữ ~429).
       tiếng Việt, Back liên tục, đóng app mở lại giữ tab, tải tệp, chặn quảng cáo, đổi
       giao diện. CI chỉ build + unit test, KHÔNG chạy app trên thiết bị.
 
-### GIAI ĐOẠN 3 — LƯU TRỮ (v0.5.3)
+### GIAI ĐOẠN 2.5 — DỌN KỸ THUẬT (v0.5.3)
+- [x] core/src/lib.rs: bỏ mọi `.lock().unwrap()`; RwLock cho engine + whitelist, xử lý
+      poison (không panic xuyên FFI).
+- [x] Test đa luồng: 8 luồng `check_network` + whitelist (watchdog 15s); 8 luồng trộn
+      tab/back/save/restore `BrowserSession` (watchdog 10s). Mọi test đồng thời có timeout.
+- [x] `BrowserViewModel.syncTabs()` cập nhật diff theo id (không clear+re-add); khôi phục
+      phiên chờ xong mới hiện UI (màn chờ ngắn), không chớp rỗng.
+- [x] `release.yml`: báo lỗi rõ nếu Release của `versionName` đã có từ commit khác (đã có sẵn).
+- [x] Xác nhận Release v0.5.2 có APK (`app-debug.apk` ~23MB).
+- [x] Bump version `0.5.3` (versionCode 9).
+- [ ] Chưa thử trên máy thật: syncTabs diff, màn chờ khôi phục, hành vi chặn quảng cáo đa luồng.
+
+### GIAI ĐOẠN 3 — LƯU TRỮ (v0.5.4)
 - [ ] Rust (`rusqlite`): lịch sử, dấu trang (có thư mục), cài đặt, whitelist quảng cáo.
 - [ ] Migration một lần từ Room (`aeron.db`): đọc DB cũ → chép sang lược đồ mới; giữ
       backup tệp cũ vài phiên bản. Gỡ Room/KSP/DataStore nếu thừa.
@@ -129,19 +143,19 @@ vì platform giữ ~429).
       dọn lịch sử theo thời gian.
 - [ ] Test migration: DB mẫu cũ, DB rỗng, DB hỏng.
 
-### GIAI ĐOẠN 4 — CHẶN QUẢNG CÁO VÀ MẠNG (v0.5.4)
+### GIAI ĐOẠN 4 — CHẶN QUẢNG CÁO VÀ MẠNG (v0.5.5)
 - [ ] Rust: quản lý danh sách lọc (EasyList/EasyPrivacy/ABPVN) tự cập nhật, kiểm tra
       hợp lệ, cache engine trên đĩa, đếm quảng cáo theo trang, đoán loại tài nguyên,
       cosmetic filtering (trả CSS để Kotlin tiêm).
 - [ ] CỨNG: không bao giờ chặn main-frame. Chế độ chỉ-HTTPS. Báo bản mới từ Releases.
 - [ ] Đo thời gian khớp 1 request → test hiệu năng. Engine dùng `RwLock` (đọc nhiều).
 
-### GIAI ĐOẠN 5 — TẢI XUỐNG VÀ DỮ LIỆU PHỤ (v0.5.5)
+### GIAI ĐOẠN 5 — TẢI XUỐNG VÀ DỮ LIỆU PHỤ (v0.5.6)
 - [ ] Rust: hàng đợi tải xuống, tên tệp (Content-Disposition + MIME), tiến trình, thử
       lại. Giữ `DownloadManager` nếu ổn định, đặt chính sách (tên/tệp/thư mục/nhắc)
       ở Rust và nêu lý do.
 
-### GIAI ĐOẠN 6 — KOTLIN CHỈ CÒN LỚP NỀN TẢNG (v0.5.6)
+### GIAI ĐOẠN 6 — KOTLIN CHỈ CÒN LỚP NỀN TẢNG (v0.5.6, gộp với GĐ5)
 - [ ] Chỉ giữ ở Kotlin: MainActivity, WebView host + clients (sự kiện→Action), xin
       quyền, chọn tệp, toàn màn hình, clipboard, chia sẻ, sinh trắc học, thông báo, QR,
       toàn bộ Compose (chỉ vẽ). Xem `docs/ARCHITECTURE.md` §6.
