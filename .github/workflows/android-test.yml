@@ -233,6 +233,10 @@ jobs:
             echo '```'
             grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|BUILD FAILED" /tmp/gradle_compile.log | tail -60 || true
             echo '```'
+            echo "=== GENERATED uniffi bindings: does Storage.kt contain the new symbols? ==="
+            echo '```'
+            grep -rnE "StorageError|migrateSettingsFromV0_5_3|fun migrate|enum class StorageError|class StorageError" app/src/main/kotlin/uniffi/aeron_core/ 2>/dev/null | head -40 || echo "NO uniffi bindings dir present!"
+            echo '```'
           } | gh pr comment 16 --body-file - || true
 
   loc:
