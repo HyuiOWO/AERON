@@ -118,7 +118,6 @@ fn open_or_recover(main: &str, bak: &Path) -> Option<Connection> {
 /// A single protobuf field decoded from the wire (no schema needed).
 struct PbField {
     field: u64,
-    wire: u64,
     /// Raw value bytes. For wire type 2 (length-delimited) this is the inner
     /// content; for 0/1/5 it is the raw varint / fixed bytes.
     raw: Vec<u8>,
@@ -192,7 +191,7 @@ fn parse_pb(buf: &[u8]) -> Vec<PbField> {
             _ => break,
         };
         let children = if wire == 2 { parse_pb(&raw) } else { Vec::new() };
-        out.push(PbField { field, wire, raw, children });
+        out.push(PbField { field, raw, children });
         i = next;
     }
     out
