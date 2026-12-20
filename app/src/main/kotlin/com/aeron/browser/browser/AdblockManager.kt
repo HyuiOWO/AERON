@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
 import uniffi.aeron_core.AdblockEngine
+import uniffi.aeron_core.hostOf
 
 /**
  * Android-side façade over the Rust [AdblockEngine]. Acts as a singleton object
@@ -76,27 +77,20 @@ object AdblockManager {
 
     /** Add the session whitelist rule so this host is never blocked. */
     fun addWhitelist(host: String) {
-        _engine?.addWhitelistRule("||$host^")
+        hostOf(host)?.let { _engine?.addToWhitelist(it) }
     }
 
     fun removeWhitelist(host: String) {
-        _engine?.removeWhitelistRule("||$host^")
+        hostOf(host)?.let { _engine?.removeFromWhitelist(it) }
     }
 
     /**
-     * Decide whether to block a request. Returns null when ad blocking is
+     * Decide whether to block a request. Returns false when ad blocking is
      * disabled or the engine is not ready (caller should then allow the
      * request). Runs the Rust match on the caller's thread (cheap).
      */
-    fun shouldBlock(requestUrl: String): Boolean {
-        if (!_enabled || !_ready) return false
-        return try {
-            _engine?.shouldBlock(requestUrl) ?: false
-        } catch (e: Throwable) {
-            Log.e(TAG, "shouldBlock error", e)
-            false
-        }
-    }
+    fun shouldBlock(requestUrl: String): Boolean =
+        shouldBlock(requestUrl, "", "other")
 
     /**
      * Overload matching the legacy 3-argument call from [TabWebViewManager]:
@@ -105,8 +99,15 @@ object AdblockManager {
      * [sourceUrl] and [resourceType] are accepted for API compatibility but the
      * decision uses [requestUrl] only.
      */
-    fun shouldBlock(requestUrl: String, sourceUrl: String, resourceType: String): Boolean =
-        shouldBlock(requestUrl)
+    fun shouldBlock(requestUrl: String, sourceUrl: String, resourceType: String): Boolean {
+        if (!_enabled || !_ready) return false
+        return try {
+            _engine?.checkNetwork(requestUrl, sourceUrl, resourceType)?.matched ?: false
+        } catch (e: Throwable) {
+            Log.e(TAG, "shouldBlock error", e)
+            false
+        }
+    }
 
     fun blockedCount(): Long = _engine?.blockedCount() ?: 0L
     fun resetStats() { _engine?.resetStats() }
