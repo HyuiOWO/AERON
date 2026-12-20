@@ -40,12 +40,13 @@ pub struct BookmarkRow {
 /// the in-memory fallback failed). Surfaced to Kotlin as a thrown exception so
 /// the app can report a clear error instead of panicking across the FFI boundary.
 ///
-/// Declared in UDL as `[Error] enum StorageError { "OpenFailed" };` — like the
-/// sibling `BackAction` enum, the Rust side is a plain enum with matching
-/// variant names (no `uniffi::Error` derive, which would clash with the
-/// UDL-generated scaffolding).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Declared in UDL as `[Error] enum StorageError { "OpenFailed" };` and attached
+/// to the constructor with `[Throws=StorageError]` (UniFFI 0.27 UDL syntax). The
+/// Rust side implements `std::error::Error` (via `thiserror`) so UniFFI can lower
+/// it across the FFI boundary — do NOT add a `uniffi::Error` derive.
+#[derive(Debug, thiserror::Error)]
 pub enum StorageError {
+    #[error("failed to open the database (and the in-memory fallback failed)")]
     OpenFailed,
 }
 

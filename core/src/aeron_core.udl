@@ -117,7 +117,8 @@ dictionary BookmarkRow {
 // `aeron.db` inside it (the same file Room used, so existing data migrates in
 // place). A corrupt main DB is recovered from `aeron.db.bak` — never crashes.
 interface Storage {
-    constructor(string db_dir) raises StorageError;
+    [Throws=StorageError]
+    constructor(string db_dir);
 
     // --- history ---
     void add_visit(string url, string title, i64 visit_time);
