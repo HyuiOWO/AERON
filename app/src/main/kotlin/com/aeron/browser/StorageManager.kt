@@ -1,7 +1,7 @@
 package com.aeron.browser
 
 import uniffi.aeron_core.Storage
-import uniffi.aeron_core.StorageError
+import uniffi.aeron_core.StorageException
 
 /**
  * Android-side façade over the Rust [Storage] object. Acts as a singleton
@@ -25,7 +25,7 @@ object StorageManager {
             _storage ?: run {
                 try {
                     Storage(dbDir).also { _storage = it }
-                } catch (e: StorageError) {
+                } catch (e: StorageException) {
                     throw IllegalStateException(
                         "AERON: could not open the database at '$dbDir' " +
                             "(the Rust storage layer reported StorageError: $e). " +

@@ -51,7 +51,7 @@ class AERONApplication : Application() {
         val oldSettingsPb =
             File(filesDir, "datastore/aeron_settings.preferences_pb").absolutePath
         GlobalScope.launch(Dispatchers.IO) {
-            storage.migrateSettingsFromV0_5_3(oldSettingsPb)
+            storage.migrateSettingsFromV053(oldSettingsPb)
         }
         // Session: copy the old DataStore session blob into the new session file
         // so the Rust-backed restore() picks it up. Runs synchronously because it
