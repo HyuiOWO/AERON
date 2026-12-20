@@ -156,7 +156,6 @@ interface Storage {
     // blob) at `old_pb_path`, copy the exact v0.5.3 SettingsDataStore keys into
     // the Rust `settings` table + adblock whitelist, and mark the migration done
     // (setting "migrated_v1"). Idempotent: a missing/corrupt old file falls back
-    // to defaults and still records the flag. Returns true on success (including
-    // "nothing to do"), false only when an existing file could not be parsed.
-    boolean migrate_settings_from_v0_5_3(string old_pb_path);
+    // to defaults and still records the flag. Never panics.
+    void migrate_settings_from_v0_5_3(string old_pb_path);
 };

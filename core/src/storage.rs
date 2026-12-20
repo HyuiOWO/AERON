@@ -206,19 +206,21 @@ enum PrefValue {
 ///                 string=6; StringSet set=7; }
 ///   StringSet { repeated string strings = 1; }
 ///
-/// Returns `None` if the bytes are not a valid preferences blob, so callers can
-/// fall back to defaults instead of crashing.
-fn decode_datastore_prefs(bytes: &[u8]) -> Option<HashMap<String, PrefValue>> {
+/// Always returns a map (empty if `bytes` is not a valid preferences blob); the
+/// caller falls back to defaults on an empty result instead of crashing.
+fn decode_datastore_prefs(bytes: &[u8]) -> HashMap<String, PrefValue> {
     let top = parse_pb(bytes);
     let mut map: HashMap<String, PrefValue> = HashMap::new();
     for pm in top.iter().filter(|f| f.field == 1) {
-        let key = pm
+        let Some(key) = pm
             .children
             .iter()
             .find(|c| c.field == 1)
-            .and_then(|c| String::from_utf8(c.raw.clone()).ok());
-        let value_field = pm.children.iter().find(|c| c.field == 2);
-        let (Some(key), Some(vf)) = (key, value_field) else {
+            .and_then(|c| String::from_utf8(c.raw.clone()).ok())
+        else {
+            continue;
+        };
+        let Some(vf) = pm.children.iter().find(|c| c.field == 2) else {
             continue;
         };
         let Some(one) = vf.children.first() else {
@@ -247,7 +249,7 @@ fn decode_datastore_prefs(bytes: &[u8]) -> Option<HashMap<String, PrefValue>> {
             _ => {}
         }
     }
-    Some(map)
+    map
 }
 
 impl Storage {
@@ -271,8 +273,7 @@ impl Storage {
             && !bak.exists()
             && open_readonly(&main)
                 .or_else(open_in_memory)
-                .map(|c| integrity_ok(&c))
-                .unwrap_or(false)
+                .is_some_and(|c| integrity_ok(&c))
         {
             let _ = fs::copy(&main, &bak);
         }
@@ -678,29 +679,19 @@ impl Storage {
     ///   still records the migration flag, so a bad file can't loop or crash.
     ///
     /// `old_pb_path` is the filesystem path to the old
-    /// `aeron_settings.preferences_pb`. Returns `true` when the migration
-    /// completed (including the "nothing to do" cases), `false` only when an
-    /// existing old file could not be parsed.
-    pub fn migrate_settings_from_v0_5_3(&self, old_pb_path: String) -> bool {
+    /// `aeron_settings.preferences_pb`.
+    pub fn migrate_settings_from_v0_5_3(&self, old_pb_path: String) {
         // Already migrated on a previous run.
         if self.get_setting("migrated_v1".to_string()) == Some("1".to_string()) {
-            return true;
+            return;
         }
 
         let map = match fs::read(&old_pb_path) {
-            Ok(bytes) => match decode_datastore_prefs(&bytes) {
-                Some(m) => m,
-                None => {
-                    // Existing-but-unparseable old file: use defaults, record the
-                    // migration so we don't retry (and don't crash), but report it.
-                    self.set_setting("migrated_v1".to_string(), "1".to_string());
-                    return false;
-                }
-            },
+            Ok(bytes) => decode_datastore_prefs(&bytes),
             Err(_) => {
                 // No old settings file: nothing to import. Record migration done.
                 self.set_setting("migrated_v1".to_string(), "1".to_string());
-                return true;
+                return;
             }
         };
 
@@ -727,6 +718,5 @@ impl Storage {
         }
 
         self.set_setting("migrated_v1".to_string(), "1".to_string());
-        true
     }
 }

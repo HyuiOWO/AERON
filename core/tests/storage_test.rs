@@ -233,10 +233,7 @@ fn migrate_old_datastore_settings_idempotent() {
 
     // First migration run.
     let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
-    assert!(
-        storage.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned()),
-        "migration should succeed for a valid old settings file"
-    );
+    storage.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned());
     assert_eq!(
         storage.get_setting("adblock_enabled".to_string()),
         Some("true".to_string())
@@ -268,7 +265,7 @@ fn migrate_old_datastore_settings_idempotent() {
     // A second run (simulating a second process launch) must not duplicate rows
     // or change values — idempotency is required by the migration spec.
     let storage2 = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
-    assert!(storage2.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned()));
+    storage2.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned());
     assert_eq!(
         storage2.list_whitelist().len(),
         2,
@@ -289,7 +286,7 @@ fn migrate_settings_missing_old_file_is_noop() {
     let pb_path = dir.join("aeron_settings.preferences_pb"); // intentionally not created
     let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
     // No old file: nothing to import, but the flag must still be set so we never loop.
-    assert!(storage.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned()));
+    storage.migrate_settings_from_v0_5_3(pb_path.to_string_lossy().into_owned());
     assert_eq!(
         storage.get_setting("migrated_v1".to_string()),
         Some("1".to_string())
