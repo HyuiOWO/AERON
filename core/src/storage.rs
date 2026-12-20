@@ -341,14 +341,15 @@ impl Storage {
 
     pub fn list_whitelist(&self) -> Vec<String> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        match conn.prepare("SELECT domain FROM adblock_whitelist ORDER BY domain") {
-            Ok(mut stmt) => stmt
-                .query_map(params![], |row| row.get::<_, String>(0))
-                .ok()
-                .map(|r| r.filter_map(|x| x.ok()).collect())
-                .unwrap_or_default(),
-            Err(_) => Vec::new(),
+        let mut out: Vec<String> = Vec::new();
+        if let Ok(mut stmt) = conn.prepare("SELECT domain FROM adblock_whitelist ORDER BY domain") {
+            if let Ok(rows) = stmt.query_map(params![], |row| row.get::<_, String>(0)) {
+                for domain in rows.filter_map(|r| r.ok()) {
+                    out.push(domain);
+                }
+            }
         }
+        out
     }
 
     pub fn export_json(&self) -> String {
