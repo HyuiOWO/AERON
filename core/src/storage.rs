@@ -341,13 +341,13 @@ impl Storage {
 
     pub fn list_whitelist(&self) -> Vec<String> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let mut stmt = match conn.prepare("SELECT domain FROM adblock_whitelist ORDER BY domain") {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        match stmt.query_map(params![], |row| row.get::<_, String>(0)) {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
-            Err(_) => vec![],
+        match conn.prepare("SELECT domain FROM adblock_whitelist ORDER BY domain") {
+            Ok(mut stmt) => stmt
+                .query_map(params![], |row| row.get::<_, String>(0))
+                .ok()
+                .map(|r| r.filter_map(|x| x.ok()).collect())
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
         }
     }
 
