@@ -3,43 +3,70 @@ package com.aeron.browser.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.aeron.browser.data.db.AppDatabase
+import com.aeron.browser.AERONApplication
 import com.aeron.browser.data.entity.BookmarkEntity
-import com.aeron.browser.data.repository.BookmarkRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * Bookmarks UI state. Holds no bookmark business logic: it forwards calls to the
+ * Rust `Storage` and mirrors the returned rows into Compose-observable flows.
+ */
 class BookmarkViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = BookmarkRepository(AppDatabase.getDatabase(app))
-
-    val bookmarks: StateFlow<List<BookmarkEntity>> = repo.observeAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val storage = (app as AERONApplication).storage
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query
 
-    val filtered: StateFlow<List<BookmarkEntity>> = combine(bookmarks, _query) { list, q ->
-        if (q.isBlank()) list else list.filter {
-            it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _bookmarks = MutableStateFlow<List<BookmarkEntity>>(emptyList())
+    val bookmarks: StateFlow<List<BookmarkEntity>> = _bookmarks.asStateFlow()
 
-    fun setQuery(q: String) { _query.value = q }
+    private val _filtered = MutableStateFlow<List<BookmarkEntity>>(emptyList())
+    val filtered: StateFlow<List<BookmarkEntity>> = _filtered.asStateFlow()
+
+    init { refresh() }
+
+    /** Re-read bookmarks from Rust and re-apply the active query filter. */
+    fun refresh() = viewModelScope.launch(Dispatchers.IO) {
+        _bookmarks.value = storage.listBookmarks().map {
+            BookmarkEntity(it.url, it.title, it.createdTime)
+        }
+        applyFilter()
+    }
+
+    fun setQuery(q: String) {
+        _query.value = q
+        applyFilter()
+    }
+
+    private fun applyFilter() {
+        val q = _query.value
+        _filtered.value = if (q.isBlank()) {
+            _bookmarks.value
+        } else {
+            _bookmarks.value.filter {
+                it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true)
+            }
+        }
+    }
 
     fun add(url: String, title: String) = viewModelScope.launch(Dispatchers.IO) {
-        repo.upsert(BookmarkEntity(url = url, title = title.ifBlank { url }, createdTime = System.currentTimeMillis()))
+        storage.addBookmark(url, title.ifBlank { url })
+        refresh()
     }
 
-    fun remove(url: String) = viewModelScope.launch(Dispatchers.IO) { repo.delete(url) }
+    fun remove(url: String) = viewModelScope.launch(Dispatchers.IO) {
+        storage.removeBookmark(url)
+        refresh()
+    }
 
     fun updateTitle(url: String, title: String) = viewModelScope.launch(Dispatchers.IO) {
-        repo.upsert(BookmarkEntity(url = url, title = title, createdTime = System.currentTimeMillis()))
+        storage.addBookmark(url, title)
+        refresh()
     }
 
-    fun isBookmarked(url: String): Boolean = bookmarks.value.any { it.url == url }
+    fun isBookmarked(url: String): Boolean = _bookmarks.value.any { it.url == url }
 }

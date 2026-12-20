@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.kapt")
 }
 
 android {
@@ -15,8 +14,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.5.3"
+        versionCode = 10
+        versionName = "0.5.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -110,16 +109,10 @@ dependencies {
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.7.7")
 
-    // Persistence: Room (SQLite) for history & bookmarks
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
-
-    // Preferences / settings (theme, search engine, adblock toggle, ...)
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-
-    // JSON (de)serialisation for the session-restore store (SessionDataStore).
-    implementation("com.google.code.gson:gson:2.10.1")
+    // Persistence: history, bookmarks, settings and the adblock whitelist all
+    // live in the Rust core (Storage, backed by bundled rusqlite). The old
+    // Room + DataStore + Gson layer was removed in v0.5.4 — the Rust side opens
+    // the same `aeron.db` file Room used, so existing data migrates in place.
 
     // JNA runtime required by the UniFFI-generated Kotlin bindings that call
     // into the Rust core (com.sun.jna.*). Version must be >= 5.12.0 per UniFFI.
