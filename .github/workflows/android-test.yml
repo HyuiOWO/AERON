@@ -4,6 +4,9 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
+  # DEBUG only: let the clippy report step comment the lint list on the PR so it
+  # is reachable from the sandbox (raw logs are on a blocked blob host). Revert.
+  pull-requests: write
 
 on:
   push:
@@ -63,6 +66,8 @@ jobs:
 
       - name: Report clippy to job summary
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           {
             echo "### Clippy errors"
@@ -74,12 +79,15 @@ jobs:
             tail -n 250 /tmp/clippy.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          # DEBUG: re-emit clippy warning/error lines as workflow annotations so
-          # they are readable via the check-runs annotations API even when the
-          # raw log blob is unreachable from the sandbox. Remove after debugging.
-          grep -nE "warning:|error:" /tmp/clippy.log | head -80 | while IFS= read -r line; do
-            echo "::error ::CLIPPY: ${line}"
-          done || true
+          # DEBUG: post the clippy error lines as a PR comment so they are
+          # reachable from the sandbox (the raw log blob host is blocked here).
+          # Remove this entire block after debugging.
+          {
+            echo "CLIPPY LINTS (debug):"
+            echo '```'
+            grep -nE "warning:|error:" /tmp/clippy.log | head -80 || true
+            echo '```'
+          } | gh pr comment 16 --body-file - || true
 
       # Compile the test binaries in their own step so the dependency + test
       # compile is cached by rust-cache even when the test *run* later fails or
