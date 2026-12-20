@@ -166,7 +166,10 @@ fn export_import_json_roundtrip() {
 fn pb_varint(mut v: u64) -> Vec<u8> {
     let mut out = Vec::new();
     loop {
-        let mut b = (v & 0x7f) as u8;
+        // `v & 0x7f` is always <= 127, so `u8::try_from` cannot fail here; we
+        // avoid the narrowing `as u8` cast that trips clippy's
+        // `cast_possible_truncation`.
+        let mut b = u8::try_from(v & 0x7f).unwrap_or(0);
         v >>= 7;
         if v != 0 {
             b |= 0x80;

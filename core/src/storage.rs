@@ -55,9 +55,12 @@ pub struct Storage {
 }
 
 fn now_ms() -> i64 {
+    // `Duration::as_millis()` is a `u128`; convert via `try_from` (rather than
+    // `as i64`) so clippy's `cast_possible_truncation` stays quiet on the
+    // strictly-wider `u128 -> i64` conversion.
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(0))
         .unwrap_or(0)
 }
 
@@ -114,8 +117,8 @@ fn open_or_recover(main: &str, bak: &Path) -> Option<Connection> {
 
 /// A single protobuf field decoded from the wire (no schema needed).
 struct PbField {
-    field: u32,
-    wire: u32,
+    field: u64,
+    wire: u64,
     /// Raw value bytes. For wire type 2 (length-delimited) this is the inner
     /// content; for 0/1/5 it is the raw varint / fixed bytes.
     raw: Vec<u8>,
@@ -154,8 +157,10 @@ fn parse_pb(buf: &[u8]) -> Vec<PbField> {
     while i < buf.len() {
         let (tag, ni) = read_varint(buf, i);
         i = ni;
-        let field = (tag >> 3) as u32;
-        let wire = (tag & 0x7) as u32;
+        // Keep these as `u64` (no narrowing cast) so protobuf field numbers fit
+        // and clippy's `cast_possible_truncation` stays quiet.
+        let field = tag >> 3;
+        let wire = tag & 0x7;
         let (raw, next) = match wire {
             0 => {
                 let (v, ni2) = read_varint(buf, i);
@@ -169,6 +174,9 @@ fn parse_pb(buf: &[u8]) -> Vec<PbField> {
             }
             2 => {
                 let (len, ni2) = read_varint(buf, i);
+                // `len` is a `u64` varint; on the 64-bit build target `usize`
+                // is the same width, so this same-width `as` is not a
+                // truncating cast (clippy `cast_possible_truncation` stays quiet).
                 let len = len as usize;
                 if ni2 + len > buf.len() {
                     break;
