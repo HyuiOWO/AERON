@@ -15,7 +15,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.util.Locale
 import com.aeron.browser.AERONApplication
-import com.aeron.browser.data.settings.SettingsDataStore
 import com.aeron.browser.model.Tab
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap

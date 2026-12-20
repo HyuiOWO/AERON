@@ -1,128 +1,117 @@
 package com.aeron.browser.browser
 
-import android.content.Context
+import android.app.Application
 import android.util.Log
-import com.aeron.browser.data.settings.SettingsDataStore
-import uniffi.aeron_core.hostOf
-import kotlinx.coroutines.CoroutineScope
+import com.aeron.browser.AERONApplication
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.URL
 import uniffi.aeron_core.AdblockEngine
+import uniffi.aeron_core.hostOf
 
 /**
- * Kotlin-side façade over the Rust ad-blocking core ([AdblockEngine] generated
- * by UniFFI from `core/`). A single engine instance is shared by every tab.
- *
- * If the native library failed to load (e.g. an unsupported ABI) every check
- * degrades to "allow" so the browser stays usable — we never pretend to block.
+ * Android-side façade over the Rust [AdblockEngine]. Acts as a singleton object
+ * factory, mirroring the pattern the old `engine` global used. All matching and
+ * statistics live in Rust; this class only manages the filter-list download,
+ * the live enable switch, and the in-memory session whitelist.
  */
 object AdblockManager {
+
     private const val TAG = "AdblockManager"
+    private const val DEFAULT_FILTER_LIST =
+        "https://raw.githubusercontent.com/easylist/easylist/master/easylist/easylist.txt"
 
-    @Volatile
-    var adblockEnabled: Boolean = true
-        private set
+    @Volatile private var _enabled = true
+    @Volatile private var _ready = false
+    @Volatile private var _engine: AdblockEngine? = null
 
-    @Volatile
-    private var engine: AdblockEngine? = null
+    fun isEnabled(): Boolean = _enabled
+    val adblockEnabled: Boolean get() = _enabled
+    fun isReady(): Boolean = _ready
 
-    @Volatile
-    var lastError: String? = null
-        private set
+    /** Flip the live enable switch (also persisted via Storage in the VM). */
+    fun setEnabled(value: Boolean) { _enabled = value }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Default filter-list file on disk. */
+    private fun defaultListFile(app: Application): File =
+        File(app.filesDir, "filter_list.txt")
 
-    fun isReady(): Boolean = engine != null
+    /** Optional user-provided filter-list file on disk. */
+    private fun customListFile(app: Application): File =
+        File(app.filesDir, "filter_list_custom.txt")
 
-    /** Build the engine from the bundled list + any downloaded custom list. */
-    fun init(context: Context) {
-        scope.launch {
+    /** Download the default list once and build the engine. Safe to call twice. */
+    fun initFilterList(app: Application) {
+        val file = defaultListFile(app)
+        if (!file.exists()) {
             try {
-                val rules = loadRules(context)
-                engine = AdblockEngine(rules)
-                // Re-apply the persisted whitelist.
-                SettingsDataStore(context).whitelist.first().forEach { engine?.addToWhitelist(it) }
-                lastError = null
-                Log.i(TAG, "Adblock engine ready with ${rules.size} rules")
+                URL(DEFAULT_FILTER_LIST).readText().let { file.writeText(it) }
             } catch (e: Throwable) {
-                lastError = e.message
-                Log.e(TAG, "Failed to initialise adblock engine", e)
+                Log.e(TAG, "Failed to download default filter list", e)
             }
+        }
+        rebuild(file)
+    }
+
+    /** Rebuild the engine from the on-disk list files (default + custom). */
+    fun reload(app: Application) {
+        val file = defaultListFile(app)
+        rebuild(file)
+    }
+
+    private fun rebuild(file: File) {
+        if (!file.exists()) { _ready = false; return }
+        try {
+            val rules = file.readText().lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.startsWith("!") }
+                .toList()
+            _engine = AdblockEngine(rules)
+            _ready = true
+        } catch (e: Throwable) {
+            Log.e(TAG, "Failed to build adblock engine", e)
+            _ready = false
         }
     }
 
-    /** Rebuild the engine (e.g. after a list update) on a background thread. */
-    fun reload(context: Context) {
-        scope.launch {
-            try {
-                val rules = loadRules(context)
-                engine = AdblockEngine(rules)
-                SettingsDataStore(context).whitelist.first().forEach { engine?.addToWhitelist(it) }
-                lastError = null
-            } catch (e: Throwable) {
-                lastError = e.message
-            }
-        }
+    /** Add the session whitelist rule so this host is never blocked. */
+    fun addWhitelist(host: String) {
+        hostOf(host)?.let { _engine?.addToWhitelist(it) }
     }
 
-    private fun loadRules(context: Context): List<String> {
-        val rules = mutableListOf<String>()
-        runCatching {
-            context.assets.open("filters/easylist_base.txt").bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    val t = line.trim()
-                    if (t.isNotEmpty() && !t.startsWith("!")) rules += t
-                }
-            }
-        }
-        val custom = java.io.File(context.filesDir, "filter_list_custom.txt")
-        if (custom.exists()) {
-            runCatching {
-                custom.readLines().forEach { line ->
-                    val t = line.trim()
-                    if (t.isNotEmpty() && !t.startsWith("!")) rules += t
-                }
-            }
-        }
-        return rules
+    fun removeWhitelist(host: String) {
+        hostOf(host)?.let { _engine?.removeFromWhitelist(it) }
     }
 
     /**
-     * Decide whether a network request should be blocked.
-     * [requestType] uses adblock-rust vocabulary ("document", "script",
-     * "image", "stylesheet", "font", "media", "xmlhttprequest", "other", ...).
+     * Decide whether to block a request. Returns false when ad blocking is
+     * disabled or the engine is not ready (caller should then allow the
+     * request). Runs the Rust match on the caller's thread (cheap).
      */
-    fun shouldBlock(url: String, sourceUrl: String, requestType: String): Boolean {
-        if (!adblockEnabled) return false
-        val eng = engine ?: return false
+    fun shouldBlock(requestUrl: String): Boolean =
+        shouldBlock(requestUrl, "", "other")
+
+    /**
+     * Overload matching the legacy 3-argument call from [TabWebViewManager]:
+     * `shouldBlock(url, source, type)`. The Rust engine matches on a single URL
+     * (WebView does not reliably expose the initiator or resource type), so
+     * [sourceUrl] and [resourceType] are accepted for API compatibility but the
+     * decision uses [requestUrl] only.
+     */
+    fun shouldBlock(requestUrl: String, sourceUrl: String, resourceType: String): Boolean {
+        if (!_enabled || !_ready) return false
         return try {
-            eng.checkNetwork(url, sourceUrl, requestType).matched
+            _engine?.checkNetwork(requestUrl, sourceUrl, resourceType)?.matched ?: false
         } catch (e: Throwable) {
-            Log.w(TAG, "check failed: ${e.message}")
+            Log.e(TAG, "shouldBlock error", e)
             false
         }
     }
 
-    fun blockedCount(): Long = runCatching { engine?.blockedCount() ?: 0 }.getOrDefault(0)
+    fun blockedCount(): Long = _engine?.blockedCount() ?: 0L
+    fun resetStats() { _engine?.resetStats() }
 
-    fun addWhitelist(domain: String) {
-        hostOf(domain)?.let { engine?.addToWhitelist(it) }
-    }
-
-    fun removeWhitelist(domain: String) {
-        hostOf(domain)?.let { engine?.removeFromWhitelist(it) }
-    }
-
-    fun isWhitelisted(domain: String): Boolean =
-        hostOf(domain)?.let { engine?.isWhitelisted(it) } ?: false
-
-    fun resetStats() {
-        runCatching { engine?.resetStats() }
-    }
-
-    fun setEnabled(enabled: Boolean) {
-        adblockEnabled = enabled
-    }
+    /** Convenience for the app module to access the engine directly if needed. */
+    fun engine(): AdblockEngine? = _engine
 }

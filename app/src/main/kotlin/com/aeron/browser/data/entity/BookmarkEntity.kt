@@ -1,16 +1,12 @@
 package com.aeron.browser.data.entity
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.PrimaryKey
-
 /**
- * A saved bookmark. Bookmarks are keyed by [url] so re-saving the same URL
- * updates the title instead of duplicating the entry.
+ * A saved bookmark, keyed by [url]. Mirrors a `bookmarks` table row from the
+ * Rust `Storage`; re-saving the same URL updates the title instead of
+ * duplicating the entry (the Rust side uses INSERT OR REPLACE).
  */
-@Entity(tableName = "bookmarks", primaryKeys = ["url"])
 data class BookmarkEntity(
-    @ColumnInfo(name = "url") val url: String,
-    @ColumnInfo(name = "title") val title: String,
-    @ColumnInfo(name = "created_time") val createdTime: Long,
+    val url: String,
+    val title: String,
+    val createdTime: Long,
 )

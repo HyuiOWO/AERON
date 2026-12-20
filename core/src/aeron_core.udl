@@ -87,3 +87,58 @@ interface BrowserSession {
     string save();
     boolean restore(string json);
 };
+
+// A single history entry (history table row).
+dictionary HistoryRow {
+    i64 id;
+    string url;
+    string title;
+    i64 visit_time;
+};
+
+// A single bookmark (bookmarks table row).
+dictionary BookmarkRow {
+    string url;
+    string title;
+    i64 created_time;
+};
+
+// Persistent on-disk storage (history, bookmarks, settings, adblock
+// whitelist) backed by rusqlite. This replaces the old Android Room + DataStore
+// layer. `db_dir` is the app's databases directory; the database file is
+// `aeron.db` inside it (the same file Room used, so existing data migrates in
+// place). A corrupt main DB is recovered from `aeron.db.bak` — never crashes.
+interface Storage {
+    constructor(string db_dir);
+
+    // --- history ---
+    void add_visit(string url, string title, i64 visit_time);
+    sequence<HistoryRow> recent_history();
+    sequence<HistoryRow> search_history(string query);
+    void delete_history(i64 id);
+    // Delete history; older_than_ms <= 0 clears all, otherwise only visits older
+    // than the given epoch-millis timestamp are removed (time-range delete).
+    void clear_history(i64 older_than_ms);
+
+    // --- bookmarks ---
+    void add_bookmark(string url, string title);
+    void remove_bookmark(string url);
+    boolean is_bookmarked(string url);
+    sequence<BookmarkRow> list_bookmarks();
+    sequence<BookmarkRow> search_bookmarks(string query);
+    boolean toggle_bookmark(string url, string title);
+
+    // --- settings (key/value strings) ---
+    string? get_setting(string key);
+    void set_setting(string key, string value);
+
+    // --- adblock whitelist (persisted) ---
+    void add_to_whitelist(string domain);
+    void remove_from_whitelist(string domain);
+    boolean is_whitelisted(string domain);
+    sequence<string> list_whitelist();
+
+    // --- backup ---
+    string export_json();
+    boolean import_json(string json);
+};

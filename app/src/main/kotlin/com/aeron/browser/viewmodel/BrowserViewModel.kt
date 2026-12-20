@@ -9,12 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.TabWebViewManager
-import com.aeron.browser.data.db.AppDatabase
 import com.aeron.browser.data.entity.HistoryEntity
-import com.aeron.browser.data.repository.HistoryRepository
 import com.aeron.browser.data.session.SessionDataStore
-import com.aeron.browser.data.settings.SettingsDataStore
 import com.aeron.browser.model.Tab
+import uniffi.aeron_core.Storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -39,8 +37,7 @@ import uniffi.aeron_core.TabState
 class BrowserViewModel(app: Application) : AndroidViewModel(app),
     TabWebViewManager.BrowserEvents {
 
-    private val historyRepo = HistoryRepository(AppDatabase.getDatabase(app))
-    private val settings = SettingsDataStore(app)
+    private val storage: Storage = (app as AERONApplication).storage
     private val sessionStore = SessionDataStore(app)
 
     /** Single source of truth for tab/session/navigation state (Rust-owned). */
@@ -85,8 +82,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     init {
         tabManager.events = this
-        viewModelScope.launch {
-            settings.searchEngineId.collect { _searchEngineId.value = it }
+        viewModelScope.launch(Dispatchers.IO) {
+            _searchEngineId.value = storage.getSetting("search_engine") ?: "google"
         }
         // Restore the previous session on a background thread, then reveal the UI.
         // We deliberately do NOT mirror a default tab first — that would flash a
@@ -272,13 +269,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         if (!tab.isIncognito) {
             viewModelScope.launch(Dispatchers.IO) {
-                historyRepo.insert(
-                    HistoryEntity(
-                        url = url,
-                        title = tab.title,
-                        visitTime = System.currentTimeMillis(),
-                    )
-                )
+                storage.addVisit(url, tab.title, System.currentTimeMillis())
             }
         }
     }
@@ -296,5 +287,6 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         canGoForward.value = tabManager.canGoForward(id)
     }
 
-    private fun currentSearchEngineId(): String = _searchEngineId.value
+    private fun currentSearchEngineId(): String =
+        storage.getSetting("search_engine") ?: _searchEngineId.value
 }

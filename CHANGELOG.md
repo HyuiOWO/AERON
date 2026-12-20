@@ -3,6 +3,53 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.4] — Lưu trữ sang Rust (giai đoạn 3)
+
+Chuyển toàn bộ lưu trữ (lịch sử, dấu trang + thư mục, cài đặt, danh sách trắng
+chặn quảng cáo) sang Rust (`core/src/storage.rs`, SQLite bundled qua `rusqlite`)
+và xoá hoàn toàn lớp dữ liệu Android (Room + KSP/kapt, DataStore, Gson). Kotlin
+chỉ còn 4 ViewModel mỏng gọi FFI. Cùng hành vi người dùng với v0.5.3; dữ liệu
+cũ (file `aeron.db` của Room) được giữ nguyên, không bao giờ xoá.
+
+### Rust (`core/`)
+- Module `storage`: struct `Storage` (interface UniFFI), bọc `Connection` trong
+  `Arc<Mutex<>>` để an toàn luồng qua FFI. Giữ nguyên schema Room:
+  `history(id,url,title,visit_time)` ORDER BY `visit_time` DESC,
+  `bookmarks(url PK,title,created_time)` ORDER BY `created_time` DESC.
+- Mở lại chính file `aeron.db` cũ của Room → migration tại chỗ, không mất dữ liệu.
+- An toàn tuyệt đối với DB hỏng: sao lưu `aeron.db.bak` khi DB hợp lệ; nếu DB
+  chính thiếu/hỏng thì khôi phục từ `.bak`; nếu vẫn hỏng thì tạo DB mới; cuối
+  cùng là DB in-memory — **không bao giờ crash** vì dữ liệu hỏng.
+- API UDL: `add_visit`, `recent_history`, `search_history`, `delete_history`,
+  `clear_history(older_than_ms)`, `add_bookmark`/`remove_bookmark`/`is_bookmarked`/
+  `list_bookmarks`/`search_bookmarks`/`toggle_bookmark`, `get_setting`/`set_setting`,
+  `add_to_whitelist`/`remove_from_whitelist`/`is_whitelisted`/`list_whitelist`,
+  `export_json`/`import_json`. Thêm `rusqlite` (feature `bundled`) vào `Cargo.toml`.
+- Test `core/tests/storage_test.rs`: migration DB Room cũ giữ dữ liệu, DB rỗng,
+  DB hỏng khôi phục từ `.bak` (không panic), round-trip `export/import_json`.
+
+### Kotlin (`app/`)
+- Xoá `data/db/*` (Room: `AppDatabase`/`*Dao`/`@Entity`), `data/repository/*`
+  (`HistoryRepository`/`BookmarkRepository`), `data/settings/SettingsDataStore`
+  (DataStore). Chỉ giữ `data/entity/*` (data class thuần) và
+  `data/session/SessionDataStore` (chỉ là file IO, JSON do Rust sinh).
+- Thêm `StorageManager` (object façade, build `Storage` một lần từ thư mục DB)
+  và `AERONApplication` giữ `storage` + `session`.
+- 4 ViewModel mỏng: `HistoryViewModel`/`BookmarkViewModel`/`SettingsViewModel`/
+  `AdblockViewModel` chỉ gọi FFI rồi đẩy vào `StateFlow`; không còn logic lưu trữ.
+- `AdblockManager`/`BrowserViewModel` dùng `Storage` thay DataStore; danh sách
+  trắng chặn quảng cáo bây giờ được lưu bền (từng chỉ nằm trong RAM).
+
+### Build / Gradle
+- Xoá `kapt`, `room-runtime`/`room-ktx`/`room-compiler`, `datastore-preferences`,
+  `gson` khỏi `app/build.gradle.kts`.
+- Bump version `0.5.4` (versionCode 10).
+
+> ⚠️ **Chưa test trên thiết bị thật**: migration DB Room cũ, recovery `.bak`,
+> export/import JSON, và dấu trang/thiết lập bền vững chỉ được xác nhận qua
+> test Rust + build CI. Cần bàn tay người dùng cài APK v0.5.4 lên thiết bị đã
+> có dữ liệu v0.5.3 để xác nhận lịch sử/dấu trang còn nguyên.
+
 ## [0.5.3] — Dọn kỹ thuật (RwLock engine, không deadlock, UI không nhấp nháy)
 
 Dọn dẹp lõi trước giai đoạn 3: làm cho engine chặn quảng cáo an toàn luồng và

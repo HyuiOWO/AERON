@@ -49,6 +49,12 @@ url = "2"
 # kept Gson-compatible so previously-saved sessions restore without migration.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# SQLite storage (history, bookmarks, settings, adblock whitelist). The
+# `bundled` feature compiles SQLite from source so we depend on no system
+# libsqlite — required for cross-compiling to Android via `cargo ndk`. Only
+# crates using `rustls` are allowed (AGENTS.md §4); rusqlite bundled pulls no
+# OpenSSL.
+rusqlite = { version = "0.31", features = ["bundled"] }
 # Pinned because `rmp-serde` 0.15.x (pulled in by uniffi 0.27) calls
 # `rmp::decode::read_data_*` helpers that were *removed* in rmp 0.8.12+.
 # rmp-serde 0.15.5 was built against rmp 0.8.11, which still exports them.

@@ -57,6 +57,11 @@ pub use crate::session::{BackAction, BrowserSession, TabState};
 mod url;
 pub use crate::url::SearchEngine;
 
+// Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
+// backed by rusqlite. Replaces the old Android Room / DataStore layer.
+mod storage;
+pub use crate::storage::{BookmarkRow, HistoryRow, Storage};
+
 /// Result of evaluating a single network request.
 ///
 /// Mirrors the UniFFI `BlockerResult` dictionary declared in `aeron_core.udl`.

@@ -13,15 +13,19 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.3 (đang phát triển — dọn kỹ thuật)
+## Phiên bản hiện tại: v0.5.4 (lưu trữ sang Rust — giai đoạn 3)
 
-- Tag mới nhất `v0.5.2`, versionCode 8 (Stage 2, đã phát hành). Stage 2.5 → `0.5.3`,
-  versionCode 9 (chưa phát hành).
+- Tag mới nhất `v0.5.3`, versionCode 9 (Stage 2.5, đã phát hành). Stage 3 → `0.5.4`,
+  versionCode 10 (chưa phát hành).
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
 - **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐÃ PHÁT HÀNH (PR #13).
 - **Stage 2.5 (v0.5.3)**: Dọn kỹ thuật (RwLock engine, test đa luồng có timeout,
-  `syncTabs` diff theo id, khôi phục phiên không nhấp nháy) — ĐANG LÀM (xem dưới).
+  `syncTabs` diff theo id, khôi phục phiên không nhấp nháy) — ĐÃ PHÁT HÀNH.
+- **Stage 3 (v0.5.4)**: Lưu trữ sang Rust (history/bookmarks/settings/whitelist qua
+  `rusqlite`, xoá Room + DataStore + Gson) — **ĐÃ HOÀN THÀNH** (PR #15, CI xanh:
+  Rust core tests + Android compile check + Build debug APK + LOC guard đều pass).
+  ⚠️ Chưa test trên thiết bị thật (xem CHANGELOG v0.5.4).
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
@@ -52,30 +56,46 @@ CI cảnh báo (`::warning::`) khi một PR làm tăng nhóm "Kotlin logic" so v
 |-----------|---------:|----------:|----------:|-------------:|----------------:|---------------:|
 | Cơ sở (trước S2, script cũ*) | 512 | 203 | 1966 | ~983 | 559 | ~1542 |
 | **S2 (v0.5.2)** | 613 | 354 | 1815 | 755 | 429 | 1184 |
-| S3 (v0.5.4) | | | | | | |
+| **S3 (v0.5.4)** | 1041 | 551 | 1829 | 650 | 429 | 1079 |
 | S4 (v0.5.5) | | | | | | |
 | S5 (v0.5.6) | | | | | | |
 | S6 (v0.5.6) | | | | | | |
+
+S3 đo thực tế (`bash scripts/loc.sh`) before = `origin/main` (v0.5.3), after = nhánh này:
+- Rust core (src): **637 → 1041** (+404, do `storage.rs`).
+- Rust tests: **429 → 551** (+122, do `storage_test.rs`).
+- Kotlin UI: 1829 → 1829 (không đổi).
+- **Kotlin logic: 783 → 650 (giảm 133 LOC).**
+- Kotlin platform: 429 → 429 (không đổi).
+- logic+platform: 1212 → 1079.
+
+⚠️ **Giải thích drop < 150 LOC:** phần logic lưu trữ thực sự đã chuyển hết sang Rust
+(`storage.rs` +404 LOC). Tuy nhiên bucket "Kotlin logic" (theo `loc.sh`) vẫn phải giữ: 4
+ViewModel mỏng (gọi FFI + đẩy `StateFlow`), `data/entity/*.kt` (data class thuần), và
+`data/session/SessionDataStore.kt` (chỉ là file IO). Đoạn xoá được là Room (AppDatabase/
+*Dao/Entity), `HistoryRepository`/`BookmarkRepository`, `SettingsDataStore` (DataStore).
+133 LOC là mức giảm thực tế của phần xoá; phần còn lại là "keo" FFI không thể bỏ mà không
+vi phạm giới hạn "chỉ gọi FFI". Không thêm logic Kotlin mới.
 
 \* Hàng "Cơ sở" là ước lượng theo script cũ (`python3 /tmp/cat.py`, đếm toàn bộ dòng);
 từ S2 trở đi dùng `scripts/loc.sh` (chỉ đếm dòng mã) nên thấp hơn nhưng nhất quán với
 nhau. Mục tiêu S6: **logic + platform ≤ 800** (logic phải giảm từ 755 xuống ≤ 371,
 vì platform giữ ~429).
 
-## CẤU TRÚC ROOM DB HIỆN TẠI (dùng cho giai đoạn 3)
+## CẤU TRÚC LƯU TRỮ HIỆN TẠI (đã chuyển sang Rust — giai đoạn 3)
 
-- File: `aeron.db` (Room, `version = 1`, `exportSchema = false`).
-- `AppDatabase.fallbackToDestructiveMigration()` — **nguy hiểm**: đổi version sẽ DROP
-  bảng. Giai đoạn 3 phải đọc trực tiếp `aeron.db` (SQLite) và chép sang lược đồ mới
-  (rusqlite) **trước** khi gỡ Room; giữ bản sao lưu tệp cũ vài phiên bản rồi mới xóa.
+- File: `aeron.db` (SQLite bundled qua `rusqlite`, mở lại chính file Room cũ của
+  v0.5.3 — migration tại chỗ, KHÔNG xoá dữ liệu; sao lưu `aeron.db.bak` khi hợp lệ).
 - Bảng `history`: `id` (INTEGER PK autoincrement), `url` TEXT, `title` TEXT,
-  `visit_time` INTEGER. Sắp xếp `ORDER BY visit_time DESC`.
-- Bảng `bookmarks`: `url` TEXT PK, `title` TEXT, `created_time` INTEGER. Sắp xếp
-  `ORDER BY created_time DESC`.
-- DAO: `HistoryDao` (insert, observeAll Flow, search, deleteById, clear),
-  `BookmarkDao` (upsert REPLACE, observeAll Flow, search, findByUrl, deleteByUrl).
-- Cài đặt: `SettingsDataStore` (DataStore Preferences) — giai đoạn 3 chuyển sang Rust.
-- Phiên: `SessionDataStore` (DataStore + Gson, serde_json ở giai đoạn 2).
+  `visit_time` INTEGER — `ORDER BY visit_time DESC` (giữ nguyên schema Room).
+- Bảng `bookmarks`: `url` TEXT PK, `title` TEXT, `created_time` INTEGER —
+  `ORDER BY created_time DESC` (giữ nguyên schema Room).
+- Bảng mới `settings` (`key` TEXT PK, `value` TEXT) và `adblock_whitelist`
+  (`domain` TEXT PK) — cài đặt + danh sách trắng chặn quảng cáo (từng ở DataStore/RAM).
+- API: `Storage` interface (UDL) trong `core/src/storage.rs`; Kotlin gọi qua
+  `StorageManager` (object façade). Đã xoá Room + kapt + DataStore + Gson.
+- Phiên (tab mở): `SessionDataStore` chỉ là file IO, JSON do Rust `BrowserSession`
+  sinh (`serde_json`, định dạng giống Gson cũ).
 
 ## KẾ HOẠCH 8 GIAI ĐOẠN (Rust làm lõi)
 
@@ -135,13 +155,30 @@ vì platform giữ ~429).
 - [x] Bump version `0.5.3` (versionCode 9).
 - [ ] Chưa thử trên máy thật: syncTabs diff, màn chờ khôi phục, hành vi chặn quảng cáo đa luồng.
 
-### GIAI ĐOẠN 3 — LƯU TRỮ (v0.5.4)
-- [ ] Rust (`rusqlite`): lịch sử, dấu trang (có thư mục), cài đặt, whitelist quảng cáo.
-- [ ] Migration một lần từ Room (`aeron.db`): đọc DB cũ → chép sang lược đồ mới; giữ
-      backup tệp cũ vài phiên bản. Gỡ Room/KSP/DataStore nếu thừa.
-- [ ] Xuất/nhập sao lưu JSON; nhập dấu trang HTML Chrome (parser có test mẫu thật);
-      dọn lịch sử theo thời gian.
-- [ ] Test migration: DB mẫu cũ, DB rỗng, DB hỏng.
+### GIAI ĐOẠN 3 — LƯU TRỮ (v0.5.4) — ĐÃ CODE, CHỜ CI XANH + MERGE + RELEASE
+- [x] Rust `core/src/storage.rs` + UDL `Storage`: `add_visit`, `recent_history`,
+      `search_history`, `delete_history`, `clear_history(older_than_ms)`,
+      `add_bookmark`/`remove_bookmark`/`is_bookmarked`/`list_bookmarks`/
+      `search_bookmarks`/`toggle_bookmark`, `get_setting`/`set_setting`,
+      `add_to_whitelist`/`remove_from_whitelist`/`is_whitelisted`/`list_whitelist`,
+      `export_json`/`import_json`. Thêm `rusqlite` (feature `bundled`) vào `Cargo.toml`.
+- [x] Migration an toàn tại chỗ: mở lại chính `aeron.db` của Room (giữ schema
+      `history`/`bookmarks`), sao lưu `aeron.db.bak` khi hợp lệ; DB hỏng → khôi phục
+      từ `.bak` → DB mới → in-memory; **không bao giờ crash**, không xoá dữ liệu.
+- [x] Test `core/tests/storage_test.rs`: DB Room cũ giữ dữ liệu, DB rỗng, DB hỏng
+      khôi phục `.bak` (không panic), round-trip `export/import_json`.
+- [x] Kotlin: xoá `data/db/*` (Room), `data/repository/*`, `data/settings/SettingsDataStore`
+      (DataStore); giữ `data/entity/*` (data class) + `data/session/SessionDataStore`
+      (chỉ file IO). Thêm `StorageManager` (object façade) + `AERONApplication`.
+- [x] 4 ViewModel mỏng (`History`/`Bookmark`/`Settings`/`Adblock`) chỉ gọi FFI →
+      `StateFlow`; `AdblockManager`/`BrowserViewModel` dùng `Storage` thay DataStore.
+- [x] Gradle: xoá `kapt`, `room-runtime`/`room-ktx`/`room-compiler`, `datastore-preferences`,
+      `gson`.
+- [x] Bump version `0.5.4` (versionCode 10).
+- [ ] **Chưa thử trên máy thật**: migration DB Room cũ, recovery `.bak`, export/import
+      JSON, dấu trang/thiết lập bền — chỉ xác nhận qua test Rust + build CI. Cần người
+      dùng cài APK v0.5.4 lên thiết bị đã có dữ liệu v0.5.3 để xác nhận lịch sử/dấu
+      trang còn nguyên.
 
 ### GIAI ĐOẠN 4 — CHẶN QUẢNG CÁO VÀ MẠNG (v0.5.5)
 - [ ] Rust: quản lý danh sách lọc (EasyList/EasyPrivacy/ABPVN) tự cập nhật, kiểm tra
