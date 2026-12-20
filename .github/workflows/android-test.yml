@@ -233,9 +233,14 @@ jobs:
             echo '```'
             grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|BUILD FAILED" /tmp/gradle_compile.log | tail -60 || true
             echo '```'
-            echo "=== GENERATED uniffi bindings: does Storage.kt contain the new symbols? ==="
+            echo "=== GENERATED uniffi bindings: exact names ==="
             echo '```'
-            grep -rnE "StorageError|migrateSettingsFromV0_5_3|fun migrate|enum class StorageError|class StorageError" app/src/main/kotlin/uniffi/aeron_core/ 2>/dev/null | head -40 || echo "NO uniffi bindings dir present!"
+            echo "--- migrate method ---"
+            grep -n "migrate" app/src/main/kotlin/uniffi/aeron_core/uniffi/aeron_core/aeron_core.kt 2>/dev/null | head -10 || echo "no migrate"
+            echo "--- StorageException class ---"
+            grep -n "class StorageException\|StorageException(" app/src/main/kotlin/uniffi/aeron_core/uniffi/aeron_core/aeron_core.kt 2>/dev/null | head -10 || echo "no StorageException"
+            echo "--- Storage class method signatures (sample) ---"
+            grep -nE "fun |interface Storage|class Storage" app/src/main/kotlin/uniffi/aeron_core/uniffi/aeron_core/aeron_core.kt 2>/dev/null | grep -i "migrate\|fun migrate" | head
             echo '```'
           } | gh pr comment 16 --body-file - || true
 
