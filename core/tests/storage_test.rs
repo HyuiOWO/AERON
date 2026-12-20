@@ -9,7 +9,7 @@
 //! (no Android needed). Every test exercises real file I/O under a temp dir.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 use uniffi_aeron_core::{BookmarkRow, HistoryRow, Storage};
@@ -28,7 +28,7 @@ fn temp_dir(label: &str) -> PathBuf {
 
 /// Write a legacy Room-shaped database (history + bookmarks tables) with sample
 /// rows, mimicking what an older AERON release stored in `aeron.db`.
-fn write_legacy_db(dir: &PathBuf) {
+fn write_legacy_db(dir: &Path) {
     let conn = rusqlite::Connection::open(dir.join("aeron.db")).expect("open legacy db");
     conn.execute_batch(
         "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY);
