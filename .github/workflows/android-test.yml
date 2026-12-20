@@ -77,7 +77,7 @@ jobs:
           # DEBUG: re-emit clippy warning/error lines as workflow annotations so
           # they are readable via the check-runs annotations API even when the
           # raw log blob is unreachable from the sandbox. Remove after debugging.
-          grep -nE "warning:|error\[" /tmp/clippy.log | head -80 | while IFS= read -r line; do
+          grep -nE "warning:|error:" /tmp/clippy.log | head -80 | while IFS= read -r line; do
             echo "::error ::CLIPPY: ${line}"
           done || true
 
