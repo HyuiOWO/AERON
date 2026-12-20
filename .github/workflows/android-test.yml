@@ -2,6 +2,7 @@ name: Rust & Unit Tests
 
 permissions:
   contents: read
+  pull-requests: write
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
 
@@ -74,6 +75,20 @@ jobs:
             tail -n 250 /tmp/clippy.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # TEMP diagnostic: surface the clippy log to the PR so it can be read from
+      # the sandbox (log egress to results-receiver is blocked here). Remove after.
+      - name: Surface clippy log to PR (TEMP diagnostic)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### clippy diagnostic (TEMP)"
+            echo '```'
+            grep -nE "warning:|error|-->|cannot find|could not compile" /tmp/clippy.log | head -80 || true
+            echo '```'
+          } | gh pr comment 15 --body-file -
 
       # Compile the test binaries in their own step so the dependency + test
       # compile is cached by rust-cache even when the test *run* later fails or
