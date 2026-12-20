@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
+import uniffi.aeron_core.AdblockEngine
 
 /**
  * Android-side façade over the Rust [AdblockEngine]. Acts as a singleton object
