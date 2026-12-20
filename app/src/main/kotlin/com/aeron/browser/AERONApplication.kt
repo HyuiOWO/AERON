@@ -7,6 +7,7 @@ import com.aeron.browser.browser.TabWebViewManager
 import com.aeron.browser.data.session.SessionDataStore
 import com.aeron.browser.data.session.SessionMigration
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import uniffi.aeron_core.Storage
 import java.io.File
@@ -49,7 +50,7 @@ class AERONApplication : Application() {
         // exact v0.5.3 keys into the Rust `settings` table + whitelist.
         val oldSettingsPb =
             File(filesDir, "datastore/aeron_settings.preferences_pb").absolutePath
-        launch(Dispatchers.IO) {
+        GlobalScope.launch(Dispatchers.IO) {
             storage.migrateSettingsFromV0_5_3(oldSettingsPb)
         }
         // Session: copy the old DataStore session blob into the new session file

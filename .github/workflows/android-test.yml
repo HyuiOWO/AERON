@@ -206,6 +206,8 @@ jobs:
 
       - name: Report gradle log to job summary
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           {
             echo "### Host lib build errors"
@@ -225,6 +227,13 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # DEBUG: post gradle compile errors to the PR (raw logs blocked here).
+          {
+            echo "GRADLE COMPILE ERRORS (debug):"
+            echo '```'
+            grep -nE "e:|error:|Unresolved|Type mismatch|Expecting|None of the following|Exception|BUILD FAILED" /tmp/gradle_compile.log | tail -60 || true
+            echo '```'
+          } | gh pr comment 16 --body-file - || true
 
   loc:
     name: LOC report & Kotlin-logic budget guard
