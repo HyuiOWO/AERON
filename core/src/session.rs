@@ -519,6 +519,7 @@ fn now_ms() -> i64 {
 /// A single user / WebView / system event — the only input to `dispatch`.
 /// In UDL mode the `[Enum] interface` declaration generates named-field access,
 /// so every variant must be struct-style with the same field names as the UDL.
+#[derive(Debug, Clone)]
 pub enum Action {
     Navigate { input: String, engine_id: String },
     Submit { input: String, engine_id: String },
@@ -532,6 +533,7 @@ pub enum Action {
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
+#[derive(Debug, Clone)]
 pub enum Effect {
     LoadUrl { url: String },
     GoBack,
@@ -542,6 +544,7 @@ pub enum Effect {
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
 /// navigation logic of its own.
+#[derive(Debug, Clone)]
 pub struct UiState {
     pub tabs: Vec<TabState>,
     pub selected_tab_id: String,
@@ -553,6 +556,7 @@ pub struct UiState {
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
+#[derive(Debug, Clone)]
 pub struct Update {
     pub state: UiState,
     pub effects: Vec<Effect>,
