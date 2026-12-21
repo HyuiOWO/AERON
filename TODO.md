@@ -13,10 +13,10 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.4 (lưu trữ sang Rust — giai đoạn 3)
+## Phiên bản hiện tại: v0.5.5 (data-loss migrations — Phần A)
 
-- Tag mới nhất `v0.5.3`, versionCode 9 (Stage 2.5, đã phát hành). Stage 3 → `0.5.4`,
-  versionCode 10 (chưa phát hành).
+- Tag mới nhất `v0.5.4`, versionCode 10 (Stage 3, đã phát hành). Phần A → `0.5.5`,
+  versionCode 11 (chưa phát hành).
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
 - **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐÃ PHÁT HÀNH (PR #13).
@@ -26,6 +26,12 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
   `rusqlite`, xoá Room + DataStore + Gson) — **ĐÃ HOÀN THÀNH** (PR #15, CI xanh:
   Rust core tests + Android compile check + Build debug APK + LOC guard đều pass).
   ⚠️ Chưa test trên thiết bị thật (xem CHANGELOG v0.5.4).
+- **Phần A (v0.5.5)**: Migration chống mất dữ liệu (cài đặt + phiên từ v0.5.3 sang
+  lớp Rust) — **ĐÃ CODE, CHỜ CI XANH + MERGE + RELEASE** (PR #16).
+  ⚠️ Chỉ kiểm thử bằng mẫu tự tạo (protobuf/DataStore giả lập), **CHƯA thử trên máy
+  thật** (xem CHANGELOG v0.5.5).
+- **Phần B (chuyển thêm logic sang Rust)**: **DỜI SANG v0.5.6** — không làm trong
+  PR #16 này.
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
@@ -180,7 +186,7 @@ vì platform giữ ~429).
       dùng cài APK v0.5.4 lên thiết bị đã có dữ liệu v0.5.3 để xác nhận lịch sử/dấu
       trang còn nguyên.
 
-### GIAI ĐOẠN 4 — CHẶN QUẢNG CÁO VÀ MẠNG (v0.5.5)
+### GIAI ĐOẠN 4 — CHẶN QUẢNG CÁO VÀ MẠNG (sau v0.5.5)
 - [ ] Rust: quản lý danh sách lọc (EasyList/EasyPrivacy/ABPVN) tự cập nhật, kiểm tra
       hợp lệ, cache engine trên đĩa, đếm quảng cáo theo trang, đoán loại tài nguyên,
       cosmetic filtering (trả CSS để Kotlin tiêm).
