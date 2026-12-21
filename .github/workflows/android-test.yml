@@ -4,6 +4,8 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
+  # TEMP: allow the Part-B diagnostic step to post rust/clippy/test logs to the PR.
+  pull-requests: write
 
 on:
   push:
@@ -50,8 +52,12 @@ jobs:
 
       - name: Format (auto-fix + check)
         run: |
-          cargo fmt --all
-          cargo fmt --all --check
+          set -o pipefail
+          # TEMP: tee to /tmp/fmt.log so the Part-B diagnostic can surface a
+          # rustfmt parse failure (exit 101). The `|| true` keeps the step's
+          # exit code from the auto-fix step so the job still fails on bad fmt.
+          cargo fmt --all 2>&1 | tee /tmp/fmt.log || true
+          cargo fmt --all --check 2>&1 | tee -a /tmp/fmt.log
 
       # Lint our own code under `-D warnings`. The UniFFI-generated scaffolding
       # (included via `include_scaffolding!`) trips several `clippy::all` lints
@@ -110,6 +116,21 @@ jobs:
             exit 1
           fi
           exit $rc
+
+      # TEMPORARY DIAGNOSTIC (Part B): post rust/clippy/test logs to the PR so a
+      # real compile/fmt/clippy error is readable from here. Remove before green.
+      - name: Post Rust diagnostics to PR (TEMP)
+        if: failure() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "## Rust job diagnostics ($(date -u))"
+            echo "### fmt.log"; echo '```'; tail -n 180 /tmp/fmt.log 2>/dev/null; echo '```'
+            echo "### clippy.log (tail)"; echo '```'; tail -n 180 /tmp/clippy.log 2>/dev/null; echo '```'
+            echo "### test.log (tail)"; echo '```'; tail -n 180 /tmp/test.log 2>/dev/null; echo '```'
+          } | gh pr comment "${{ github.event.pull_request.number }}" --body-file -
 
   android-compile:
     name: Android compile check
@@ -228,6 +249,20 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # TEMPORARY DIAGNOSTIC (Part B): post host-build + gradle logs to the PR so
+      # a real Kotlin/UniFFI binding error is readable from here. Remove before green.
+      - name: Post Android-compile diagnostics to PR (TEMP)
+        if: failure() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "## Android-compile job diagnostics ($(date -u))"
+            echo "### hostbuild.log (tail)"; echo '```'; tail -n 180 /tmp/hostbuild.log 2>/dev/null; echo '```'
+            echo "### gradle_compile.log (tail)"; echo '```'; tail -n 180 /tmp/gradle_compile.log 2>/dev/null; echo '```'
+          } | gh pr comment "${{ github.event.pull_request.number }}" --body-file -
 
   loc:
     name: LOC report & Kotlin-logic budget guard
