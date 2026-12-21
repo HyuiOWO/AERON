@@ -425,15 +425,15 @@ impl BrowserSession {
     pub fn dispatch(&self, action: Action) -> Update {
         let mut effects: Vec<Effect> = Vec::new();
         match action {
-            Action::Navigate(input, engine_id) => {
+            Action::Navigate { input, engine_id } => {
                 let id = self.selected_tab_id();
                 let url = self.navigate(id, input, engine_id);
-                effects.push(Effect::LoadUrl(url));
+                effects.push(Effect::LoadUrl { url });
             }
-            Action::Submit(input, engine_id) => {
+            Action::Submit { input, engine_id } => {
                 let id = self.selected_tab_id();
                 let url = self.navigate(id, input, engine_id);
-                effects.push(Effect::LoadUrl(url));
+                effects.push(Effect::LoadUrl { url });
             }
             Action::Back => {
                 if self.can_go_back_active() {
@@ -442,16 +442,16 @@ impl BrowserSession {
             }
             Action::Forward => effects.push(Effect::GoForward),
             Action::Reload => effects.push(Effect::Reload),
-            Action::NewTab(incognito) => {
+            Action::NewTab { incognito } => {
                 self.new_tab(incognito);
             }
-            Action::CloseTab(id) => {
+            Action::CloseTab { id } => {
                 self.close_tab(id);
             }
-            Action::SwitchTab(id) => {
+            Action::SwitchTab { id } => {
                 self.select_tab(id);
             }
-            Action::PageFinished(url, title, incognito) => {
+            Action::PageFinished { url, title, incognito } => {
                 if !incognito {
                     let now = now_ms();
                     let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
@@ -516,21 +516,23 @@ fn now_ms() -> i64 {
 // E0119 — same as the existing flat `BackAction` enum).
 
 /// A single user / WebView / system event — the only input to `dispatch`.
+/// In UDL mode the `[Enum] interface` declaration generates named-field access,
+/// so every variant must be struct-style with the same field names as the UDL.
 pub enum Action {
-    Navigate(String, String),
-    Submit(String, String),
+    Navigate { input: String, engine_id: String },
+    Submit { input: String, engine_id: String },
     Back,
     Forward,
     Reload,
-    NewTab(bool),
-    CloseTab(String),
-    SwitchTab(String),
-    PageFinished(String, String, bool),
+    NewTab { incognito: bool },
+    CloseTab { id: String },
+    SwitchTab { id: String },
+    PageFinished { url: String, title: String, incognito: bool },
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
 pub enum Effect {
-    LoadUrl(String),
+    LoadUrl { url: String },
     GoBack,
     GoForward,
     Reload,
@@ -569,13 +571,13 @@ mod tests {
     #[test]
     fn dispatch_new_tab_switch_close() {
         let s = BrowserSession::new();
-        let u1 = s.dispatch(Action::NewTab(false));
+        let u1 = s.dispatch(Action::NewTab { incognito: false });
         assert_eq!(u1.state.tabs.len(), 2, "default + new tab");
         let new_id = u1.state.selected_tab_id.clone();
         assert_eq!(new_id, u1.state.tabs[1].id);
-        let u2 = s.dispatch(Action::SwitchTab(u1.state.tabs[0].id.clone()));
+        let u2 = s.dispatch(Action::SwitchTab { id: u1.state.tabs[0].id.clone() });
         assert_eq!(u2.state.selected_tab_id, u1.state.tabs[0].id);
-        let u3 = s.dispatch(Action::CloseTab(new_id));
+        let u3 = s.dispatch(Action::CloseTab { id: new_id });
         assert_eq!(u3.state.tabs.len(), 1);
         assert_eq!(u3.state.selected_tab_id, u1.state.tabs[0].id);
     }
@@ -583,10 +585,13 @@ mod tests {
     #[test]
     fn dispatch_navigate_emits_load_url() {
         let s = BrowserSession::new();
-        let u = s.dispatch(Action::Navigate("example.com".to_string(), "google".to_string()));
+        let u = s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
         assert_eq!(u.effects.len(), 1);
         match &u.effects[0] {
-            Effect::LoadUrl(url) => assert!(url.starts_with("http"), "got {url}"),
+            Effect::LoadUrl { url } => assert!(url.starts_with("http"), "got {url}"),
             other => panic!("expected LoadUrl, got {other:?}"),
         }
         assert!(!u.state.on_home);
@@ -606,15 +611,15 @@ mod tests {
         let dir = temp_db_dir();
         let storage = Storage::new(dir.to_string_lossy().to_string()).expect("storage");
         s.set_storage(storage);
-        s.dispatch(Action::Navigate(
-            "https://example.com".to_string(),
-            "google".to_string(),
-        ));
-        s.dispatch(Action::PageFinished(
-            "https://example.com".to_string(),
-            "Example".to_string(),
-            false,
-        ));
+        s.dispatch(Action::Navigate {
+            input: "https://example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        s.dispatch(Action::PageFinished {
+            url: "https://example.com".to_string(),
+            title: "Example".to_string(),
+            incognito: false,
+        });
         let guard = s.storage.lock().expect("lock");
         let hist = guard.as_ref().expect("storage set").recent_history();
         assert_eq!(hist.len(), 1, "one history row written in Rust");
