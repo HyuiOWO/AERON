@@ -234,7 +234,7 @@ impl AdblockEngine {
             Err(_) => return false,
         };
         let rules: Vec<String> = text
-            .line_sequence()
+            .lines()
             .map(|l| l.trim().to_string())
             .filter(|l| !l.is_empty() && !l.starts_with('!'))
             .collect();
