@@ -140,6 +140,23 @@ jobs:
           # on every build, so no separate `uniffi-bindgen` CLI step is needed.
           cargo build 2>&1 | tee /tmp/hostbuild.log
 
+      # TEMPORARY DIAGNOSTIC (Part B): UniFFI mangles Rust snake_case names with
+      # digits/underscores when it emits Kotlin (e.g. migrate_..._0_5_3 ->
+      # migrateSettingsFromV053, [Error] enum -> ...Exception). Dump the exact
+      # generated Kotlin symbol names to the job summary so a mismatch is visible
+      # here instead of only as a Kotlin compile failure. Remove when Part B lands.
+      - name: Dump generated UniFFI binding names (diagnostic)
+        if: always()
+        run: |
+          {
+            echo "### Generated UniFFI Kotlin bindings (names actually emitted by uniffi-bindgen)"
+            echo '```'
+            grep -nE "fun |class |object |sealed class |interface |enum class " \
+              app/src/main/kotlin/uniffi/aeron_core/uniffi/aeron_core/aeron_core.kt 2>/dev/null \
+              | head -240 || echo "bindings not found"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install Gradle
         run: |
           curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
