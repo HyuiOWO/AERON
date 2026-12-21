@@ -12,6 +12,7 @@
 //! may arrive on background threads). No method panics: a poisoned lock is
 //! recovered and out-of-range accesses fall back to safe defaults.
 
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -116,7 +117,7 @@ pub struct BrowserSession {
     /// Optional `Storage` handle, set once via [`BrowserSession::set_storage`]
     /// so the session can write history on `PageFinished` without Kotlin
     /// round-tripping through the FFI on every finished page load.
-    storage: Mutex<Option<Storage>>,
+    storage: Mutex<Option<Arc<Storage>>>,
 }
 
 impl BrowserSession {
@@ -390,7 +391,7 @@ impl BrowserSession {
     /// Hand the session a `Storage` handle so it can record history on
     /// `PageFinished` (see [`BrowserSession::dispatch`]) without Kotlin
     /// round-tripping through the FFI on every finished page.
-    pub fn set_storage(&self, storage: Storage) {
+    pub fn set_storage(&self, storage: Arc<Storage>) {
         let mut g = self.storage.lock().unwrap_or_else(|e| e.into_inner());
         *g = Some(storage);
     }
@@ -610,7 +611,7 @@ mod tests {
         let s = BrowserSession::new();
         let dir = temp_db_dir();
         let storage = Storage::new(dir.to_string_lossy().to_string()).expect("storage");
-        s.set_storage(storage);
+        s.set_storage(Arc::new(storage));
         s.dispatch(Action::Navigate {
             input: "https://example.com".to_string(),
             engine_id: "google".to_string(),
