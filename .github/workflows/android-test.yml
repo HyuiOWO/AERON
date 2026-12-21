@@ -4,8 +4,6 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
-  # TEMP Part B: allow the diagnostic step to post rust/clippy/test logs to PR.
-  pull-requests: write
 
 on:
   push:
@@ -53,10 +51,8 @@ jobs:
       - name: Format (auto-fix + check)
         run: |
           set -o pipefail
-          # TEMP: tee to /tmp/fmt.log so the Part-B diagnostic can surface a
-          # rustfmt parse failure (exit 101).
-          cargo fmt --all 2>&1 | tee /tmp/fmt.log || true
-          cargo fmt --all --check 2>&1 | tee -a /tmp/fmt.log
+          cargo fmt --all 2>&1 || true
+          cargo fmt --all --check
 
       # Lint our own code under `-D warnings`. The UniFFI-generated scaffolding
       # (included via `include_scaffolding!`) trips several `clippy::all` lints
@@ -116,20 +112,6 @@ jobs:
           fi
           exit $rc
 
-      # TEMPORARY DIAGNOSTIC (Part B): post rust/clippy/test logs to the PR.
-      - name: Post Rust diagnostics to PR (TEMP)
-        if: failure() && github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          {
-            echo "## Rust job diagnostics ($(date -u))"
-            echo "### fmt.log"; echo '```'; tail -n 180 /tmp/fmt.log 2>/dev/null; echo '```'
-            echo "### clippy.log (tail)"; echo '```'; tail -n 180 /tmp/clippy.log 2>/dev/null; echo '```'
-            echo "### test.log (tail)"; echo '```'; tail -n 180 /tmp/test.log 2>/dev/null; echo '```'
-          } | gh pr comment "${{ github.event.pull_request.number }}" --body-file -
-
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
@@ -158,21 +140,6 @@ jobs:
           # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
           # on every build, so no separate `uniffi-bindgen` CLI step is needed.
           cargo build 2>&1 | tee /tmp/hostbuild.log
-
-      # TEMPORARY DIAGNOSTIC (Part B): dump the exact generated UniFFI Kotlin
-      # binding names (Action/Effect/UiState/Update) so name-mangling is visible
-      # before the Kotlin build fails. Remove when Part B lands.
-      - name: Dump generated UniFFI binding names (diagnostic)
-        if: always()
-        run: |
-          {
-            echo "### Generated UniFFI Kotlin bindings (names actually emitted)"
-            echo '```'
-            grep -nE "class |object |sealed|interface |fun |data class |enum " \
-              app/src/main/kotlin/uniffi/aeron_core/**/*.kt 2>/dev/null \
-              | grep -iE "action|effect|uistate|update|dispatch" | head -120 || echo "bindings not found"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Gradle
         run: |
@@ -245,19 +212,6 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # TEMPORARY DIAGNOSTIC (Part B): post host-build + gradle logs to the PR.
-      - name: Post Android-compile diagnostics to PR (TEMP)
-        if: failure() && github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          {
-            echo "## Android-compile job diagnostics ($(date -u))"
-            echo "### hostbuild.log (tail)"; echo '```'; tail -n 180 /tmp/hostbuild.log 2>/dev/null; echo '```'
-            echo "### gradle_compile.log (tail)"; echo '```'; tail -n 180 /tmp/gradle_compile.log 2>/dev/null; echo '```'
-          } | gh pr comment "${{ github.event.pull_request.number }}" --body-file -
 
   loc:
     name: LOC report & Kotlin-logic budget guard

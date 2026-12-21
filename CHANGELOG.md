@@ -19,6 +19,21 @@ thử thủ công (cài đè lên bản cũ: cài đặt / tab / lịch sử / d
   `checkNetwork` / `blockedCount`. Không còn logic chặn/đếm ở Kotlin.
 - LOC: Rust core 1223 → 1270 (+47); Kotlin logic+platform 1141 → 1136 (−5).
 
+### PR2 — `dispatch(Action) -> Update{UiState, Effects}` cho nav/tab; Rust ghi lịch sử
+- UDL `BrowserSession` thêm `dispatch(Action) -> Update` và `set_storage(Storage)`;
+  khai báo `Action` (9 biến thể, enum phức tạp), `Effect` (5 biến thể), `UiState` /
+  `Update` (dictionary). Rust thêm `Action`/`Effect`/`UiState`/`Update` tương ứng.
+- Kotlin `BrowserViewModel.kt` bây giờ chỉ CHUYỂN TIẾP sự kiện: new/select/close tab,
+  navigate, back/forward/reload đều gọi `session.dispatch(...)`; `applyUpdate` chạy
+  các `Effect` trả về (LoadUrl/GoBack/GoForward/Reload/Stop). Quyết định điều hướng
+  nằm hoàn toàn ở Rust — Kotlin không còn logic tab của riêng mình.
+- Lịch sử (history) giờ do Rust ghi: `onPageFinished` gửi `Action.PageFinished(url,
+  title, incognito)`, Rust lưu vào `Storage` đã `setStorage` (chỉ khi không incognito).
+  Kotlin không còn ghi history qua vòng lặp FFI.
+- LOC: Rust core 1270 → 1444 (+174); Kotlin logic+platform 1136 → 1147 (+11, glue
+  `applyUpdate`/`mirrorTabs`). Còn lại cho PR3: Rust ≥ 1800 (cần +356),
+  Kotlin ≤ 800 (cần −347: xoá code chết + mỏng hoá `BrowserViewModel`).
+
 > ⚠️ **Chỉ kiểm thử qua CI + Rust test, CHƯA chạy trên máy thật** (chặn quảng cáo,
 > số đếm theo trang, cài đè giữ cài đặt/phiên). Cần xác nhận thủ công trước khi coi
 > hoàn tất.
