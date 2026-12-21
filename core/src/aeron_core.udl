@@ -115,13 +115,15 @@ interface BrowserSession {
 
 // --- dispatch types (Part B PR2) ---
 // One user/WebView/system event. Rust owns the decision; Kotlin only forwards
-// events and runs the returned Effects. (Complex enum: `enum Name { .. }` in UDL.)
-enum Action {
+// events and runs the returned Effects. (Complex enum: `[Enum] interface Name { .. };`
+// in UDL; every variant needs parentheses, even unit ones.)
+[Enum]
+interface Action {
     Navigate(string input, string engine_id);
     Submit(string input, string engine_id);
-    Back;
-    Forward;
-    Reload;
+    Back();
+    Forward();
+    Reload();
     NewTab(boolean incognito);
     CloseTab(string id);
     SwitchTab(string id);
@@ -140,12 +142,13 @@ dictionary UiState {
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
-enum Effect {
+[Enum]
+interface Effect {
     LoadUrl(string url);
-    GoBack;
-    GoForward;
-    Reload;
-    Stop;
+    GoBack();
+    GoForward();
+    Reload();
+    Stop();
 };
 
 // Result of dispatching one Action: the new state plus effects to run.
