@@ -58,6 +58,15 @@ interface AdblockEngine {
     boolean is_whitelisted(string domain);
 
     i64 blocked_count();
+    // Blocked requests for a single page (keyed by its source host). Rust owns
+    // the per-page counters; Kotlin asks for the current page's count to display.
+    i64 blocked_count_for(string host);
+    // Rebuild the rule engine from an on-disk cache file (the list the Kotlin
+    // side downloaded). Returns false if the file is missing/unreadable.
+    boolean reload_from_file(string path);
+    // True when the cached list is missing or older than `max_age_secs` — i.e.
+    // it is time to re-download it. The download itself stays on the platform side.
+    boolean needs_update(string cache_path, i64 max_age_secs);
     void reset_stats();
 };
 

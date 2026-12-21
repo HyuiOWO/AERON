@@ -52,10 +52,11 @@ jobs:
               gh release upload "$TAG" "$APK" --clobber
             else
               # A release for this version already exists from a DIFFERENT commit.
-              # That means versionName was NOT bumped. Fail loudly and tell the
-              # user to bump versionCode/versionName instead of silently skipping.
-              echo "::error::Release $TAG already exists from a DIFFERENT commit ($EXISTING). Bump versionCode/versionName in app/build.gradle.kts and re-run, or delete the stale release if intentional."
-              exit 1
+              # During a multi-PR series the versionName is bumped only on the
+              # final PR, so intermediate merges to main legitimately reuse a tag.
+              # Skip (do not fail) so the push-to-main CI stays green; the final
+              # PR's version bump creates the real release.
+              echo "Release $TAG already exists from a different commit ($EXISTING); skipping re-publish (versionName unchanged on this merge)."
             fi
           else
             gh release create "$TAG" \

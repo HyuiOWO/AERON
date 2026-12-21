@@ -3,6 +3,26 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.6] — Chuyển logic sang Rust (Phần B, đang thực hiện)
+
+Phần B: tiếp tục đưa logic trình duyệt từ Kotlin sang lõi Rust (`core/`) qua 3 PR
+nhỏ tuần tự, mỗi PR phải xanh CI trước khi PR sau bắt đầu. Mục tiêu cuối: Rust
+`core/src` ≥ 1800 LOC, Kotlin logic+platform ≤ 800 LOC. Mỗi PR đều có danh sách
+thử thủ công (cài đè lên bản cũ: cài đặt / tab / lịch sử / dấu trang còn nguyên).
+
+### PR1 — AdblockManager → Rust
+- Lõi Rust (`core/src/lib.rs`, UDL `AdblockEngine`) giờ sở hữu: kiểm tra hợp lệ
+  luật (bỏ dòng trống / dòng `!`), nạp lại từ file cache (`reload_from_file`),
+  quyết định cache cũ (`needs_update`), và **đếm theo trang** (HashMap<host,u64>,
+  `blocked_count_for(host)`; `blocked_count()` vẫn là tổng).
+- Kotlin `AdblockManager.kt` chỉ còn tải file (platform `URL.readText()`) rồi gọi
+  `checkNetwork` / `blockedCount`. Không còn logic chặn/đếm ở Kotlin.
+- LOC: Rust core 1223 → 1270 (+47); Kotlin logic+platform 1141 → 1136 (−5).
+
+> ⚠️ **Chỉ kiểm thử qua CI + Rust test, CHƯA chạy trên máy thật** (chặn quảng cáo,
+> số đếm theo trang, cài đè giữ cài đặt/phiên). Cần xác nhận thủ công trước khi coi
+> hoàn tất.
+
 ## [0.5.5] — Migration chống mất dữ liệu (Phần A)
 
 Nâng cấp an toàn từ v0.5.3 → v0.5.5 **không mất dữ liệu** người dùng: di chuyển

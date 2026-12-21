@@ -41,8 +41,7 @@
 // before the metadata const, which trips this lint under `-D warnings`.
 #![allow(clippy::empty_line_after_doc_comments)]
 
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
@@ -73,19 +72,30 @@ pub struct BlockerResult {
 
 /// A thread-safe ad-blocking engine.
 ///
-/// Internally it holds an `adblock::engine::Engine` behind an `RwLock` (many
-/// parallel `check_network` calls only need a read lock; the engine is built
-/// once) and the whitelist behind its own `RwLock`, plus an atomic
-/// blocked-request counter. Every lock recovers from poisoning instead of
-/// panicking, because a panic would cross the UniFFI FFI boundary and abort
-/// the app.
+/// Internally it holds an `adblock::Engine` behind an `RwLock` (many parallel
+/// `check_network` calls only need a read lock; the engine is built once) and
+/// the whitelist behind its own `RwLock`, plus per-page blocked-request
+/// counters. Every lock recovers from poisoning instead of panicking, because a
+/// panic would cross the UniFFI FFI boundary and abort the app.
 pub struct AdblockEngine {
     inner: RwLock<adblock::Engine>,
     whitelist: RwLock<HashSet<String>>,
-    blocked: AtomicU64,
+    // Per-page (source host) blocked-request counters. `blocked_count()` sums
+    // them for a total; `blocked_count_for(host)` reports a single page.
+    blocked: RwLock<HashMap<String, u64>>,
 }
 
 impl AdblockEngine {
+    /// Build the underlying `adblock::Engine` from raw rule lines. Shared by
+    /// `new` and `reload_from_file` so both paths validate rules identically.
+    fn build_engine(rules: &[String]) -> adblock::Engine {
+        let mut filter_set = adblock::lists::FilterSet::new(true);
+        let joined = rules.join("\n");
+        // adblock-rust 0.8: `add_filter_list` takes `(&str, ParseOptions)`.
+        filter_set.add_filter_list(&joined, adblock::lists::ParseOptions::default());
+        adblock::Engine::from_filter_set(filter_set, true)
+    }
+
     /// Build an engine from raw filter-rule lines.
     ///
     /// Each entry of `rules` is a single line of an EasyList / uBlock Origin
@@ -93,15 +103,10 @@ impl AdblockEngine {
     /// by `adblock-rust` (it logs a warning and continues), which keeps a
     /// single malformed rule from breaking the whole engine.
     pub fn new(rules: Vec<String>) -> Self {
-        let mut filter_set = adblock::lists::FilterSet::new(true);
-        let joined = rules.join("\n");
-        // adblock-rust 0.8: `add_filter_list` takes `(&str, ParseOptions)`.
-        filter_set.add_filter_list(&joined, adblock::lists::ParseOptions::default());
-        let engine = adblock::Engine::from_filter_set(filter_set, true);
         Self {
-            inner: RwLock::new(engine),
+            inner: RwLock::new(Self::build_engine(&rules)),
             whitelist: RwLock::new(HashSet::new()),
-            blocked: AtomicU64::new(0),
+            blocked: RwLock::new(HashMap::new()),
         }
     }
 
@@ -171,7 +176,15 @@ impl AdblockEngine {
         // 0.8.x releases.
         let matched = result.matched && result.exception.is_none();
         if matched {
-            self.blocked.fetch_add(1, Ordering::SeqCst);
+            let host = match ::url::Url::parse(&source_url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+            {
+                Some(h) => normalize_host(&h),
+                None => normalize_host(&source_url),
+            };
+            let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
+            *counts.entry(host).or_insert(0) += 1;
         }
         BlockerResult {
             matched,
@@ -192,12 +205,64 @@ impl AdblockEngine {
         is_whitelisted_host(&domain, &wl)
     }
 
+    /// Total blocked requests across all pages.
     pub fn blocked_count(&self) -> i64 {
-        self.blocked.load(Ordering::SeqCst) as i64
+        let counts = self.blocked.read().unwrap_or_else(|p| p.into_inner());
+        counts.values().sum::<u64>() as i64
+    }
+
+    /// Blocked requests for a single page, keyed by its source host.
+    pub fn blocked_count_for(&self, host: String) -> i64 {
+        let h = normalize_host(&host);
+        let counts = self.blocked.read().unwrap_or_else(|p| p.into_inner());
+        *counts.get(&h).unwrap_or(&0) as i64
     }
 
     pub fn reset_stats(&self) {
-        self.blocked.store(0, Ordering::SeqCst);
+        let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
+        counts.clear();
+    }
+
+    /// Rebuild the rule engine from an on-disk cache file (the filter list the
+    /// Kotlin side downloaded). Blank lines and adblock comment/metadata lines
+    /// (starting with `!`) are skipped as part of rule validation. Returns
+    /// false (leaving the engine untouched) if the file is missing or unreadable.
+    /// The whitelist is preserved; the per-page counters are reset.
+    pub fn reload_from_file(&self, path: String) -> bool {
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(_) => return false,
+        };
+        let rules: Vec<String> = text
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty() && !l.starts_with('!'))
+            .collect();
+        let engine = Self::build_engine(&rules);
+        {
+            let mut g = self.inner.write().unwrap_or_else(|p| p.into_inner());
+            *g = engine;
+        }
+        {
+            let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
+            counts.clear();
+        }
+        true
+    }
+
+    /// Cheap staleness check for the cached filter list. True when the file is
+    /// missing or was modified more than `max_age_secs` ago — i.e. it is time to
+    /// re-download it. The actual download stays on the Kotlin/platform side;
+    /// this only decides *whether* to.
+    pub fn needs_update(&self, cache_path: String, max_age_secs: i64) -> bool {
+        let modified = match std::fs::metadata(&cache_path).and_then(|m| m.modified()) {
+            Ok(t) => t,
+            Err(_) => return true,
+        };
+        match std::time::SystemTime::now().duration_since(modified) {
+            Ok(age) => age.as_secs() as i64 > max_age_secs,
+            Err(_) => true,
+        }
     }
 }
 

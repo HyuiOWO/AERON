@@ -2,25 +2,26 @@ package com.aeron.browser.browser
 
 import android.app.Application
 import android.util.Log
-import com.aeron.browser.AERONApplication
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.net.URL
 import uniffi.aeron_core.AdblockEngine
 import uniffi.aeron_core.hostOf
+import java.io.File
+import java.net.URL
 
 /**
- * Android-side façade over the Rust [AdblockEngine]. Acts as a singleton object
- * factory, mirroring the pattern the old `engine` global used. All matching and
- * statistics live in Rust; this class only manages the filter-list download,
- * the live enable switch, and the in-memory session whitelist.
+ * Android-side façade over the Rust [AdblockEngine]. All matching, rule
+ * validation, cache-freshness decisions and per-page blocked counting live in
+ * Rust; this object only performs the one platform task Rust cannot (download
+ * the filter list to a cache file via the JVM's URL stack) and then forwards to
+ * Rust. Kotlin callers use [shouldBlock] for the blocking decision and
+ * [blockedCount]/[blockedCountFor] for the displayed counter — nothing else.
  */
 object AdblockManager {
 
     private const val TAG = "AdblockManager"
     private const val DEFAULT_FILTER_LIST =
         "https://raw.githubusercontent.com/easylist/easylist/master/easylist/easylist.txt"
+    // Re-download the cached list at most once per day (Rust decides via needsUpdate).
+    private const val MAX_AGE_SECS = 24L * 3600
 
     @Volatile private var _enabled = true
     @Volatile private var _ready = false
@@ -33,46 +34,37 @@ object AdblockManager {
     /** Flip the live enable switch (also persisted via Storage in the VM). */
     fun setEnabled(value: Boolean) { _enabled = value }
 
-    /** Default filter-list file on disk. */
+    /** Default filter-list cache file on disk. */
     private fun defaultListFile(app: Application): File =
         File(app.filesDir, "filter_list.txt")
 
-    /** Optional user-provided filter-list file on disk. */
+    /** Optional user-provided filter-list cache file on disk. */
     private fun customListFile(app: Application): File =
         File(app.filesDir, "filter_list_custom.txt")
 
-    /** Download the default list once and build the engine. Safe to call twice. */
+    /** Download (if stale) + rebuild the engine from the cache file. Safe to call twice. */
     fun initFilterList(app: Application) {
+        if (_engine == null) _engine = AdblockEngine(emptyList())
         val file = defaultListFile(app)
-        if (!file.exists()) {
+        if (_engine!!.needsUpdate(file.absolutePath, MAX_AGE_SECS)) {
             try {
                 URL(DEFAULT_FILTER_LIST).readText().let { file.writeText(it) }
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to download default filter list", e)
             }
         }
-        rebuild(file)
+        _ready = _engine!!.reloadFromFile(file.absolutePath)
     }
 
-    /** Rebuild the engine from the on-disk list files (default + custom). */
+    /** Force a re-download and rebuild (e.g. user tapped "update lists"). */
     fun reload(app: Application) {
         val file = defaultListFile(app)
-        rebuild(file)
-    }
-
-    private fun rebuild(file: File) {
-        if (!file.exists()) { _ready = false; return }
         try {
-            val rules = file.readText().lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotBlank() && !it.startsWith("!") }
-                .toList()
-            _engine = AdblockEngine(rules)
-            _ready = true
+            URL(DEFAULT_FILTER_LIST).readText().let { file.writeText(it) }
         } catch (e: Throwable) {
-            Log.e(TAG, "Failed to build adblock engine", e)
-            _ready = false
+            Log.e(TAG, "Failed to download default filter list", e)
         }
+        _ready = _engine?.reloadFromFile(file.absolutePath) ?: false
     }
 
     /** Add the session whitelist rule so this host is never blocked. */
@@ -93,7 +85,7 @@ object AdblockManager {
         shouldBlock(requestUrl, "", "other")
 
     /**
-     * Overload matching the legacy 3-argument call from [TabWebViewManager]:
+     * Overload matching the legacy 3-argument call from [com.aeron.browser.browser.TabWebViewManager]:
      * `shouldBlock(url, source, type)`. The Rust engine matches on a single URL
      * (WebView does not reliably expose the initiator or resource type), so
      * [sourceUrl] and [resourceType] are accepted for API compatibility but the
@@ -109,7 +101,12 @@ object AdblockManager {
         }
     }
 
+    /** Total blocked requests across all pages (for the settings screen). */
     fun blockedCount(): Long = _engine?.blockedCount() ?: 0L
+
+    /** Blocked requests for a single page, keyed by its source host. */
+    fun blockedCountFor(host: String): Long = _engine?.blockedCountFor(host) ?: 0L
+
     fun resetStats() { _engine?.resetStats() }
 
     /** Convenience for the app module to access the engine directly if needed. */
