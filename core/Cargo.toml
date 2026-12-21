@@ -49,6 +49,9 @@ url = "2"
 # kept Gson-compatible so previously-saved sessions restore without migration.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# `thiserror` provides the `std::error::Error` implementation UniFFI 0.27 UDL
+# requires for `[Error]` enums (e.g. `StorageError`). Lightweight, no_std-ok.
+thiserror = "1"
 # SQLite storage (history, bookmarks, settings, adblock whitelist). The
 # `bundled` feature compiles SQLite from source so we depend on no system
 # libsqlite — required for cross-compiling to Android via `cargo ndk`. Only

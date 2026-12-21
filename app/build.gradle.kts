@@ -14,8 +14,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.5.4"
+        versionCode = 11
+        versionName = "0.5.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -113,6 +113,12 @@ dependencies {
     // live in the Rust core (Storage, backed by bundled rusqlite). The old
     // Room + DataStore + Gson layer was removed in v0.5.4 — the Rust side opens
     // the same `aeron.db` file Room used, so existing data migrates in place.
+    //
+    // The ONLY exception keeping the DataStore library is SessionMigration.kt
+    // (marked "xóa ở v0.6.0"): a one-time v0.5.3 → v0.5.5 class that reads the
+    // old `aeron_session.preferences_pb` to copy the saved session into the new
+    // file. Remove this dependency once that class is deleted.
+    implementation("androidx.datastore:datastore-preferences:1.0.0")
 
     // JNA runtime required by the UniFFI-generated Kotlin bindings that call
     // into the Rust core (com.sun.jna.*). Version must be >= 5.12.0 per UniFFI.

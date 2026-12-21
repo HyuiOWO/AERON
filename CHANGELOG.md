@@ -3,6 +3,37 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.5] — Migration chống mất dữ liệu (Phần A)
+
+Nâng cấp an toàn từ v0.5.3 → v0.5.5 **không mất dữ liệu** người dùng: di chuyển
+cài đặt và phiên (tab) cũ sang lớp lưu trữ Rust mới. Đây là **Phần A** của PR #16;
+**Phần B** (chuyển thêm logic sang Rust) đã dời sang v0.5.6 (không làm trong bản này).
+
+### Migration cài đặt (settings)
+- Thêm `migrate_settings_from_v0_5_3(old_pb_path)` bên Rust (`core/src/storage.rs`,
+  UDL `Storage`): đọc protobuf `aeron_settings.preferences_pb` của Jetpack DataStore
+  v0.5.3, chép đúng các key `SettingsDataStore` cũ vào bảng `settings` của Rust +
+  danh sách trắng chặn quảng cáo, rồi ghi cờ `migrated_v1`. **Idempotent**: file cũ
+  thiếu/hỏng → dùng mặc định và vẫn ghi cờ. **Không bao giờ panic**.
+- Kotlin gọi từ `AERONApplication.onCreate` (trong `GlobalScope.launch(Dispatchers.IO)`)
+  qua `StorageManager` → `storage.migrateSettingsFromV053(...)`.
+
+### Migration phiên (session)
+- Thêm `data/session/SessionMigration.kt`: một lần duy nhất chép blob phiên DataStore
+  cũ sang file phiên mới mà Rust `BrowserSession.restore()` đọc. Chạy đồng bộ trước
+  khi `BrowserViewModel` khôi phục tab (để không mất phiên khi mở lại app).
+
+### Build / Gradle
+- Bump version `0.5.5` (versionCode 11).
+- Thêm lại `datastore-preferences` vào `app/build.gradle.kts` (chỉ để đọc blob cũ
+  trong `SessionMigration`, không còn là lớp lưu trữ chính).
+
+> ⚠️ **Chỉ kiểm thử bằng mẫu tự tạo, CHƯA thử trên máy thật**: cả migration cài đặt
+> (protobuf v0.5.3 tự tạo) và migration phiên (blob DataStore tự tạo) mới chỉ chạy
+> qua test Rust + build CI với dữ liệu giả lập. Cần người dùng cài APK v0.5.5 lên
+> thiết bị từng chạy v0.5.3 để xác nhận cài đặt/phiên/dấu trang còn nguyên trước khi
+> coi migration hoàn tất.
+
 ## [0.5.4] — Lưu trữ sang Rust (giai đoạn 3)
 
 Chuyển toàn bộ lưu trữ (lịch sử, dấu trang + thư mục, cài đặt, danh sách trắng

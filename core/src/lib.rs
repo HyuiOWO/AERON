@@ -60,7 +60,7 @@ pub use crate::url::SearchEngine;
 // Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
 // backed by rusqlite. Replaces the old Android Room / DataStore layer.
 mod storage;
-pub use crate::storage::{BookmarkRow, HistoryRow, Storage};
+pub use crate::storage::{BookmarkRow, HistoryRow, Storage, StorageError};
 
 /// Result of evaluating a single network request.
 ///

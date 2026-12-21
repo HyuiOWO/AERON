@@ -11,6 +11,7 @@
 //! * If even that fails we fall back to a fresh empty DB, and as a last resort
 //!   an in-memory DB, so the UI always has somewhere to talk to.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -35,14 +36,31 @@ pub struct BookmarkRow {
     pub created_time: i64,
 }
 
+/// Error returned by [Storage::new] when the database cannot be opened (and even
+/// the in-memory fallback failed). Surfaced to Kotlin as a thrown exception so
+/// the app can report a clear error instead of panicking across the FFI boundary.
+///
+/// Declared in UDL as `[Error] enum StorageError { "OpenFailed" };` and attached
+/// to the constructor with `[Throws=StorageError]` (UniFFI 0.27 UDL syntax). The
+/// Rust side implements `std::error::Error` (via `thiserror`) so UniFFI can lower
+/// it across the FFI boundary — do NOT add a `uniffi::Error` derive.
+#[derive(Debug, thiserror::Error)]
+pub enum StorageError {
+    #[error("failed to open the database (and the in-memory fallback failed)")]
+    OpenFailed,
+}
+
 pub struct Storage {
     conn: Arc<Mutex<Connection>>,
 }
 
 fn now_ms() -> i64 {
+    // `Duration::as_millis()` is a `u128`; convert via `try_from` (rather than
+    // `as i64`) so clippy's `cast_possible_truncation` stays quiet on the
+    // strictly-wider `u128 -> i64` conversion.
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(0))
         .unwrap_or(0)
 }
 
@@ -53,6 +71,18 @@ fn integrity_ok(conn: &Connection) -> bool {
         Ok(s) => s == "ok",
         Err(_) => false,
     }
+}
+
+fn open_readonly(path: &str) -> Option<Connection> {
+    Connection::open(path).ok()
+}
+
+fn open_in_memory() -> Option<Connection> {
+    // Last-resort fallback so the UI always has somewhere to talk to. Returns
+    // `None` only if SQLite itself cannot create an in-memory database (about as
+    // unrecoverable as it gets); the caller then surfaces `StorageError::OpenFailed`
+    // to Kotlin instead of panicking across the FFI boundary.
+    Connection::open_in_memory().ok()
 }
 
 fn open_or_recover(main: &str, bak: &Path) -> Option<Connection> {
@@ -76,21 +106,182 @@ fn open_or_recover(main: &str, bak: &Path) -> Option<Connection> {
     None
 }
 
+// --- One-time v0.5.3 → v0.5.5 settings migration -------------------------------
+//
+// Up to v0.5.3, settings lived in a Jetpack DataStore `aeron_settings` file
+// (`datastore/aeron_settings.preferences_pb`), a protobuf blob with no Rust
+// reader. We never want the DataStore library in the app again, so we parse the
+// protobuf by hand here (it is a tiny, fixed schema) and copy the values into
+// the Rust `settings` table + adblock whitelist. The Kotlin side only has to
+// pass the file path once; idempotency lives in Rust.
+
+/// A single protobuf field decoded from the wire (no schema needed).
+struct PbField {
+    field: u64,
+    /// Raw value bytes. For wire type 2 (length-delimited) this is the inner
+    /// content; for 0/1/5 it is the raw varint / fixed bytes.
+    raw: Vec<u8>,
+    /// For length-delimited fields, the field list parsed *from* `raw`.
+    children: Vec<PbField>,
+}
+
+/// Read a base-128 varint starting at `i`; return (value, next_index).
+fn read_varint(buf: &[u8], mut i: usize) -> (u64, usize) {
+    let mut shift: u32 = 0;
+    let mut result: u64 = 0;
+    loop {
+        if i >= buf.len() {
+            return (result, i);
+        }
+        let b = buf[i];
+        result |= ((b & 0x7f) as u64) << shift;
+        i += 1;
+        if b & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift >= 64 {
+            break;
+        }
+    }
+    (result, i)
+}
+
+/// Parse a protobuf message body into a (nested) list of fields. Length-delimited
+/// fields are recursively expanded into `children`. Stops defensively on an
+/// unknown wire type or a truncated buffer rather than panicking.
+fn parse_pb(buf: &[u8]) -> Vec<PbField> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < buf.len() {
+        let (tag, ni) = read_varint(buf, i);
+        i = ni;
+        // Keep these as `u64` (no narrowing cast) so protobuf field numbers fit
+        // and clippy's `cast_possible_truncation` stays quiet.
+        let field = tag >> 3;
+        let wire = tag & 0x7;
+        let (raw, next) = match wire {
+            0 => {
+                let (v, ni2) = read_varint(buf, i);
+                (v.to_le_bytes().to_vec(), ni2)
+            }
+            1 => {
+                if i + 8 > buf.len() {
+                    break;
+                }
+                (buf[i..i + 8].to_vec(), i + 8)
+            }
+            2 => {
+                let (len, ni2) = read_varint(buf, i);
+                // `len` is a `u64` varint; on the 64-bit build target `usize`
+                // is the same width, so this same-width `as` is not a
+                // truncating cast (clippy `cast_possible_truncation` stays quiet).
+                let len = len as usize;
+                if ni2 + len > buf.len() {
+                    break;
+                }
+                (buf[ni2..ni2 + len].to_vec(), ni2 + len)
+            }
+            5 => {
+                if i + 4 > buf.len() {
+                    break;
+                }
+                (buf[i..i + 4].to_vec(), i + 4)
+            }
+            _ => break,
+        };
+        let children = if wire == 2 { parse_pb(&raw) } else { Vec::new() };
+        out.push(PbField { field, raw, children });
+        i = next;
+    }
+    out
+}
+
+/// A typed value from the DataStore preferences protobuf.
+enum PrefValue {
+    Bool(bool),
+    Str(String),
+    Set(Vec<String>),
+}
+
+/// Decode a DataStore `Preferences` protobuf blob into a key → value map.
+///
+/// Schema (androidx.datastore.preferences):
+///   message Preferences { repeated PreferenceMap preferences = 1; }
+///   PreferenceMap { string key = 1; Value value = 2; }
+///   Value oneof { bool boolean=1; float=2; int32=3; int64=4; double=5;
+///                 string=6; StringSet set=7; }
+///   StringSet { repeated string strings = 1; }
+///
+/// Always returns a map (empty if `bytes` is not a valid preferences blob); the
+/// caller falls back to defaults on an empty result instead of crashing.
+fn decode_datastore_prefs(bytes: &[u8]) -> HashMap<String, PrefValue> {
+    let top = parse_pb(bytes);
+    let mut map: HashMap<String, PrefValue> = HashMap::new();
+    for pm in top.iter().filter(|f| f.field == 1) {
+        let Some(key) = pm
+            .children
+            .iter()
+            .find(|c| c.field == 1)
+            .and_then(|c| String::from_utf8(c.raw.clone()).ok())
+        else {
+            continue;
+        };
+        let Some(vf) = pm.children.iter().find(|c| c.field == 2) else {
+            continue;
+        };
+        let Some(one) = vf.children.first() else {
+            continue;
+        };
+        match one.field {
+            1 => {
+                // bool: varint, low byte is 0/1.
+                let b = one.raw.first().copied().unwrap_or(0) != 0;
+                map.insert(key, PrefValue::Bool(b));
+            }
+            6 => {
+                if let Ok(s) = String::from_utf8(one.raw.clone()) {
+                    map.insert(key, PrefValue::Str(s));
+                }
+            }
+            7 => {
+                let mut set = Vec::new();
+                for s in one.children.iter().filter(|c| c.field == 1) {
+                    if let Ok(s) = String::from_utf8(s.raw.clone()) {
+                        set.push(s);
+                    }
+                }
+                map.insert(key, PrefValue::Set(set));
+            }
+            _ => {}
+        }
+    }
+    map
+}
+
 impl Storage {
     /// Open (creating if needed) the `aeron.db` database inside `db_dir`.
     ///
     /// Safe against a corrupt or missing database: a valid existing DB is backed
     /// up to `aeron.db.bak` before any write, and a corrupt main DB is recovered
-    /// from that backup. Never panics on a bad DB.
-    pub fn new(db_dir: String) -> Storage {
+    /// from that backup. Never panics on a bad DB — if even the in-memory
+    /// fallback cannot be created, returns [`StorageError::OpenFailed`].
+    pub fn new(db_dir: String) -> Result<Storage, StorageError> {
         let dir = Path::new(&db_dir);
         let _ = fs::create_dir_all(dir);
         let main_path = dir.join("aeron.db");
         let main = main_path.to_string_lossy().into_owned();
         let bak = dir.join("aeron.db.bak");
 
-        // Back up a valid existing DB once (before we touch it).
-        if main_path.exists() && !bak.exists() && integrity_ok(&Connection::open(&main).unwrap_or_else(|_| Connection::open_in_memory().unwrap())) {
+        // Back up a valid existing DB once (before we touch it). The connection
+        // used only to probe integrity uses a separate handle; a failure simply
+        // means "don't bother backing up" (never `.unwrap()`-panics).
+        if main_path.exists()
+            && !bak.exists()
+            && open_readonly(&main)
+                .or_else(open_in_memory)
+                .is_some_and(|c| integrity_ok(&c))
+        {
             let _ = fs::copy(&main, &bak);
         }
 
@@ -98,7 +289,10 @@ impl Storage {
             Some(c) => c,
             None => match Connection::open(&main) {
                 Ok(c) => c,
-                Err(_) => Connection::open_in_memory().expect("in-memory fallback"),
+                Err(_) => match open_in_memory() {
+                    Some(c) => c,
+                    None => return Err(StorageError::OpenFailed),
+                },
             },
         };
 
@@ -106,7 +300,7 @@ impl Storage {
             conn: Arc::new(Mutex::new(conn)),
         };
         storage.init_schema();
-        storage
+        Ok(storage)
     }
 
     fn init_schema(&self) {
@@ -479,5 +673,57 @@ impl Storage {
             }
         }
         tx.commit().is_ok()
+    }
+
+    /// One-time migration of the v0.5.3 Jetpack DataStore settings
+    /// (`aeron_settings.preferences_pb`) into the Rust `settings` table and the
+    /// adblock whitelist.
+    ///
+    /// * Idempotent: guarded by the `migrated_v1` flag (set on success *or* when
+    ///   there is nothing to migrate) and by INSERT OR REPLACE / INSERT OR IGNORE
+    ///   semantics, so running it twice can never duplicate rows or lose data.
+    /// * Never panics: a missing or corrupt old file falls back to defaults and
+    ///   still records the migration flag, so a bad file can't loop or crash.
+    ///
+    /// `old_pb_path` is the filesystem path to the old
+    /// `aeron_settings.preferences_pb`.
+    pub fn migrate_settings_from_v0_5_3(&self, old_pb_path: String) {
+        // Already migrated on a previous run.
+        if self.get_setting("migrated_v1".to_string()) == Some("1".to_string()) {
+            return;
+        }
+
+        let map = match fs::read(&old_pb_path) {
+            Ok(bytes) => decode_datastore_prefs(&bytes),
+            Err(_) => {
+                // No old settings file: nothing to import. Record migration done.
+                self.set_setting("migrated_v1".to_string(), "1".to_string());
+                return;
+            }
+        };
+
+        // Map the exact v0.5.3 SettingsDataStore keys into Rust storage.
+        if let Some(PrefValue::Bool(b)) = map.get("adblock_enabled") {
+            self.set_setting("adblock_enabled".to_string(), b.to_string());
+        }
+        if let Some(PrefValue::Str(s)) = map.get("theme_mode") {
+            self.set_setting("theme_mode".to_string(), s.clone());
+        }
+        if let Some(PrefValue::Str(s)) = map.get("search_engine") {
+            self.set_setting("search_engine".to_string(), s.clone());
+        }
+        if let Some(PrefValue::Bool(b)) = map.get("javascript_enabled") {
+            self.set_setting("javascript_enabled".to_string(), b.to_string());
+        }
+        if let Some(PrefValue::Str(s)) = map.get("filter_list_url") {
+            self.set_setting("filter_list_url".to_string(), s.clone());
+        }
+        if let Some(PrefValue::Set(domains)) = map.get("whitelist") {
+            for d in domains {
+                self.add_to_whitelist(d.clone());
+            }
+        }
+
+        self.set_setting("migrated_v1".to_string(), "1".to_string());
     }
 }
