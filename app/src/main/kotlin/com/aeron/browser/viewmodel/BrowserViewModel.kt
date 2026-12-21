@@ -17,9 +17,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.aeron_core.Action
 import uniffi.aeron_core.BackAction
 import uniffi.aeron_core.BrowserSession
+import uniffi.aeron_core.Effect
 import uniffi.aeron_core.TabState
+import uniffi.aeron_core.UiState
+import uniffi.aeron_core.Update
 
 /**
  * Thin bridge between the Compose UI / WebView and the Rust core. It owns no tab
@@ -82,6 +86,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
 
     init {
         tabManager.events = this
+        // Hand the Rust session a Storage handle so it can record history on
+        // PageFinished (see AeronCore dispatch) without Kotlin round-tripping.
+        session.setStorage(storage)
         viewModelScope.launch(Dispatchers.IO) {
             _searchEngineId.value = storage.getSetting("search_engine") ?: "google"
         }
@@ -107,25 +114,49 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         Tab(id = id, url = url, title = title, isIncognito = isIncognito, onHome = onHome)
 
     /**
-     * Mirror the Rust tab list into the Compose-observable list using a
-     * diff-by-id update: drop tabs that disappeared, update existing tabs in
-     * place, and append new ones. We never `clear()` the whole list — doing so
-     * briefly empties the UI and flashes the Home overlay / empty tabs.
+     * Mirror a tab list (from the Rust session or a `UiState`) into the
+     * Compose-observable list using a diff-by-id update: drop tabs that
+     * disappeared, update existing tabs in place, and append new ones. We never
+     * `clear()` the whole list — doing so briefly empties the UI and flashes the
+     * Home overlay / empty tabs.
      */
-    private fun syncTabs() {
-        val incoming = session.tabs().associateBy { it.id }
-        // Remove tabs that no longer exist (by id).
-        tabs.map { it.id }.filter { it !in incoming }.forEach { gone ->
+    private fun mirrorTabs(incoming: List<TabState>) {
+        val map = incoming.associateBy { it.id }
+        tabs.map { it.id }.filter { it !in map }.forEach { gone ->
             tabs.removeIf { it.id == gone }
         }
-        // Update existing tabs in place; append new ones.
-        for (ts in session.tabs()) {
+        for (ts in incoming) {
             val k = ts.toKotlin()
             val pos = tabs.indexOfFirst { it.id == k.id }
             if (pos >= 0) {
                 if (tabs[pos] != k) tabs[pos] = k
             } else {
                 tabs.add(k)
+            }
+        }
+    }
+
+    private fun syncTabs() = mirrorTabs(session.tabs())
+
+    /**
+     * Apply a [Update] returned by the Rust core: mirror the tab list into the
+     * Compose-observable list and execute the one-shot [Effect]s (WebView/OS ops
+     * the Rust core cannot do itself, e.g. loading a URL or going back).
+     */
+    private fun applyUpdate(u: Update) {
+        currentTabId.value = u.state.selectedTabId
+        mirrorTabs(u.state.tabs)
+        canGoBack.value = u.state.canGoBack
+        for (e in u.effects) {
+            when (e) {
+                is Effect.LoadUrl -> {
+                    val tab = currentTab ?: return
+                    tabManager.load(tab, e.url)
+                }
+                is Effect.GoBack -> tabManager.goBack(currentTabId.value)
+                is Effect.GoForward -> tabManager.goForward(currentTabId.value)
+                is Effect.Reload -> tabManager.reload(currentTabId.value)
+                is Effect.Stop -> tabManager.stopLoading(currentTabId.value)
             }
         }
     }
@@ -142,40 +173,27 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     }
 
     fun newTab(incognito: Boolean = false) {
-        session.newTab(incognito)
-        currentTabId.value = session.selectedTabId()
-        syncTabs()
-        syncNavigationState()
+        applyUpdate(session.dispatch(Action.NewTab(incognito)))
         persistSession()
     }
 
     fun selectTab(id: String) {
         val old = currentTabId.value
         if (old != id) tabManager.pause(old)
-        session.selectTab(id)
-        currentTabId.value = id
+        applyUpdate(session.dispatch(Action.SwitchTab(id)))
         tabManager.resume(id)
-        syncNavigationState()
         persistSession()
     }
 
     fun closeTab(id: String) {
-        session.closeTab(id)
+        applyUpdate(session.dispatch(Action.CloseTab(id)))
         tabManager.destroy(id)
-        currentTabId.value = session.selectedTabId()
-        syncTabs()
-        syncNavigationState()
         persistSession()
     }
 
     /** Load a URL (or search query) in the current tab, creating one if needed. */
     fun navigate(input: String) {
-        val id = currentTabId.value
-        val url = session.navigate(id, input, currentSearchEngineId())
-        syncTabs()
-        val tab = currentTab ?: return
-        tabManager.load(tab, url)
-        syncNavigationState()
+        applyUpdate(session.dispatch(Action.Navigate(input, currentSearchEngineId())))
         persistSession()
     }
 
@@ -189,18 +207,15 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
     }
 
     fun goBack() {
-        val id = currentTabId.value
-        if (session.canGoBackActive()) {
-            tabManager.goBack(id)
-            syncNavigationState()
-        }
+        applyUpdate(session.dispatch(Action.Back))
+        syncNavigationState()
     }
 
     fun goForward() {
-        tabManager.goForward(currentTabId.value)
+        applyUpdate(session.dispatch(Action.Forward))
     }
 
-    fun reload() = tabManager.reload(currentTabId.value)
+    fun reload() = applyUpdate(session.dispatch(Action.Reload))
     fun stop() = tabManager.stopLoading(currentTabId.value)
 
     /** True when the active tab is on the Home overlay (no web page loaded). */
@@ -266,11 +281,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
             blockedCount.value = AdblockManager.blockedCount()
             syncNavigationState()
         }
+        // History is now written by Rust on PageFinished (via dispatch) so the
+        // core owns the data decision; Kotlin only forwards the event. Run off
+        // the UI thread to avoid a synchronous DB write on the WebView callback.
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
-        if (!tab.isIncognito) {
-            viewModelScope.launch(Dispatchers.IO) {
-                storage.addVisit(url, tab.title, System.currentTimeMillis())
-            }
+        viewModelScope.launch(Dispatchers.IO) {
+            session.dispatch(Action.PageFinished(url, tab.title, tab.isIncognito))
         }
     }
 

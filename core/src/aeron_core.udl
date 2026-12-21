@@ -103,6 +103,57 @@ interface BrowserSession {
 
     string save();
     boolean restore(string json);
+
+    // --- dispatch (unidirectional state flow, Part B PR2) ---
+    // Send a single event; Rust decides and returns the new state plus the
+    // one-shot Effects Kotlin must execute (load URL, go back, ...).
+    Update dispatch(Action action);
+    // Hand the session a Storage handle so PageFinished can record history in
+    // Rust (no Kotlin round-trip per page load).
+    void set_storage(Storage storage);
+};
+
+// --- dispatch types (Part B PR2) ---
+// One user/WebView/system event. Rust owns the decision; Kotlin only forwards
+// events and runs the returned Effects.
+[Enum]
+interface Action {
+    Navigate(string input, string engine_id);
+    Submit(string input, string engine_id);
+    Back;
+    Forward;
+    Reload;
+    NewTab(boolean incognito);
+    CloseTab(string id);
+    SwitchTab(string id);
+    PageFinished(string url, string title, boolean incognito);
+};
+
+// State to render — Kotlin draws this and holds no navigation logic of its own.
+dictionary UiState {
+    sequence<TabState> tabs;
+    string selected_tab_id;
+    boolean on_home;
+    string display_url;
+    boolean address_expanded;
+    string address_text;
+    boolean can_go_back;
+};
+
+// A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
+[Enum]
+interface Effect {
+    LoadUrl(string url);
+    GoBack;
+    GoForward;
+    Reload;
+    Stop;
+};
+
+// Result of dispatching one Action: the new state plus effects to run.
+dictionary Update {
+    UiState state;
+    sequence<Effect> effects;
 };
 
 // A single history entry (history table row).

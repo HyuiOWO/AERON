@@ -2,6 +2,8 @@ name: Android Build (Debug APK)
 
 permissions:
   contents: write
+  # TEMP Part B: let the diagnostic step post rustbuild/gradle logs to the PR.
+  pull-requests: write
 
 on:
   push:
@@ -203,6 +205,21 @@ jobs:
             tail -n 250 /tmp/gradle_test.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # TEMPORARY DIAGNOSTIC (Part B): post rustbuild + gradle logs to the PR so
+      # a real compile error (vs a transient crates.io 429) is readable. Remove before green.
+      - name: Post APK-build diagnostics to PR (TEMP)
+        if: failure() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "## APK-build job diagnostics ($(date -u))"
+            echo "### rustbuild.log (tail)"; echo '```'; tail -n 200 /tmp/rustbuild.log 2>/dev/null; echo '```'
+            echo "### gradle_assemble.log (tail)"; echo '```'; tail -n 200 /tmp/gradle_assemble.log 2>/dev/null; echo '```'
+            echo "### gradle_test.log (tail)"; echo '```'; tail -n 200 /tmp/gradle_test.log 2>/dev/null; echo '```'
+          } | gh pr comment "${{ github.event.pull_request.number }}" --body-file -
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
