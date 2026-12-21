@@ -12,10 +12,16 @@
 //! may arrive on background threads). No method panics: a poisoned lock is
 //! recovered and out-of-range accesses fall back to safe defaults.
 
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+// `Storage` is the UniFFI `Storage` object (defined in `storage.rs`); the
+// session holds an optional handle so it can record history on PageFinished
+// without Kotlin round-tripping through the FFI for every finished page.
+use crate::storage::Storage;
 
 /// The decision for a single system Back press.
 ///
@@ -108,6 +114,10 @@ impl Default for SessionInner {
 /// process. See `src/aeron_core.udl` for the exact interface.
 pub struct BrowserSession {
     inner: Mutex<SessionInner>,
+    /// Optional `Storage` handle, set once via [`BrowserSession::set_storage`]
+    /// so the session can write history on `PageFinished` without Kotlin
+    /// round-tripping through the FFI on every finished page load.
+    storage: Mutex<Option<Arc<Storage>>>,
 }
 
 impl BrowserSession {
@@ -115,6 +125,7 @@ impl BrowserSession {
     pub fn new() -> Self {
         BrowserSession {
             inner: Mutex::new(SessionInner::default()),
+            storage: Mutex::new(None),
         }
     }
 
@@ -375,6 +386,88 @@ impl BrowserSession {
         true
     }
 
+    // --- dispatch (unidirectional state flow, Part B PR2) ---
+
+    /// Hand the session a `Storage` handle so it can record history on
+    /// `PageFinished` (see [`BrowserSession::dispatch`]) without Kotlin
+    /// round-tripping through the FFI on every finished page.
+    pub fn set_storage(&self, storage: Arc<Storage>) {
+        let mut g = self.storage.lock().unwrap_or_else(|e| e.into_inner());
+        *g = Some(storage);
+    }
+
+    /// Build the renderable [`UiState`] from the current session.
+    fn ui_state(&self) -> UiState {
+        let inner = self.lock();
+        let idx = self.inner_selected(&inner);
+        let on_home = inner.tabs.get(idx).map(|t| t.on_home).unwrap_or(true);
+        let can_go_back = inner.can_go_back && !on_home;
+        let state = UiState {
+            tabs: inner.tabs.clone(),
+            selected_tab_id: inner
+                .tabs
+                .get(idx)
+                .map(|t| t.id.clone())
+                .unwrap_or_default(),
+            on_home,
+            display_url: inner.tabs.get(idx).map(|t| t.url.clone()).unwrap_or_default(),
+            address_expanded: inner.address_expanded,
+            address_text: inner.address_text.clone(),
+            can_go_back,
+        };
+        drop(inner);
+        state
+    }
+
+    /// The single decision entry point. Accepts one [`Action`], mutates the
+    /// session's internal state as needed, writes history on `PageFinished`
+    /// (non-incognito), and returns the new [`UiState`] plus the one-shot
+    /// [`Effect`]s Kotlin must execute (load URL, go back, …).
+    pub fn dispatch(&self, action: Action) -> Update {
+        let mut effects: Vec<Effect> = Vec::new();
+        match action {
+            Action::Navigate { input, engine_id } => {
+                let id = self.selected_tab_id();
+                let url = self.navigate(id, input, engine_id);
+                effects.push(Effect::LoadUrl { url });
+            }
+            Action::Submit { input, engine_id } => {
+                let id = self.selected_tab_id();
+                let url = self.navigate(id, input, engine_id);
+                effects.push(Effect::LoadUrl { url });
+            }
+            Action::Back => {
+                if self.can_go_back_active() {
+                    effects.push(Effect::GoBack);
+                }
+            }
+            Action::Forward => effects.push(Effect::GoForward),
+            Action::Reload => effects.push(Effect::Reload),
+            Action::NewTab { incognito } => {
+                self.new_tab(incognito);
+            }
+            Action::CloseTab { id } => {
+                self.close_tab(id);
+            }
+            Action::SwitchTab { id } => {
+                self.select_tab(id);
+            }
+            Action::PageFinished { url, title, incognito } => {
+                if !incognito {
+                    let now = now_ms();
+                    let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(s) = guard.as_ref() {
+                        s.add_visit(url, title, now);
+                    }
+                }
+            }
+        }
+        Update {
+            state: self.ui_state(),
+            effects,
+        }
+    }
+
     /// Helper: the selected index, clamped to a valid range (defensive).
     ///
     /// Takes the already-locked `inner` rather than re-locking `self.inner`.
@@ -391,6 +484,7 @@ impl Default for BrowserSession {
     fn default() -> Self {
         BrowserSession {
             inner: Mutex::new(SessionInner::default()),
+            storage: Mutex::new(None),
         }
     }
 }
@@ -405,4 +499,136 @@ fn new_id() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("{:x}{:x}", nanos, n)
+}
+
+/// Current Unix epoch time in milliseconds (history timestamps).
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+// --- dispatch types (Part B PR2) ---
+//
+// These mirror the UniFFI declarations in `src/aeron_core.udl`. In UDL mode the
+// scaffolding generated by `include_scaffolding!` produces the `uniffi::Enum` /
+// record impls, so do NOT add `#[derive(uniffi::*)]` here (it would conflict,
+// E0119 — same as the existing flat `BackAction` enum).
+
+/// A single user / WebView / system event — the only input to `dispatch`.
+/// In UDL mode the `[Enum] interface` declaration generates named-field access,
+/// so every variant must be struct-style with the same field names as the UDL.
+#[derive(Debug, Clone)]
+pub enum Action {
+    Navigate { input: String, engine_id: String },
+    Submit { input: String, engine_id: String },
+    Back,
+    Forward,
+    Reload,
+    NewTab { incognito: bool },
+    CloseTab { id: String },
+    SwitchTab { id: String },
+    PageFinished { url: String, title: String, incognito: bool },
+}
+
+/// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
+#[derive(Debug, Clone)]
+pub enum Effect {
+    LoadUrl { url: String },
+    GoBack,
+    GoForward,
+    Reload,
+    Stop,
+}
+
+/// Renderable state returned by `dispatch`. Kotlin draws this and holds no
+/// navigation logic of its own.
+#[derive(Debug, Clone)]
+pub struct UiState {
+    pub tabs: Vec<TabState>,
+    pub selected_tab_id: String,
+    pub on_home: bool,
+    pub display_url: String,
+    pub address_expanded: bool,
+    pub address_text: String,
+    pub can_go_back: bool,
+}
+
+/// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
+#[derive(Debug, Clone)]
+pub struct Update {
+    pub state: UiState,
+    pub effects: Vec<Effect>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Storage;
+
+    fn temp_db_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("aeron_session_test_{}", now_ms()));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn dispatch_new_tab_switch_close() {
+        let s = BrowserSession::new();
+        let u1 = s.dispatch(Action::NewTab { incognito: false });
+        assert_eq!(u1.state.tabs.len(), 2, "default + new tab");
+        let new_id = u1.state.selected_tab_id.clone();
+        assert_eq!(new_id, u1.state.tabs[1].id);
+        let u2 = s.dispatch(Action::SwitchTab { id: u1.state.tabs[0].id.clone() });
+        assert_eq!(u2.state.selected_tab_id, u1.state.tabs[0].id);
+        let u3 = s.dispatch(Action::CloseTab { id: new_id });
+        assert_eq!(u3.state.tabs.len(), 1);
+        assert_eq!(u3.state.selected_tab_id, u1.state.tabs[0].id);
+    }
+
+    #[test]
+    fn dispatch_navigate_emits_load_url() {
+        let s = BrowserSession::new();
+        let u = s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert_eq!(u.effects.len(), 1);
+        match &u.effects[0] {
+            Effect::LoadUrl { url } => assert!(url.starts_with("http"), "got {url}"),
+            other => panic!("expected LoadUrl, got {other:?}"),
+        }
+        assert!(!u.state.on_home);
+        assert!(u.state.display_url.starts_with("http"));
+    }
+
+    #[test]
+    fn dispatch_back_only_when_possible() {
+        let s = BrowserSession::new();
+        let u = s.dispatch(Action::Back);
+        assert!(u.effects.is_empty(), "no GoBack when nothing to go back to");
+    }
+
+    #[test]
+    fn dispatch_page_finished_writes_history() {
+        let s = BrowserSession::new();
+        let dir = temp_db_dir();
+        let storage = Storage::new(dir.to_string_lossy().to_string()).expect("storage");
+        s.set_storage(Arc::new(storage));
+        s.dispatch(Action::Navigate {
+            input: "https://example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        s.dispatch(Action::PageFinished {
+            url: "https://example.com".to_string(),
+            title: "Example".to_string(),
+            incognito: false,
+        });
+        let guard = s.storage.lock().expect("lock");
+        let hist = guard.as_ref().expect("storage set").recent_history();
+        assert_eq!(hist.len(), 1, "one history row written in Rust");
+        assert_eq!(hist[0].url, "https://example.com");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

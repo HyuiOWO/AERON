@@ -50,7 +50,8 @@ jobs:
 
       - name: Format (auto-fix + check)
         run: |
-          cargo fmt --all
+          set -o pipefail
+          cargo fmt --all 2>&1 || true
           cargo fmt --all --check
 
       # Lint our own code under `-D warnings`. The UniFFI-generated scaffolding

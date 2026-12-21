@@ -51,7 +51,9 @@ use std::sync::RwLockWriteGuard;
 // `SearchEngine` record is re-exported at the crate root so UniFFI (UDL mode)
 // can resolve it by name.
 mod session;
-pub use crate::session::{BackAction, BrowserSession, TabState};
+pub use crate::session::{
+    Action, BackAction, BrowserSession, Effect, TabState, UiState, Update,
+};
 
 mod url;
 pub use crate::url::SearchEngine;
