@@ -97,14 +97,27 @@ jobs:
           set -x
           # Pin the AVD location: avdmanager otherwise honours ANDROID_SDK_HOME
           # from the runner image and the AVD lands outside $HOME/.android.
+          export ANDROID_SDK_HOME="$HOME"
           export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_HOME=$ANDROID_SDK_HOME" >> "$GITHUB_ENV"
           avdmanager list device > /tmp/devices.log 2>&1 || true
           create_avd() {
             echo "no" | avdmanager create avd -n smoke -k "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64 "$@" --force
           }
           { create_avd || create_avd -d pixel_6 || create_avd -d "Nexus 6"; } > /tmp/avd.log 2>&1
           cat /tmp/avd.log
+          # Whatever avdmanager decided, locate the AVD it actually wrote and
+          # point ANDROID_AVD_HOME (for the boot step) at that directory.
+          if [ ! -d "$ANDROID_AVD_HOME/smoke.avd" ]; then
+            FOUND_INI=$(find /home/runner -name smoke.ini -path '*.android/avd/*' 2>/dev/null | head -1)
+            echo "located smoke.ini: ${FOUND_INI:-none}" >> /tmp/avd.log
+            if [ -n "$FOUND_INI" ]; then
+              ANDROID_AVD_HOME=$(dirname "$FOUND_INI")
+              echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+            fi
+          fi
           ls -la "$ANDROID_AVD_HOME" >> /tmp/avd.log 2>&1 || true
           if [ ! -d "$ANDROID_AVD_HOME/smoke.avd" ]; then
             echo "::error::AVD creation failed (see /tmp/avd.log)"
