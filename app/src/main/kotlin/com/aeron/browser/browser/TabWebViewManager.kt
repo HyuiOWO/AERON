@@ -121,10 +121,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     private fun recycleBitmap(b: Bitmap) { synchronized(bitmapPool) { if (bitmapPool.size < 3) bitmapPool.add(b) else b.recycle() } }
 
     /** Debounced idle-time capture (600ms after the request, per tab). */
-    fun scheduleCapture(id: String, thumbKey: String) {
-        pendingCaptures.remove(id)?.let { captureHandler.removeCallbacks(it) }; val r = Runnable { pendingCaptures.remove(id); captureThumbnail(id, thumbKey) }
-        pendingCaptures[id] = r; captureHandler.postDelayed(r, 600)
-    }
+    fun scheduleCapture(id: String, thumbKey: String) { pendingCaptures.remove(id)?.let { captureHandler.removeCallbacks(it) }; val r = Runnable { pendingCaptures.remove(id); captureThumbnail(id, thumbKey) }; pendingCaptures[id] = r; captureHandler.postDelayed(r, 600) }
 
     /** Capture now (PixelCopy runs on the capture thread). Skips blank /
      * not-yet-rendered pages and detached WebViews (PixelCopy needs a
@@ -134,9 +131,9 @@ class TabWebViewManager(private val context: android.content.Context) {
         val url = pageUrls[id].orEmpty()
         if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || url.isBlank() || url == "about:blank" || wv.progress < 100 || !wv.isAttachedToWindow) return
         captureHandler.post {
-            val src = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888)
-            try {
-                android.view.PixelCopy.request(wv, src, android.view.PixelCopy.OnPixelCopyFinishedListener { result ->
+            val src = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888); try {
+                android.view.PixelCopy.request(wv, src, object : android.view.PixelCopy.OnPixelCopyFinishedListener {
+                    override fun onPixelCopyFinished(result: Int) {
                     if (result == android.view.PixelCopy.SUCCESS) {
                         val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / wv.width
                         canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
@@ -145,6 +142,7 @@ class TabWebViewManager(private val context: android.content.Context) {
                             recycleBitmap(out); events?.onThumbnailReady(id)
                         }
                     } else src.recycle()
+                    }
                 }, captureHandler)
             } catch (_: Exception) { src.recycle() }
         }

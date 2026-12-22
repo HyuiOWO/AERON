@@ -195,7 +195,7 @@ jobs:
       - name: TEMP-DIAGNOSTIC kotlin compile errors
         if: failure()
         run: |
-          grep -E "^e: |error:" /tmp/gradle_compile.log | head -25 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Kotlin::$esc"; done
+          grep -A 6 -E "^e: " /tmp/gradle_compile.log | head -60 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Kotlin::$esc"; done
 
       - name: Report gradle log to job summary
         if: always()
