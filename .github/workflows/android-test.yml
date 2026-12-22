@@ -112,12 +112,6 @@ jobs:
           fi
           exit $rc
 
-      # TEMP-DIAGNOSTIC (strip before merge): failing Rust tests as annotations.
-      - name: TEMP-DIAGNOSTIC rust test failures
-        if: failure()
-        run: |
-          grep -E "FAILED|failures:|panicked at|assertion|left:|right:" /tmp/test.log | head -30 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=RustTest::$esc"; done
-
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
