@@ -3,6 +3,16 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+- Quy tắc phát hành mới: mọi bản phát hành theo số phiên bản là **Latest** (không
+  còn gắn cờ pre-release). `release.yml` dùng `--latest` khi tạo release (và tự
+  gắn lại `--latest` khi publish lại cùng commit); README mục "Installing the APK"
+  hướng dẫn tải từ bản Latest. v0.6.0 đã được đánh dấu Latest. Tag nổi
+  `aeron-debug-prerelease` (APK debug mới nhất từ `main`, do `android-build.yml`
+  xuất bản lại mỗi lần push) giữ nguyên dạng pre-release để không tranh nhãn
+  Latest với các bản theo phiên bản.
+
 ## [0.6.0] — 2026-12-22 — Tab và animation cốt lõi
 
 - **Rust (`BrowserSession`):** tab groups (tạo/xoá/assign), pinned tabs (phân đoạn

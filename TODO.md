@@ -255,7 +255,10 @@ Nguyên tắc: LOGIC ở Rust (`dispatch`/`UiState`/`Effect`), Kotlin chỉ vẽ
 gửi Action/thực thi Effect/gọi API Android. Mỗi bản = 1 PR + 1 Release (APK), tự
 merge khi CI xanh thật (gồm emulator smoke), dừng để người dùng cài thử trên máy
 thật. Báo cáo `loc.sh` trước/sau mỗi PR; logic+platform ≤ 800; mỗi tính năng có
-test Rust; không giữ code cũ song song; PR ghi danh sách thử thủ công + phần chưa
+test Rust; **Release theo phiên bản luôn là Latest** — `release.yml` dùng
+`--latest` (không đưa lại `--prerelease`); sau mỗi phát hành kiểm tra bằng
+`gh release list` (nhãn Latest + file APK), thiếu thì tự sửa bằng
+`gh release edit <tag> --latest`. Không giữ code cũ song song; PR ghi danh sách thử thủ công + phần chưa
 thử máy thật; không TEMP vào main.
 
 ### v0.6.0 — TAB VÀ ANIMATION CỐT LÕI (đang làm)
