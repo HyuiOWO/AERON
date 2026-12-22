@@ -6,14 +6,8 @@ import android.net.Uri
 import android.os.Environment
 import androidx.core.net.toUri
 
-/**
- * Enqueue a download through the system [DownloadManager] so it appears in the
- * system Downloads UI and respects the user's storage permissions.
- *
- * `filename` is resolved by the caller (via [android.webkit.URLUtil.guessFileName])
- * from the URL, Content-Disposition header and MIME type, which produces a clean,
- * extension-correct name for the shared Downloads directory.
- */
+// Enqueue via system DownloadManager (Downloads UI + storage permissions).
+// `filename` is pre-resolved by the caller (URLUtil.guessFileName).
 object DownloadUtil {
     fun enqueue(
         context: Context,

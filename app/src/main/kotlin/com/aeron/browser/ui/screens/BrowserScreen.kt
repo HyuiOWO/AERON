@@ -31,16 +31,15 @@ import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.ui.components.AddressBar
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.util.CrashReporter
-import com.aeron.browser.viewmodel.AdblockViewModel
-import com.aeron.browser.viewmodel.BookmarkViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
 
 @Composable
 fun BrowserScreen(
     nav: NavHostController,
     browserVm: BrowserViewModel,
-    adblockVm: AdblockViewModel,
-    bookmarkVm: BookmarkViewModel,
+    adblockVm: StorageViewModel,
+    bookmarkVm: StorageViewModel,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as AERONApplication
@@ -225,7 +224,7 @@ fun BrowserScreen(
                     )
                     Spacer(Modifier.height(16.dp))
                     TextButton(onClick = { browserVm.reload() }) { Text(stringResource(R.string.retry)) }
-                    TextButton(onClick = { browserVm.loadError.value = null }) { Text(stringResource(R.string.close)) }
+                    TextButton(onClick = { browserVm.clearLoadError() }) { Text(stringResource(R.string.close)) }
                 }
             }
 

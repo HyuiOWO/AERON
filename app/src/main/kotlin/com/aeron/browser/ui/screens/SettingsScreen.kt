@@ -38,13 +38,13 @@ import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.util.CrashReporter
-import com.aeron.browser.viewmodel.SettingsViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     nav: NavHostController,
-    settingsVm: SettingsViewModel,
+    settingsVm: StorageViewModel,
 ) {
     val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
     val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()

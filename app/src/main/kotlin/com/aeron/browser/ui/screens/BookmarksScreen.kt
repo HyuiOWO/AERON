@@ -24,14 +24,14 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.performSafePop
-import com.aeron.browser.viewmodel.BookmarkViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarksScreen(
     nav: NavHostController,
-    bookmarkVm: BookmarkViewModel,
+    bookmarkVm: StorageViewModel,
     browserVm: BrowserViewModel,
 ) {
     val items by bookmarkVm.filtered.collectAsStateWithLifecycle()

@@ -124,10 +124,27 @@ interface Action {
     Back();
     Forward();
     Reload();
+    Stop();
+    GoHome();
     NewTab(boolean incognito);
     CloseTab(string id);
     SwitchTab(string id);
-    PageFinished(string url, string title, boolean incognito);
+    // --- WebView reports (Part B PR3): Kotlin forwards, Rust decides ---
+    // A page started loading in tab `id` (full navigation).
+    PageStarted(string id, string url);
+    // URL changed without a full load (SPA push) + WebView back/forward truth.
+    UrlChanged(string id, string url, boolean can_go_back, boolean can_go_forward);
+    TitleChanged(string id, string title);
+    ProgressChanged(string id, i32 value);
+    // History is written here using the tab's current title (skipped for
+    // incognito tabs, per tab state); clears loading.
+    PageFinished(string id, string url);
+    // Main-frame load failed (connection error overlay).
+    LoadError(string id);
+    // Renderer process died: bump generation so Kotlin recreates the WebView.
+    RenderGone(string id);
+    // User dismissed the load-error overlay.
+    ClearLoadError();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -139,6 +156,12 @@ dictionary UiState {
     boolean address_expanded;
     string address_text;
     boolean can_go_back;
+    // Load-state fields (Part B PR3): driven by the WebView-report actions.
+    i32 progress;
+    boolean is_loading;
+    string load_error;
+    boolean can_go_forward;
+    i64 generation;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).

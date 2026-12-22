@@ -94,6 +94,25 @@ struct SessionInner {
     address_expanded: bool,
     address_text: String,
     can_go_back: bool,
+    can_go_forward: bool,
+    progress: i32,
+    is_loading: bool,
+    load_error: String,
+    generation: i64,
+}
+
+/// Clear the per-selection load state (used when the selected tab changes or
+/// a fresh navigation starts, so one tab's spinner/error never leaks into
+/// another tab's UI).
+fn reset_load(inner: &mut SessionInner) {
+    inner.progress = 0;
+    inner.is_loading = false;
+    inner.load_error.clear();
+}
+
+/// Id of the selected tab for an already-locked guard.
+fn selected_id(inner: &SessionInner) -> String {
+    inner.tabs.get(inner.selected_index).map(|t| t.id.clone()).unwrap_or_default()
 }
 
 impl Default for SessionInner {
@@ -104,6 +123,11 @@ impl Default for SessionInner {
             address_expanded: false,
             address_text: String::new(),
             can_go_back: false,
+            can_go_forward: false,
+            progress: 0,
+            is_loading: false,
+            load_error: String::new(),
+            generation: 0,
         }
     }
 }
@@ -146,6 +170,7 @@ impl BrowserSession {
         let mut inner = self.lock();
         inner.tabs.push(tab.clone());
         inner.selected_index = inner.tabs.len() - 1;
+        reset_load(&mut inner);
         drop(inner);
         tab
     }
@@ -155,6 +180,11 @@ impl BrowserSession {
     /// at a sensible neighbour when the selected tab is removed.
     pub fn close_tab(&self, id: String) {
         let mut inner = self.lock();
+        let before = inner
+            .tabs
+            .get(inner.selected_index)
+            .map(|t| t.id.clone())
+            .unwrap_or_default();
         let Some(idx) = inner.tabs.iter().position(|t| t.id == id) else {
             return;
         };
@@ -168,13 +198,24 @@ impl BrowserSession {
             inner.selected_index = idx.min(inner.tabs.len() - 1);
         }
         inner.selected_index = inner.selected_index.min(inner.tabs.len() - 1);
+        let after = inner
+            .tabs
+            .get(inner.selected_index)
+            .map(|t| t.id.clone())
+            .unwrap_or_default();
+        if before != after {
+            reset_load(&mut inner);
+        }
     }
 
     /// Select the tab with `id` (no-op if it does not exist).
     pub fn select_tab(&self, id: String) {
         let mut inner = self.lock();
         if let Some(i) = inner.tabs.iter().position(|t| t.id == id) {
-            inner.selected_index = i;
+            if i != inner.selected_index {
+                inner.selected_index = i;
+                reset_load(&mut inner);
+            }
         }
     }
 
@@ -188,6 +229,8 @@ impl BrowserSession {
             t.url = url.clone();
             t.on_home = false;
         }
+        reset_load(&mut inner);
+        inner.is_loading = true;
         url
     }
 
@@ -199,6 +242,7 @@ impl BrowserSession {
             t.title = String::new();
             t.on_home = true;
         }
+        reset_load(&mut inner);
     }
 
     // --- WebView reports ---
@@ -402,6 +446,7 @@ impl BrowserSession {
         let idx = self.inner_selected(&inner);
         let on_home = inner.tabs.get(idx).map(|t| t.on_home).unwrap_or(true);
         let can_go_back = inner.can_go_back && !on_home;
+        let can_go_forward = inner.can_go_forward && !on_home;
         let state = UiState {
             tabs: inner.tabs.clone(),
             selected_tab_id: inner
@@ -414,6 +459,11 @@ impl BrowserSession {
             address_expanded: inner.address_expanded,
             address_text: inner.address_text.clone(),
             can_go_back,
+            progress: inner.progress,
+            is_loading: inner.is_loading,
+            load_error: inner.load_error.clone(),
+            can_go_forward,
+            generation: inner.generation,
         };
         drop(inner);
         state
@@ -443,6 +493,11 @@ impl BrowserSession {
             }
             Action::Forward => effects.push(Effect::GoForward),
             Action::Reload => effects.push(Effect::Reload),
+            Action::Stop => effects.push(Effect::Stop),
+            Action::GoHome => {
+                let id = self.selected_tab_id();
+                self.go_home(id);
+            }
             Action::NewTab { incognito } => {
                 self.new_tab(incognito);
             }
@@ -452,7 +507,23 @@ impl BrowserSession {
             Action::SwitchTab { id } => {
                 self.select_tab(id);
             }
-            Action::PageFinished { url, title, incognito } => {
+            Action::PageFinished { id, url } => {
+                // Resolve the tab's current title (kept fresh by TitleChanged)
+                // and mark the load complete — then write history in Rust.
+                let (title, incognito) = {
+                    let mut inner = self.lock();
+                    let mut found = (String::new(), false);
+                    if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+                        t.url = url.clone();
+                        found = (t.title.clone(), t.is_incognito);
+                    }
+                    let selected = selected_id(&inner);
+                    if selected == id {
+                        inner.progress = 100;
+                        inner.is_loading = false;
+                    }
+                    found
+                };
                 if !incognito {
                     let now = now_ms();
                     let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
@@ -460,6 +531,64 @@ impl BrowserSession {
                         s.add_visit(url, title, now);
                     }
                 }
+            }
+            Action::PageStarted { id, url } => {
+                let mut inner = self.lock();
+                if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+                    t.url = url;
+                    t.on_home = false;
+                }
+                let selected = selected_id(&inner);
+                if selected == id {
+                    inner.progress = 0;
+                    inner.is_loading = true;
+                    inner.load_error.clear();
+                }
+            }
+            Action::UrlChanged { id, url, can_go_back, can_go_forward } => {
+                let mut inner = self.lock();
+                if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+                    t.url = url;
+                }
+                let selected = selected_id(&inner);
+                if selected == id {
+                    inner.can_go_back = can_go_back;
+                    inner.can_go_forward = can_go_forward;
+                    inner.load_error.clear();
+                }
+            }
+            Action::TitleChanged { id, title } => {
+                let mut inner = self.lock();
+                if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+                    t.title = title;
+                }
+            }
+            Action::ProgressChanged { id, value } => {
+                let mut inner = self.lock();
+                let selected = selected_id(&inner);
+                if selected == id {
+                    inner.progress = value.clamp(0, 100);
+                    inner.is_loading = inner.progress < 100;
+                }
+            }
+            Action::LoadError { id } => {
+                let mut inner = self.lock();
+                let selected = selected_id(&inner);
+                if selected == id {
+                    inner.load_error = "connection_error".to_string();
+                    inner.is_loading = false;
+                }
+            }
+            Action::RenderGone { id } => {
+                let mut inner = self.lock();
+                let selected = selected_id(&inner);
+                if selected == id {
+                    inner.load_error = "render_gone".to_string();
+                    inner.generation += 1;
+                }
+            }
+            Action::ClearLoadError => {
+                self.lock().load_error.clear();
             }
         }
         Update {
@@ -526,10 +655,24 @@ pub enum Action {
     Back,
     Forward,
     Reload,
+    Stop,
+    GoHome,
     NewTab { incognito: bool },
     CloseTab { id: String },
     SwitchTab { id: String },
-    PageFinished { url: String, title: String, incognito: bool },
+    PageStarted { id: String, url: String },
+    UrlChanged {
+        id: String,
+        url: String,
+        can_go_back: bool,
+        can_go_forward: bool,
+    },
+    TitleChanged { id: String, title: String },
+    ProgressChanged { id: String, value: i32 },
+    PageFinished { id: String, url: String },
+    LoadError { id: String },
+    RenderGone { id: String },
+    ClearLoadError,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -553,6 +696,11 @@ pub struct UiState {
     pub address_expanded: bool,
     pub address_text: String,
     pub can_go_back: bool,
+    pub progress: i32,
+    pub is_loading: bool,
+    pub load_error: String,
+    pub can_go_forward: bool,
+    pub generation: i64,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -616,19 +764,80 @@ mod tests {
         let dir = temp_db_dir();
         let storage = Storage::new(dir.to_string_lossy().to_string()).expect("storage");
         s.set_storage(Arc::new(storage));
-        s.dispatch(Action::Navigate {
+        let nav = s.dispatch(Action::Navigate {
             input: "https://example.com".to_string(),
             engine_id: "google".to_string(),
         });
-        s.dispatch(Action::PageFinished {
-            url: "https://example.com".to_string(),
+        let id = nav.state.selected_tab_id.clone();
+        s.dispatch(Action::TitleChanged {
+            id: id.clone(),
             title: "Example".to_string(),
-            incognito: false,
         });
+        let done = s.dispatch(Action::PageFinished {
+            id: id.clone(),
+            url: "https://example.com".to_string(),
+        });
+        assert_eq!(done.state.progress, 100);
+        assert!(!done.state.is_loading);
         let guard = s.storage.lock().expect("lock");
         let hist = guard.as_ref().expect("storage set").recent_history();
         assert_eq!(hist.len(), 1, "one history row written in Rust");
         assert_eq!(hist[0].url, "https://example.com");
+        assert_eq!(hist[0].title, "Example");
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = id;
+    }
+
+    #[test]
+    fn dispatch_webview_events_drive_load_state() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        // PageStarted: loading, progress 0, no error.
+        let u = s.dispatch(Action::PageStarted {
+            id: id.clone(),
+            url: "https://example.com".to_string(),
+        });
+        assert!(u.state.is_loading);
+        assert_eq!(u.state.progress, 0);
+        assert!(!u.state.on_home);
+        // Progress ticks update only the selected tab's load state.
+        let u = s.dispatch(Action::ProgressChanged {
+            id: id.clone(),
+            value: 55,
+        });
+        assert_eq!(u.state.progress, 55);
+        assert!(u.state.is_loading);
+        // UrlChanged carries the WebView back/forward truth into UiState.
+        let u = s.dispatch(Action::UrlChanged {
+            id: id.clone(),
+            url: "https://example.com/next".to_string(),
+            can_go_back: true,
+            can_go_forward: true,
+        });
+        assert!(u.state.can_go_back);
+        assert!(u.state.can_go_forward);
+        // LoadError surfaces, then ClearLoadError dismisses it.
+        let u = s.dispatch(Action::LoadError { id: id.clone() });
+        assert_eq!(u.state.load_error, "connection_error");
+        assert!(!u.state.is_loading);
+        let u = s.dispatch(Action::ClearLoadError);
+        assert_eq!(u.state.load_error, "");
+        // RenderGone bumps the generation once per incident.
+        let u = s.dispatch(Action::RenderGone { id: id.clone() });
+        assert_eq!(u.state.generation, 1);
+        assert_eq!(u.state.load_error, "render_gone");
+        // Events for a background tab must not disturb the selected UI state.
+        // NewTab selects the new tab (load state reset), so use the ORIGINAL
+        // tab id — now in the background — for the progress event.
+        let _new_selected = s
+            .dispatch(Action::NewTab { incognito: false })
+            .state
+            .selected_tab_id;
+        let u = s.dispatch(Action::ProgressChanged { id: id.clone(), value: 77 });
+        assert_eq!(
+            u.state.progress, 0,
+            "background-tab progress must not disturb selected load state"
+        );
+        assert!(!u.state.is_loading);
     }
 }

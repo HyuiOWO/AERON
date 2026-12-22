@@ -29,11 +29,7 @@ object CrashReporter {
         }
     }
 
-    /**
-     * Append a non-fatal error (e.g. a failed startup step in
-     * AERONApplication.onCreate) to the crash log so it is visible on the next
-     * launch next to real crashes. Never throws.
-     */
+    // Append a non-fatal error (failed startup step) to the crash log. Never throws.
     fun record(app: Application, where: String, throwable: Throwable) {
         runCatching {
             val sw = StringWriter()

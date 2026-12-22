@@ -22,10 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aeron.browser.viewmodel.AdblockViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 
 @Composable
-fun WhitelistScreen(adblockVm: AdblockViewModel) {
+fun WhitelistScreen(adblockVm: StorageViewModel) {
     val whitelist by adblockVm.whitelist.collectAsStateWithLifecycle()
     var newDomain by remember { mutableStateOf("") }
 

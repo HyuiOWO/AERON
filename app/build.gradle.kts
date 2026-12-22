@@ -14,8 +14,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "0.5.7"
+        versionCode = 14
+        versionName = "0.5.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -129,7 +129,9 @@ dependencies {
     // (marked "xóa ở v0.6.0"): a one-time v0.5.3 → v0.5.5 class that reads the
     // old `aeron_session.preferences_pb` to copy the saved session into the new
     // file. Remove this dependency once that class is deleted.
-    implementation("androidx.datastore:datastore-preferences:1.0.0")
+    // NOTE: no Jetpack DataStore dependency since v0.5.8 (session/settings
+    // persistence is plain files + Rust SQLite; the legacy preferences_pb is
+    // read once by Rust migrateSettingsFromV053).
 
     // JNA runtime required by the UniFFI-generated Kotlin bindings that call
     // into the Rust core (com.sun.jna.*). Version must be >= 5.12.0 per UniFFI.

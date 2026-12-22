@@ -37,7 +37,7 @@ import com.aeron.browser.R
 import com.aeron.browser.ui.theme.AERONBackground
 import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.theme.AERONSpace
-import com.aeron.browser.viewmodel.BookmarkViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
 
 private data class Shortcut(val name: String, val url: String, val icon: ImageVector)
@@ -53,7 +53,7 @@ private val SHORTCUTS = listOf(
 fun HomeScreen(
     nav: NavHostController,
     browserVm: BrowserViewModel,
-    bookmarkVm: BookmarkViewModel,
+    bookmarkVm: StorageViewModel,
 ) {
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
