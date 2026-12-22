@@ -15,8 +15,9 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 
 ## Phiên bản hiện tại: v0.5.6 (Phần B — chuyển logic sang Rust, hoàn tất)
 
-- Tag mới nhất `v0.5.5`, versionCode 11 (Phần A, đã phát hành). Phần B → `0.5.6`,
-  versionCode 12 (PR3, đang review).
+- Tag mới nhất `v0.5.6`, versionCode 12 (Phần B, đã phát hành). Phần B hoàn tất:
+  PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge, release v0.5.6 có APK đính kèm.
+  ⚠️ Vẫn CHƯA test trên máy thật (checklist thủ công trong PR #19).
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
 - **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐÃ PHÁT HÀNH (PR #13).
@@ -29,7 +30,8 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
   dispatch/UiState + Rust ghi lịch sử, PR3 mỏng hoá Kotlin + Rust core ≥ 1800).
   PR3 (nhánh `arena/fc45094f-aeron`): Rust core `src` 1452 → **1814** (≥ 1800 ✅);
   Kotlin logic+platform 1147 → **1021** (chưa tới ≤ 800 do glue Android — xem
-  CHANGELOG [0.5.6] PR3). Đang chờ CI xanh → merge → release v0.5.6.
+  CHANGELOG [0.5.6] PR3). **ĐÃ MERGE (PR #19) + RELEASE v0.5.6** (CI xanh 4/4:
+  Rust tests incl. fmt+clippy, Android compile, APK build, LOC guard).
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
