@@ -3,6 +3,50 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.7] — HOTFIX: app văng ngay khi mở (cold-start crash của v0.5.6)
+
+v0.5.6 không mở được trên máy thật: `AERONApplication.onCreate` gọi
+`getDatabasePath("")` — tên rỗng khiến framework ném
+`StringIndexOutOfBoundsException` (`charAt(0)`) trước khi UI kịp hiện. Đây là
+hotfix: sửa khởi động trước, phần dời logic còn lại (Kotlin ≤ 800) chuyển sang
+0.5.8 (PR B).
+
+### Đã sửa (Phần 1 — khởi động)
+- **`StorageManager.databaseDir()`**: dùng `getDatabasePath("aeron.db").parentFile`
+  (cùng thư mục Room từng dùng), tạo thư mục nếu thiếu; là nơi duy nhất suy ra
+  đường dẫn DB. Rà soát toàn bộ `getDatabasePath`/`filesDir`/`dataDir`: không còn
+  chỗ nào dùng đường dẫn rỗng.
+- **`CrashReporter.install(this)`** gọi ngay sau `super.onCreate()` (dòng bị rớt
+  từ v0.5.4 được khôi phục) + thêm `CrashReporter.record(app, step, throwable)`
+  để ghi lỗi không-fatal vào cùng file `aeron_crash.log`.
+- **Từng bước khởi động được bọc try/catch riêng** trong `AERONApplication`
+  (`runStep` + log + `CrashReporter.record`): TabWebViewManager, mở Storage,
+  SessionDataStore, migrate settings, session migration, nạp adblock. Mở DB
+  thất bại (bất kỳ lý do gì) → thử thư mục dự phòng `db_fallback`
+  (`StorageManager.getOrFallback`, đặt cờ `usingFallback`) kèm Toast thông báo
+  cho người dùng; chỉ khi cả 2 đều hỏng mới rethrow (CrashReporter đã armed).
+- **`AdblockManager.initFilterList` chạy nền trên Dispatchers.IO**: nạp cache
+  còn mới (<24h) trước và bật `ready` ngay khi engine có luật, rồi mới tải lại
+  ở nền nếu `needs_update`. Trước đây việc tải mạng chạy trên luồng chính.
+- **`SessionMigration` bỏ `runBlocking`**: thành `suspend fun` đọc DataStore trên
+  IO với timeout 5s, không bao giờ throw. `BrowserViewModel` chờ migration này
+  (IO) trước khi `load()`/`restore()` nên nâng cấp từ v0.5.3 vẫn khôi phục phiên
+  ngay lần mở đầu, không chặn luồng chính.
+
+### Kiểm thử chống tái diễn (Phần 2)
+- **Robolectric JVM test** `StoragePathTest` (đường dẫn DB + CrashReporter.record
+  + SessionMigration vô hại): chạy thật trong CI qua `:app:testDebugUnitTest`
+  thuộc job *Build debug APK* (`build-and-test.yml`).
+- **Instrumented test** `StartupSmokeTest`: mở `MainActivity` trên thiết bị/emulator,
+  kiểm tra các singleton `lateinit` đã khởi tạo. Chỉ chạy trên emulator (không
+  chạy host JVM) — job **Startup smoke test** (`.github/workflows/smoke-test.yml`,
+  API 34 x86_64) cài APK, chạy test này, mở app lạnh, kiểm tra `pidof` còn sống
+  sau 15s và logcat không có `FATAL EXCEPTION`. Để việc này chạy được, APK debug
+  nay build thêm ABI **x86_64** (APK chỉ-arm không khởi động được trên emulator
+  x86_64 — native core không load nổi).
+- ⚠️ Smoke test trên emulator chỉ thay thế một phần máy thật; vẫn cần xác nhận
+  thủ công trên thiết bị thật (mở app, duyệt web, cài đè 0.5.6).
+
 ## [0.5.6] — Chuyển logic sang Rust (Phần B, đang thực hiện)
 
 Phần B: tiếp tục đưa logic trình duyệt từ Kotlin sang lõi Rust (`core/`) qua 3 PR

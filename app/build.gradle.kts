@@ -14,15 +14,17 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.5.6"
+        versionCode = 13
+        versionName = "0.5.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
 
-        // Only ship the ABIs we actually build the Rust core for.
+        // Only ship the ABIs we actually build the Rust core for. x86_64 is
+        // included (v0.5.7) so the CI emulator smoke test can load the native
+        // core — an arm-only APK cannot start on an x86_64 emulator at all.
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -85,6 +87,15 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric JVM tests (e.g. the cold-start DB-path regression
+            // test) need the merged manifest/resources on the unit-test
+            // classpath; without this they cannot create a Context.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -130,6 +141,14 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
+    // Robolectric: JVM cold-start regression tests (StorageManager DB path).
+    // Runs for real in CI via :app:testDebugUnitTest (build-and-test.yml).
+    testImplementation("org.robolectric:robolectric:4.13")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    // ApplicationProvider for the instrumented cold-start smoke test; runs on
+    // the emulator in .github/workflows/smoke-test.yml. (ActivityScenario
+    // lives in androidx.test:core too, but we launch via Instrumentation to
+    // avoid depending on the spotty androidx.activity:activity-testing module.)
+    androidTestImplementation("androidx.test:core:1.6.1")
 }

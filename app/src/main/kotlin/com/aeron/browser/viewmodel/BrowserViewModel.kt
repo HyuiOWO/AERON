@@ -10,6 +10,7 @@ import com.aeron.browser.AERONApplication
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.TabWebViewManager
 import com.aeron.browser.data.session.SessionDataStore
+import com.aeron.browser.data.session.SessionMigration
 import com.aeron.browser.model.Tab
 import uniffi.aeron_core.Action
 import uniffi.aeron_core.BackAction
@@ -81,6 +82,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app),
         viewModelScope.launch(Dispatchers.IO) {
             _searchEngineId.value = storage.getSetting("search_engine") ?: "google"
             try {
+                // One-time v0.5.3 session migration, on IO (v0.5.7: replaces the
+                // old runBlocking on the main thread in Application.onCreate).
+                // Idempotent + never throws; must finish before load() so an
+                // upgrading user's tabs are restored on this very launch.
+                runCatching { SessionMigration.run(app) }
                 sessionStore.load()?.let { session.restore(it) }
             } finally {
                 withContext(Dispatchers.Main) {

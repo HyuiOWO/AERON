@@ -1,0 +1,187 @@
+name: Startup smoke test (emulator)
+
+# Cold-start regression gate (v0.5.7 hotfix): v0.5.6 crashed on launch —
+# getDatabasePath("") in AERONApplication.onCreate threw before any UI.
+# This job builds the debug APK (+ instrumented test APK, incl. the x86_64
+# ABI so the Rust core can load on the emulator), boots an API 34 emulator,
+# runs StartupSmokeTest, launches MainActivity cold, and verifies:
+#   * the instrumented test passes, and
+#   * the process is still alive 15s after launch (adb shell pidof), and
+#   * logcat contains no "FATAL EXCEPTION".
+# The emulator is driven with plain sdkmanager/avdmanager/emulator steps
+# (not the reactivecircus action, which failed opaque on ubuntu-latest):
+# each phase is its own step so a failure names the phase that broke.
+# It runs for real on every PR / push to main; if the emulator cannot boot
+# in CI this job fails loudly instead of being silently skipped.
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-and-test.yml
+    with:
+      build_test_apk: true
+
+  smoke:
+    name: Emulator cold-start smoke
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Download app APK
+        uses: actions/download-artifact@v4
+        with:
+          name: aeron-debug-apk
+          path: apk
+
+      - name: Download instrumented test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: aeron-test-apk
+          path: apk-test
+
+      # Hardware acceleration for the emulator (GitHub-hosted ubuntu runners
+      # expose /dev/kvm); non-fatal if unavailable — the emulator then boots
+      # slowly in software mode instead of failing this step outright.
+      - name: Enable KVM
+        continue-on-error: true
+        run: |
+          ls -la /dev/kvm 2>&1 || echo "no /dev/kvm on this runner"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm 2>&1 || true
+
+      # Same SDK bootstrap build-and-test.yml uses (the runner image does not
+      # put sdkmanager on PATH): cmdline-tools into ~/android-sdk, then the
+      # emulator packages via sdkmanager.
+      - name: Install Android SDK + emulator packages (API 34 google_apis x86_64)
+        run: |
+          set -x
+          set -o pipefail
+          export ANDROID_HOME=$HOME/android-sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          fi
+          export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64" 2>&1 | tee /tmp/sdk-install.log
+          sdkmanager --list_installed 2>&1 | head -40
+
+      - name: Create AVD (smoke, API 34)
+        run: |
+          set -x
+          # Pin the AVD location: avdmanager otherwise honours ANDROID_SDK_HOME
+          # from the runner image and the AVD lands outside $HOME/.android.
+          export ANDROID_SDK_HOME="$HOME"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_HOME=$ANDROID_SDK_HOME" >> "$GITHUB_ENV"
+          avdmanager list device > /tmp/devices.log 2>&1 || true
+          create_avd() {
+            echo "no" | avdmanager create avd -n smoke -k "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64 "$@" --force
+          }
+          { create_avd || create_avd -d pixel_6 || create_avd -d "Nexus 6"; } > /tmp/avd.log 2>&1
+          cat /tmp/avd.log
+          # Whatever avdmanager decided, locate the AVD it actually wrote and
+          # point ANDROID_AVD_HOME (for the boot step) at that directory.
+          if [ ! -d "$ANDROID_AVD_HOME/smoke.avd" ]; then
+            FOUND_INI=$(find /home/runner -name smoke.ini -path '*.android/avd/*' 2>/dev/null | head -1)
+            echo "located smoke.ini: ${FOUND_INI:-none}" >> /tmp/avd.log
+            if [ -n "$FOUND_INI" ]; then
+              ANDROID_AVD_HOME=$(dirname "$FOUND_INI")
+              echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+            fi
+          fi
+          ls -la "$ANDROID_AVD_HOME" >> /tmp/avd.log 2>&1 || true
+          if [ ! -d "$ANDROID_AVD_HOME/smoke.avd" ]; then
+            echo "::error::AVD creation failed (see /tmp/avd.log)"
+            exit 1
+          fi
+          echo "hw.keyboard=yes" >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          avdmanager list avd
+
+      - name: Boot emulator and wait for boot_completed
+        run: |
+          set -x
+          ACCEL=""
+          if [ -w /dev/kvm ]; then ACCEL="-accel on"; else echo "::warning::/dev/kvm not writable; booting in software mode"; fi
+          # NOTE: emulator 37.x rejects -no-boot-animation (unknown option) and
+          # exits immediately — do not re-add it.
+          nohup emulator -avd smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio $ACCEL > /tmp/emulator.log 2>&1 &
+          echo "emulator pid=$!"
+          # Bounded wait: `adb wait-for-device` hangs forever if the emulator
+          # process died, so poll with an overall deadline and bail out with
+          # the emulator log if the qemu process is gone.
+          BOOTED=""
+          for i in $(seq 1 60); do
+            if ! pgrep -f qemu-system >/dev/null 2>&1; then
+              echo "::error::emulator process died during boot"
+              tail -n 80 /tmp/emulator.log
+              exit 1
+            fi
+            BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            echo "boot[$i] sys.boot_completed=$BOOTED"
+            [ "$BOOTED" = "1" ] && break
+            sleep 10
+          done
+          if [ "$BOOTED" != "1" ]; then
+            echo "::error::emulator did not finish booting in 600s"
+            tail -n 80 /tmp/emulator.log
+            exit 1
+          fi
+          adb devices
+
+      - name: Install APKs, run instrumented test, verify 15s survival
+        run: |
+          set -x
+          APK=$(find apk -name '*.apk' | head -n1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | sort | tail -1)
+          PKG=""
+          if [ -n "$AAPT" ]; then
+            PKG=$("$AAPT" dump badging "$APK" | grep -o "package: name='[^']*'" | cut -d"'" -f2)
+          fi
+          # Debug buildType carries applicationIdSuffix ".debug".
+          [ -n "$PKG" ] || PKG=com.aeron.browser.debug
+          echo "package=$PKG apk=$APK"
+          adb install -r "$APK"
+          TEST_APK=$(find apk-test -name '*.apk' | head -n1)
+          if [ -n "$TEST_APK" ]; then
+            adb install -r "$TEST_APK"
+            adb shell am instrument -w -r "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee instr.txt
+            grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; exit 1; }
+          fi
+          adb logcat -c
+          # Class FQN stays com.aeron.browser.MainActivity; only the package
+          # carries the .debug suffix in debug builds.
+          adb shell am start -W -n "$PKG/com.aeron.browser.MainActivity"
+          sleep 15
+          PID=$(adb shell pidof "$PKG" || true)
+          echo "pidof $PKG -> $PID"
+          if [ -z "$PID" ]; then
+            echo "::error::app process died within 15s of cold start"
+            adb logcat -d | tail -n 200
+            exit 1
+          fi
+          if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+            echo "::error::FATAL EXCEPTION in logcat after cold start"
+            adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
+            exit 1
+          fi
+          echo "SMOKE_OK pid=$PID"
