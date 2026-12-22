@@ -179,7 +179,9 @@ jobs:
             grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; exit 1; }
           fi
           adb logcat -c
-          adb shell am start -W -n "$PKG/.MainActivity"
+          # Class FQN stays com.aeron.browser.MainActivity; only the package
+          # carries the .debug suffix in debug builds.
+          adb shell am start -W -n "$PKG/com.aeron.browser.MainActivity"
           sleep 15
           PID=$(adb shell pidof "$PKG" || true)
           echo "pidof $PKG -> $PID"
