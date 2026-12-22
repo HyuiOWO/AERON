@@ -229,15 +229,17 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
         ) {
             // Sections arrive pre-segmented from Rust (pinned / groups /
             // ungrouped, display order); this screen only draws them.
+            val hasGroupSection = browserVm.tabSections.any { it.kind == "group" }
             browserVm.tabSections.forEach { section ->
-                val header = when (section.kind) {
-                    "pinned" -> stringResource(R.string.pinned_tabs)
-                    "group" -> section.title
-                    "ungrouped" -> if (browserVm.tabSections.any { it.kind == "group" }) stringResource(R.string.ungrouped_tabs) else null
-                    else -> null
-                }
-                if (header != null) {
+                if (section.kind != "ungrouped" || hasGroupSection) {
                     item(span = { GridItemSpan(2) }, key = "hdr-" + section.kind + "-" + section.groupId) {
+                        // Resolved inside item{}: stringResource needs a
+                        // @Composable context (the grid DSL lambda has none).
+                        val header = when (section.kind) {
+                            "pinned" -> stringResource(R.string.pinned_tabs)
+                            "group" -> section.title
+                            else -> stringResource(R.string.ungrouped_tabs)
+                        }
                         SectionHeader(
                             title = header,
                             onDelete = if (section.kind == "group") ({ browserVm.deleteTabGroup(section.groupId) }) else null,

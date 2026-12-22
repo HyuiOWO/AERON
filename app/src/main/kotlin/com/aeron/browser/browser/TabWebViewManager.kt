@@ -136,7 +136,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         captureHandler.post {
             val src = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888)
             try {
-                android.view.PixelCopy.request(wv, src, { result ->
+                android.view.PixelCopy.request(wv, src, android.view.PixelCopy.OnPixelCopyFinishedListener { result ->
                     if (result == android.view.PixelCopy.SUCCESS) {
                         val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / wv.width
                         canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
