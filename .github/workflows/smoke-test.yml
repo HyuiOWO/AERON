@@ -33,6 +33,10 @@ jobs:
   smoke:
     name: Emulator cold-start smoke
     needs: build
+    # TEMP: pull-requests: write for the diagnostic step below (strip before merge).
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -69,6 +73,10 @@ jobs:
           emulator-boot-timeout: 900
           script: |
             set -x
+            # TEMP DIAGNOSTIC (remove before merge): mirror all output + a final
+            # logcat dump to workspace files so failures are readable via PR comment.
+            exec > >(tee -a "$GITHUB_WORKSPACE/smoke-script.log") 2>&1
+            trap 'adb logcat -d > "$GITHUB_WORKSPACE/smoke-logcat.txt" 2>&1 || true' EXIT
             APK=$(find apk -name '*.apk' | head -n1)
             AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | sort | tail -1)
             PKG=""
@@ -101,3 +109,20 @@ jobs:
               exit 1
             fi
             echo "SMOKE_OK pid=$PID"
+
+      # TEMP DIAGNOSTIC (remove before merge): surface emulator script output as a PR comment.
+      - name: Post smoke diagnostics to PR
+        if: ${{ always() && github.event_name == 'pull_request' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let body = '## TEMP CI diagnostics — emulator smoke (PR A)\n\n';
+            for (const f of ['smoke-script.log', 'smoke-logcat.txt']) {
+              try {
+                const t = fs.readFileSync(f, 'utf8');
+                const hits = t.split('\n').filter(l => /FATAL|AndroidRuntime|Exception|error|Error|FAIL|SMOKE|pidof|instrument/i.test(l)).slice(-50).join('\n');
+                body += '### ' + f + ' (filtered)\n```\n' + hits.slice(-3000) + '\n```\n\n### ' + f + ' (tail)\n```\n' + t.slice(-2500) + '\n```\n\n';
+              } catch (e) { body += '### ' + f + '\n_(no file)_\n\n'; }
+            }
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
