@@ -95,17 +95,22 @@ jobs:
       - name: Create AVD (smoke, API 34)
         run: |
           set -x
+          # Pin the AVD location: avdmanager otherwise honours ANDROID_SDK_HOME
+          # from the runner image and the AVD lands outside $HOME/.android.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           avdmanager list device > /tmp/devices.log 2>&1 || true
           create_avd() {
             echo "no" | avdmanager create avd -n smoke -k "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64 "$@" --force
           }
-          { create_avd -d pixel_6 || create_avd -d "Nexus 6" || create_avd; } > /tmp/avd.log 2>&1
+          { create_avd || create_avd -d pixel_6 || create_avd -d "Nexus 6"; } > /tmp/avd.log 2>&1
           cat /tmp/avd.log
-          if [ ! -d "$HOME/.android/avd/smoke.avd" ]; then
+          ls -la "$ANDROID_AVD_HOME" >> /tmp/avd.log 2>&1 || true
+          if [ ! -d "$ANDROID_AVD_HOME/smoke.avd" ]; then
             echo "::error::AVD creation failed (see /tmp/avd.log)"
             exit 1
           fi
-          echo "hw.keyboard=yes" >> "$HOME/.android/avd/smoke.avd/config.ini"
+          echo "hw.keyboard=yes" >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
           avdmanager list avd
 
       - name: Boot emulator and wait for boot_completed
