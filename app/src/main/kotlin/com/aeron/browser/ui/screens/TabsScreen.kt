@@ -2,6 +2,7 @@ package com.aeron.browser.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -65,6 +66,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import androidx.navigation.NavHostController
@@ -91,10 +93,10 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
     val sortMode by browserVm.sortMode
     val selectedId = browserVm.currentTabId.value
     val reduceMotion = rememberReducedMotion()
-    val placeSpec = if (reduceMotion) {
-        snap<Float>()
+    val placeSpec: FiniteAnimationSpec<IntOffset> = if (reduceMotion) {
+        snap<IntOffset>()
     } else {
-        spring<Float>(
+        spring<IntOffset>(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow,
         )
