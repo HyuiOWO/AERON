@@ -176,6 +176,13 @@ jobs:
           done
           exit 1
 
+      # TEMP-DIAGNOSTIC (strip before merge): surface Kotlin errors as annotations.
+      - name: TEMP-DIAGNOSTIC kotlin errors
+        if: failure()
+        run: |
+          grep -E "^e: " -A 2 /tmp/gradle_compile.log | head -45 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Kotlin::$esc"; done
+          grep -E "What went wrong|Could not resolve|429" -A 3 /tmp/gradle_compile.log | head -20 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::warning title=KotlinBuild::$esc"; done
+
       # Persist the dependency cache even when the compile failed on a transient
       # 429. Gradle's cache is checksum-validated, so saving a partially
       # downloaded set is safe; the next run restores it and needs to fetch far

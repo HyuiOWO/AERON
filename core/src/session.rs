@@ -1353,7 +1353,7 @@ mod tests {
     #[test]
     fn sort_tabs_by_title_url_and_recent() {
         let s = BrowserSession::new();
-        let a = s.new_tab(false).id;
+        let a = s.selected_tab_id();
         let b = s.new_tab(false).id;
         let c = s.new_tab(false).id;
         // Seed metadata directly (equal last_active stamps would make the
