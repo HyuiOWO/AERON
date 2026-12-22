@@ -68,7 +68,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
         val s = u.state
         uiState.value = s
         currentTabId.value = s.selectedTabId
-        canGoBack.value = s.canGoBack; canGoForward.value = s.canGoForward; loadError.value = s.loadError.ifEmpty { null }
+        canGoBack.value = s.canGoBack; canGoForward.value = s.canGoForward; loadError.value = s.loadError.takeIf { it.isNotEmpty() }
         progress.value = s.progress; isLoading.value = s.isLoading; webViewGeneration.value = s.generation
         syncTabs(s.tabs)
         for (e in u.effects) when (e) {
