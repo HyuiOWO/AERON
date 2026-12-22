@@ -44,7 +44,11 @@ jobs:
           TAG="v${{ steps.version.outputs.version }}"
           APK=$(ls apk/*.apk | head -n1)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            EXISTING=$(gh release view "$TAG" --json tagCommit -q .tagCommit.oid)
+            # NOTE: `gh release view --json tagCommit` is not a real field and
+            # exits 1, which under `set -e` failed every re-publish check.
+            # Resolve the tag to its commit via the commits API instead; on any
+            # transient failure fall back to "" (= different commit -> skip).
+            EXISTING=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" -q .sha) || EXISTING=""
             if [ "$EXISTING" = "${{ github.sha }}" ]; then
               # Re-run for the SAME commit (e.g. a flaky publish): replace the APK
               # so the release always carries the latest artifact.
