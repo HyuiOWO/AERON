@@ -1,90 +1,92 @@
 # AERON Browser
 
+🌐 **English** · [Tiếng Việt](README.vi.md)
+
 <p align="center">
   <img src="branding/logo.png" alt="AERON logo" width="160" />
 </p>
 
-**AERON** là trình duyệt web Android mã nguồn mở, nhẹ, nhanh và ưu tiên quyền
-riêng tư. Điểm khác biệt lớn nhất: **chặn quảng cáo được tích hợp sẵn ngay từ lõi**,
-được viết bằng **Rust** (`adblock-rust` của Brave) và kết nối với Android qua
-**UniFFI**. Giao diện hiển thị web dùng Android System WebView — AERON không tự
-viết lại engine Chromium.
+**AERON** is an open-source Android web browser that is light, fast and
+privacy-first. Its main difference: **ad blocking is built into the core**, written
+in **Rust** (Brave's `adblock-rust`) and connected to Android through **UniFFI**.
+Pages are rendered by Android System WebView; AERON does not ship its own
+Chromium engine.
 
-- Không bắt buộc đăng nhập, không thu thập dữ liệu người dùng.
-- Không có tính năng giả hoặc nút bấm không hoạt động.
-- Ưu tiên hiệu năng, dung lượng APK và khả năng bảo trì.
+- No login required, no user data collected.
+- No fake features or buttons that do nothing.
+- Priorities: performance, APK size and maintainability.
 
-> Trạng thái: **phiên bản 0.5.8 (pre-release)**. Logic đã chuyển phần lớn sang Rust,
-> CI chạy thử khởi động trên emulator, nhưng **chưa kiểm thử đầy đủ trên máy thật**.
-> Xem [`TODO.md`](TODO.md) và [`CHANGELOG.md`](CHANGELOG.md).
+> Status: **version 0.5.8 (pre-release)**. Most logic has moved to Rust and CI
+> runs a cold-start smoke test on an emulator, but the app has **not yet been fully
+> tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
-## Kiến trúc: Rust giữ logic, Kotlin chỉ vẽ
+## Architecture: Rust owns the logic, Kotlin only draws
 
-AERON đi theo luồng một chiều: Kotlin gửi sự kiện vào Rust, Rust trả về trạng thái
-mới cộng các hành động cần thực thi.
+AERON uses a one-way data flow: Kotlin sends events into Rust, and Rust returns the
+new state plus the actions that must be carried out.
 
 ```
 Kotlin (Compose + WebView)  ──Action──▶  Rust core  ──▶  Update { UiState, Effects }
         ▲                                                         │
-        └──────────── vẽ UiState, thực thi Effect ◀───────────────┘
+        └──────────── draw UiState, execute Effects ◀─────────────┘
 ```
 
-- **Rust** (`core/`): tab và phiên, quy tắc nút Back, phân tích URL/từ khóa, tìm
-  kiếm tiếng Việt, lưu trữ SQLite, chặn quảng cáo.
-- **Kotlin** (`app/`): giao diện Compose, animation, cầu nối WebView, tải xuống,
-  quyền Android. Không đặt logic nghiệp vụ ở đây.
-- Android System WebView và Compose bắt buộc dùng Kotlin, nên không thể 100% Rust.
-  Mục tiêu thực tế: logic ở Rust, Kotlin là lớp mỏng. Số dòng đo bằng
-  `bash scripts/loc.sh`.
+- **Rust** (`core/`): tabs and session, Back-button policy, URL / search-term
+  parsing, Vietnamese-aware text search, SQLite storage, ad blocking.
+- **Kotlin** (`app/`): Compose UI, animation, WebView bridge, downloads, Android
+  permissions. No business logic lives here.
+- Android System WebView and Compose require Kotlin, so a 100% Rust app is not
+  possible. The practical goal is logic in Rust with a thin Kotlin layer. Code size
+  is measured with `bash scripts/loc.sh`.
 
-Chi tiết: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## Tính năng
+## Features
 
-### Đã có
-- Mở website bằng WebView, thanh địa chỉ thông minh (phân biệt URL / từ khóa), có
-  nút sao chép, xóa nhanh; hỗ trợ nhiều công cụ tìm kiếm.
-- Quay lại, tiến tới, tải lại, dừng tải, thanh tiến trình, trang lỗi kết nối.
-- Nhiều tab, **tab ẩn danh**, **khôi phục tab sau khi đóng app**.
-- **Chặn quảng cáo & tracker** bằng `adblock-rust` (cú pháp EasyList / uBlock Origin):
-  bật/tắt, danh sách trắng theo trang, đếm số yêu cầu bị chặn, cập nhật danh sách
-  lọc từ URL tùy chỉnh, lưu đệm danh sách trên đĩa.
-- Lịch sử: xem, tìm kiếm (hỗ trợ tiếng Việt không dấu), xóa. Dấu trang: thêm,
-  sửa, tìm kiếm.
-- Sao lưu/khôi phục dữ liệu dạng JSON; nhập dấu trang từ HTML của Chrome.
-- Cài đặt: giao diện Hệ thống / Sáng / Tối / AMOLED, công cụ tìm kiếm, JavaScript.
-- Tải xuống qua trình quản lý tải xuống của hệ thống.
-- Hộp thoại báo lỗi khi app gặp sự cố ở lần chạy trước.
-- Dữ liệu từ bản 0.5.3 được tự động chuyển sang định dạng mới khi cập nhật.
+### Available
+- WebView browsing with a smart address bar (URL vs. search term), copy and clear
+  buttons, and multiple search engines.
+- Back, forward, reload, stop, a loading progress bar and a connection-error page.
+- Multiple tabs, **incognito tabs**, and **tab restore after the app is closed**.
+- **Ad and tracker blocking** with `adblock-rust` (EasyList / uBlock Origin syntax):
+  on/off switch, per-site allowlist, blocked-request counter, custom filter-list
+  URL, and an on-disk cache of the filter list.
+- History: browse, search (works for Vietnamese without diacritics), delete.
+  Bookmarks: add, rename, search.
+- JSON backup and restore; bookmark import from Chrome's HTML export.
+- Settings: System / Light / Dark / AMOLED theme, search engine, JavaScript.
+- Downloads through the system download manager.
+- A crash-report dialog when the app failed on its previous run.
+- Data from version 0.5.3 is migrated automatically on update.
 
-### Kế hoạch (logic viết bằng Rust)
-Lưới tab và animation, menu dạng bottom sheet, tìm trong trang, chế độ máy tính,
-chế độ đọc, quét QR, hàng đợi tải xuống, trang chủ với lối tắt. Xem
+### Planned (logic written in Rust)
+Tab grid with animations, bottom-sheet menu, find in page, desktop site, reader
+mode, QR scanning, download queue, a home page with shortcuts. See
 [`TODO.md`](TODO.md).
 
-## Công nghệ
+## Tech stack
 
-| Thành phần         | Công nghệ                                             |
-|--------------------|-------------------------------------------------------|
-| Lõi                | Rust (`core/`, crate `aeron-core`)                    |
-| Cầu nối Rust–Kotlin| UniFFI 0.27.3 (file UDL, tự sinh Kotlin bindings)     |
-| Chặn quảng cáo     | `adblock-rust` 0.8.12 (của Brave)                     |
-| Lưu trữ            | `rusqlite` (SQLite bundled) — tệp `aeron.db`          |
-| Giao diện          | Kotlin, Jetpack Compose, Material 3                   |
-| Engine hiển thị    | Android System WebView                                |
-| Build / CI         | Gradle, GitHub Actions (APK ARM64 + ARMv7, API 26+)   |
+| Component            | Technology                                              |
+|----------------------|---------------------------------------------------------|
+| Core                 | Rust (`core/`, crate `aeron-core`)                      |
+| Rust–Kotlin bridge   | UniFFI 0.27.3 (UDL file, generated Kotlin bindings)     |
+| Ad blocking          | `adblock-rust` 0.8.12 (by Brave)                        |
+| Storage              | `rusqlite` (bundled SQLite), file `aeron.db`            |
+| UI                   | Kotlin, Jetpack Compose, Material 3                     |
+| Rendering engine     | Android System WebView                                  |
+| Build / CI           | Gradle, GitHub Actions (ARM64 + ARMv7 APK, API 26+)     |
 
-## Cấu trúc dự án
+## Project layout
 
 ```
 AERON/
-├── app/                  # Android: giao diện Compose, WebView, tải xuống
-├── core/                 # Lõi Rust
-│   ├── src/lib.rs        #   chặn quảng cáo (AdblockEngine)
-│   ├── src/session.rs    #   tab, phiên, Back, dispatch(Action) → Update
-│   ├── src/storage.rs    #   SQLite: lịch sử, dấu trang, cài đặt, sao lưu
-│   ├── src/url.rs        #   phân tích URL / từ khóa, công cụ tìm kiếm
-│   ├── src/text.rs       #   chuẩn hóa tiếng Việt, tìm kiếm mờ
+├── app/                  # Android: Compose UI, WebView, downloads
+├── core/                 # Rust core
+│   ├── src/lib.rs        #   ad blocking (AdblockEngine)
+│   ├── src/session.rs    #   tabs, session, Back, dispatch(Action) → Update
+│   ├── src/storage.rs    #   SQLite: history, bookmarks, settings, backup
+│   ├── src/url.rs        #   URL / search-term parsing, search engines
+│   ├── src/text.rs       #   Vietnamese text normalization, fuzzy search
 │   ├── src/aeron_core.udl
 │   └── tests/
 ├── docs/ARCHITECTURE.md
@@ -95,56 +97,57 @@ AERON/
 └── AGENTS.md  TODO.md  CHANGELOG.md  LICENSE  THIRD_PARTY_LICENSES.md
 ```
 
-## Cách build
+## Building
 
-AERON build APK trên **GitHub Actions** (không cần cài Android SDK/NDK vào máy
-cá nhân). Mỗi PR chạy kiểm tra Rust (fmt, clippy, test), biên dịch Android, build APK và
-chạy thử khởi động trên emulator. Khi merge vào `main`, một bản pre-release kèm
-APK được tạo tự động.
+AERON builds its APK on **GitHub Actions**, so you do not need the Android SDK/NDK
+on your own machine. Every PR runs Rust checks (fmt, clippy, tests), an Android
+compile, an APK build and a cold-start smoke test on an emulator. Merging into
+`main` creates a pre-release with the APK attached.
 
-### Build cục bộ (cần Android SDK + NDK + Rust)
+### Local build (needs Android SDK + NDK + Rust)
 
-> Kho đã kèm sẵn Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/`),
-> nên không cần cài Gradle riêng. APK vẫn được build chính thức trên GitHub
-> Actions (không cần SDK/NDK trên máy cá nhân).
+> The repository includes the Gradle wrapper (`gradlew`, `gradlew.bat`,
+> `gradle/wrapper/`), so no separate Gradle install is needed.
 
 ```bash
-# 1. Build lõi Rust cho Android + sinh Kotlin bindings
+# 1. Build the Rust core for Android and generate the Kotlin bindings
 export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125
 bash scripts/build-rust-android.sh
 
-# 2. Build APK debug
+# 2. Build the debug APK
 ./gradlew :app:assembleDebug
 ```
 
-### Kiểm thử
+### Testing
 
 ```bash
-cd core && cargo test          # Test lõi Rust (tab, lưu trữ, URL, chặn quảng cáo)
-bash scripts/loc.sh            # Thống kê số dòng Rust / Kotlin
-./gradlew :app:testDebugUnitTest  # Unit test Android
+cd core && cargo test             # Rust core tests (tabs, storage, URL, ad blocking)
+bash scripts/loc.sh               # Rust vs. Kotlin line counts
+./gradlew :app:testDebugUnitTest  # Android unit tests
 ```
 
-## Cách cài APK
+## Installing the APK
 
-1. Vào tab **Releases** của kho, tải `app-debug.apk` ở bản mới nhất. (Hoặc tab
-   **Actions** → workflow **Android Build (Debug APK)** → artifact `aeron-debug-apk`.)
-2. Chép `app-debug.apk` vào thiết bị Android (API 26+).
-3. Bật "Cài đặt > Bảo mật > Nguồn không xác định" (cho phép cài APK).
-4. Mở file và cài đặt.
+1. Open the **Releases** page and download `app-debug.apk` from the latest
+   version. (Alternatively: **Actions** → **Android Build (Debug APK)** →
+   artifact `aeron-debug-apk`.)
+2. Copy `app-debug.apk` to an Android device (API 26+).
+3. Allow installing from unknown sources in Android settings.
+4. Open the file and install.
 
-> **Lưu ý cập nhật (từ bản 0.4.1):** APK debug được ký bằng một keystore cố
-> định trong kho (`app/debug.keystore`) để có thể cài đè lên bản cũ. Tuy nhiên,
-> bản 0.4.1 đổi key ký so với các pre-release cũ, nên **lần cài đầu tiên bạn
-> phải gỡ cài đặt bản cũ một lần**. Từ đó trở đi, các bản cập nhật mới có thể cài
-> đè trực tiếp và **giữ nguyên dữ liệu** (lịch sử, dấu trang, cài đặt).
+> **Update note (since 0.4.1):** the debug APK is signed with a fixed keystore kept
+> in the repo (`app/debug.keystore`) so new builds install over old ones. Version
+> 0.4.1 changed the signing key compared with older pre-releases, so **you must
+> uninstall an older build once**. After that, updates install over the existing
+> app and **keep your data** (history, bookmarks, settings).
 
-## Giấy phép
+## License
 
-Dự án sử dụng **MPL-2.0**. Thư viện bên thứ ba giữ nguyên giấy phép gốc — xem
+Licensed under **MPL-2.0**. Third-party libraries keep their original licenses; see
 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
-## Biết rõ giới hạn
+## Known limitations
 
-Một số yêu cầu (từ Service Worker, preload) không đi qua API chặn của WebView
-nên không thể chặn bằng phương pháp hiện tại. Chi tiết trong [`AGENTS.md`](AGENTS.md).
+Some requests (from Service Workers, preload) do not pass through WebView's
+interception API, so they cannot be blocked with the current approach. Details in
+[`AGENTS.md`](AGENTS.md).
