@@ -13,14 +13,20 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.7 (HOTFIX cold-start crash của v0.5.6)
+## Phiên bản hiện tại: v0.6.0 (Tab + Animation — đang làm, chờ CI/Release + người dùng cài thử)
+
+- **Quy trình mới (từ 0.6.0):** phát triển tính năng theo bản nhỏ, mỗi bản 1 PR +
+  1 Release kèm APK, tự merge khi CI xanh thật (gồm emulator smoke), dừng chờ người
+  dùng cài thử trên máy thật rồi mới sang bản kế. Mọi LOGIC ở Rust
+  (`dispatch`/`UiState`/`Effect`); Kotlin chỉ vẽ + animation + gửi Action + thực thi
+  Effect + gọi API Android. Không thêm Kotlin logic; `scripts/loc.sh` mỗi PR;
+  logic+platform ≤ 800. Tên UniFFI: đơn giản, không chữ số.
 
 - ⚠️ **v0.5.6 văng ngay khi mở app** (`getDatabasePath("")` trong
-  `AERONApplication.onCreate`). Hotfix `0.5.7` (versionCode 13): Phần 1 (sửa
-  khởi động) + Phần 2 (Robolectric test + emulator smoke CI) ở PR A; Phần 3
-  (dời thêm logic sang Rust, Kotlin ≤ 800) ở PR B → `0.5.8`.
-- Tag mới nhất `v0.5.6`, versionCode 12 (Phần B, đã phát hành — nhưng crash khi
-  mở, xem hotfix ở trên). PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge.
+  `AERONApplication.onCreate`). Hotfix `0.5.7` (PR A #22, Phần 1+2) ĐÃ RELEASE;
+  PR B `0.5.8` (Phần 3, PR #23 merge `f7f4ed1`) ĐÃ RELEASE — xem mục PR B bên dưới.
+- Tag mới nhất `v0.5.8`, versionCode 14. (v0.5.6 crash khi mở — đã hotfix ở
+  0.5.7; v0.5.7 + v0.5.8 đều ĐÃ RELEASE kèm APK.) PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge.
   ⚠️ Chưa test trên máy thật ở mọi bản; từ 0.5.7 có thêm emulator smoke CI.
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
@@ -36,12 +42,16 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
   Kotlin logic+platform 1147 → **1021** (chưa tới ≤ 800 do glue Android — xem
   CHANGELOG [0.5.6] PR3). **ĐÃ MERGE (PR #19) + RELEASE v0.5.6** (CI xanh 4/4:
   Rust tests incl. fmt+clippy, Android compile, APK build, LOC guard).
-- **PR B (v0.5.8, Phần 3)**: dời tiếp logic sang Rust — BrowserViewModel ≤ 100
-  dòng (PageStarted/Finished/Title/Progress/Error + canGoBack/Forward + đếm chặn
-  qua `dispatch(Action)`), gộp 4 ViewModel còn lại thành một `StorageViewModel`
-  mỏng, xoá code chết; mục tiêu Kotlin logic+platform **≤ 800** (hiện 1021, sau
-  hotfix 0.5.7 có thể nhích lên nhẹ do thêm guard khởi động). Không đạt thì liệt
-  kê từng tệp + lý do cụ thể trong CHANGELOG.
+- **PR B (v0.5.8, Phần 3) — ĐÃ HOÀN THÀNH (PR #23, CI xanh 6/6 incl. emulator
+  smoke; Release v0.5.8 có `app-debug.apk`)**: `dispatch(Action)` nhận thêm
+  PageStarted/UrlChanged/TitleChanged/ProgressChanged/PageFinished/LoadError/
+  RenderGone/ClearLoadError + Stop/GoHome; `UiState` thêm progress/is_loading/
+  load_error/can_go_forward/generation; PageFinished ghi lịch sử trong Rust.
+  BrowserViewModel **214 → 100 dòng code**; 4 ViewModel gộp thành
+  `StorageViewModel`; xoá model.Tab/2 entity/SessionDataStore/SessionMigration/
+  `AERONApplication.session`/dead TabWebViewManager members/DataStore dep.
+  Kotlin logic+platform **1128 → 772 (≤ 800 ĐẠT)** — phần còn lại là glue
+  WebView/OS liệt kê trong CHANGELOG [0.5.8].
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
@@ -76,6 +86,8 @@ CI cảnh báo (`::warning::`) khi một PR làm tăng nhóm "Kotlin logic" so v
 | S4 (v0.5.5) | | | | | | |
 | S5 (v0.5.6) | | | | | | |
 | S6 (v0.5.6) | | | | | | |
+| **PR B (v0.5.8)** | 2005 | 671 | 1822 | 292 | 480 | **772** |
+| v0.6.0 (tab+anim) | 2551 | 671 | 2398 | 303 | 487 | **790** |
 
 S3 đo thực tế (`bash scripts/loc.sh`) before = `origin/main` (v0.5.3), after = nhánh này:
 - Rust core (src): **637 → 1041** (+404, do `storage.rs`).
@@ -236,6 +248,40 @@ vì platform giữ ~429).
   chặn dựa trên domain nguồn trang, không hoàn hảo (xem AGENTS.md).
 - Service Worker / một số preload requests không qua `shouldInterceptRequest`.
 - Danh sách lọc mặc định chỉ là tập con nhỏ (sẽ đủ ở giai đoạn 4).
+
+## KẾ HOẠCH 0.6.x — TÍNH NĂNG + ANIMATION (sau v0.5.8)
+
+Nguyên tắc: LOGIC ở Rust (`dispatch`/`UiState`/`Effect`), Kotlin chỉ vẽ/animation/
+gửi Action/thực thi Effect/gọi API Android. Mỗi bản = 1 PR + 1 Release (APK), tự
+merge khi CI xanh thật (gồm emulator smoke), dừng để người dùng cài thử trên máy
+thật. Báo cáo `loc.sh` trước/sau mỗi PR; logic+platform ≤ 800; mỗi tính năng có
+test Rust; không giữ code cũ song song; PR ghi danh sách thử thủ công + phần chưa
+thử máy thật; không TEMP vào main.
+
+### v0.6.0 — TAB VÀ ANIMATION CỐT LÕI (đang làm)
+- [x] Rust: nhóm tab, ghim, đóng nhiều tab, tab vừa đóng (khôi phục), sắp xếp,
+      `MoveTab`, `PageScrolled` (compact thanh địa chỉ), thumbnail key + `CaptureThumbnail`.
+- [x] Kotlin UI: lưới thẻ + preview, vuốt đóng, kéo sắp xếp, menu thẻ, khôi phục
+      (badge), dialog sắp xếp/nhóm; animation chuyển màn hình, mở tab, tiến trình,
+      co giãn thanh địa chỉ, tint ẩn danh; tôn trọng giảm chuyển động hệ thống.
+- [x] `baseline-prof.txt` khởi tạo (profile đầy đủ sinh sau bằng generator).
+- [ ] **Chưa thử trên máy thật:** cử chỉ vuốt/kéo trên thiết bị thật, độ mượt,
+      thumbnail trang thật có driver GPU khác, cảm giác animation.
+
+### v0.6.1 — MENU VÀ TRANG (kế tiếp)
+- [ ] Rust: tìm trong trang (đếm + điều hướng), desktop site theo trang, cài đặt
+      theo trang (JS, chặn quảng cáo, cỡ chữ), thu phóng chữ.
+- [ ] Kotlin UI: bottom sheet menu có animation kéo, hành động nhanh, thanh tìm trong trang.
+
+### v0.6.2 — CHẾ ĐỘ ĐỌC VÀ TẢI XUỐNG (kế tiếp)
+- [ ] Rust: chế độ đọc (trích nội dung chính từ HTML, test với HTML mẫu thật),
+      chính sách tên tệp tải, hàng đợi + thử lại, danh sách tải xuống.
+- [ ] Kotlin UI: màn hình đọc (cỡ chữ, nền sáng/tối/sepia), màn tải xuống có tiến độ mượt.
+
+### v0.6.3 — QR, SAO LƯU, TRANG CHỦ (kế tiếp)
+- [ ] Rust: giải mã QR (rqrr), phân loại nội dung QR, sao lưu/khôi phục JSON toàn bộ,
+      trang chủ sắp xếp lối tắt theo tần suất.
+- [ ] Kotlin: CameraX preview + nút, animation lối tắt trang chủ xuất hiện lần lượt.
 
 ## CÔNG VIỆC TIẾP THEO
 1. Sau giai đoạn 0 (v0.5.0) xanh → tự merge → Release v0.5.0 có APK.

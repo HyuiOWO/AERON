@@ -46,6 +46,21 @@ dictionary TabState {
     string title;
     boolean is_incognito;
     boolean on_home;
+    // v0.6.0 tab organization: pinned tabs sort before unpinned ones;
+    // group_id is "" when the tab belongs to no group; thumb_key versions
+    // the thumbnail file Kotlin captures for the tab grid ("" = none yet,
+    // also always "" for incognito tabs); last_active_ms drives "recent" sort.
+    boolean pinned;
+    string group_id;
+    string thumb_key;
+    i64 last_active_ms;
+};
+
+// A user-defined tab group (v0.6.0). Rust owns the definitions; Kotlin only
+// renders sections following the tab order Rust returns.
+dictionary TabGroup {
+    string id;
+    string name;
 };
 
 interface AdblockEngine {
@@ -101,6 +116,12 @@ interface BrowserSession {
 
     BackAction decide_back_action(boolean address_bar_expanded);
 
+    // v0.6.0: tab-organization snapshots for Kotlin init mirroring.
+    sequence<TabGroup> groups();
+    i32 closed_count();
+    string sort_mode();
+    boolean address_compact();
+
     string save();
     boolean restore(string json);
 
@@ -145,6 +166,18 @@ interface Action {
     RenderGone(string id);
     // User dismissed the load-error overlay.
     ClearLoadError();
+    // --- Tab organization (v0.6.0): Rust decides order, pins and groups ---
+    TogglePin(string id);
+    CloseOthers(string id);
+    CloseAll();
+    RestoreClosedTab();
+    SortTabs(string mode);
+    MoveTab(string id, i32 to_index);
+    AssignTabGroup(string id, string group_id);
+    NewTabGroup(string name);
+    DeleteTabGroup(string group_id);
+    // WebView scroll position report (drives address-bar compaction).
+    PageScrolled(string id, i32 y);
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -162,6 +195,11 @@ dictionary UiState {
     string load_error;
     boolean can_go_forward;
     i64 generation;
+    // v0.6.0 tab-organization fields (appended; Kotlin pullUiState mirrors).
+    i32 closed_count;
+    string sort_mode;
+    sequence<TabGroup> groups;
+    boolean address_compact;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -172,6 +210,10 @@ interface Effect {
     GoForward();
     Reload();
     Stop();
+    // Ask Kotlin to capture the WebView bitmap for the tab's `thumb_key`
+    // (v0.6.0 tab grid previews). Emitted when a tab leaves the foreground
+    // or finishes loading; never for incognito tabs.
+    CaptureThumbnail(string id, string thumb_key);
 };
 
 // Result of dispatching one Action: the new state plus effects to run.

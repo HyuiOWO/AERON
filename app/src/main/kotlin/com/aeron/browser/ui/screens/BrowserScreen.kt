@@ -1,6 +1,10 @@
 package com.aeron.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +16,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -27,6 +33,7 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.rememberReducedMotion
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.ui.components.AddressBar
 import com.aeron.browser.ui.components.CrashReportDialog
@@ -45,6 +52,10 @@ fun BrowserScreen(
     val app = context.applicationContext as AERONApplication
 
     val tab = browserVm.currentTab
+    val addressCompact by browserVm.addressCompact
+    val webViewGeneration by browserVm.webViewGeneration
+    val reduceMotion = rememberReducedMotion()
+    val animMillis = if (reduceMotion) 0 else 220
     val canGoBack by browserVm.canGoBack
     val canGoForward by browserVm.canGoForward
     val isLoading by browserVm.isLoading
@@ -87,8 +98,13 @@ fun BrowserScreen(
                     .padding(bottom = 4.dp),
             ) {
                 if (isLoading) {
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = progress / 100f,
+                        animationSpec = tween(durationMillis = animMillis),
+                        label = "loadProgress",
+                    )
                     LinearProgressIndicator(
-                        progress = { progress / 100f },
+                        progress = { animatedProgress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.dp),
@@ -96,6 +112,7 @@ fun BrowserScreen(
                 }
 
                 AddressBar(
+                    compact = addressCompact,
                     expanded = addressExpanded,
                     onExpandedChange = { addressExpanded = it },
                     url = tab?.url ?: "",
@@ -106,8 +123,17 @@ fun BrowserScreen(
                     blockedCount = blocked,
                 )
 
+                val toolbarColor by animateColorAsState(
+                    targetValue = if (tab?.isIncognito == true) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 300),
+                    label = "incognitoTint",
+                )
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
+                    color = toolbarColor,
                     tonalElevation = 2.dp,
                 ) {
                     Row(
@@ -189,8 +215,18 @@ fun BrowserScreen(
             if (tab == null || tab.url.isBlank()) {
                 HomeScreen(nav, browserVm, bookmarkVm)
             } else {
-                key(tab.id to browserVm.webViewGeneration.value) {
+                key(tab.id to webViewGeneration) {
+                    val enterAnim = remember(tab.id, webViewGeneration) { Animatable(0f) }
+                    LaunchedEffect(tab.id, webViewGeneration) {
+                        enterAnim.animateTo(1f, tween(durationMillis = animMillis))
+                    }
                     AndroidView(
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            alpha = enterAnim.value
+                            val s = 0.97f + 0.03f * enterAnim.value
+                            scaleX = s
+                            scaleY = s
+                        },
                         factory = { ctx ->
                             val wv = app.tabManager.getOrCreate(tab)
                             // Detach from any previous AndroidView host before
@@ -199,7 +235,6 @@ fun BrowserScreen(
                             (wv.parent as? android.view.ViewGroup)?.removeView(wv)
                             wv
                         },
-                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }

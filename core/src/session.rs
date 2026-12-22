@@ -50,6 +50,10 @@ pub struct TabState {
     pub title: String,
     pub is_incognito: bool,
     pub on_home: bool,
+    pub pinned: bool,
+    pub group_id: String,
+    pub thumb_key: String,
+    pub last_active_ms: i64,
 }
 
 impl TabState {
@@ -60,8 +64,28 @@ impl TabState {
             title: String::new(),
             is_incognito: incognito,
             on_home: true,
+            pinned: false,
+            group_id: String::new(),
+            thumb_key: String::new(),
+            last_active_ms: now_ms(),
         }
     }
+}
+
+/// A user-defined tab group (v0.6.0). This is the UniFFI `TabGroup`
+/// dictionary; Rust owns the definitions and their order.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct TabGroup {
+    pub id: String,
+    pub name: String,
+}
+
+/// Snapshot of a closed tab kept for one-shot restore (v0.6.0). Internal
+/// only — never serialized into `UiState` (only its count is).
+#[derive(Debug, Clone)]
+struct ClosedTab {
+    tab: TabState,
+    index: usize,
 }
 
 impl Default for TabState {
@@ -77,6 +101,14 @@ impl Default for TabState {
 struct SessionFile {
     selected_tab_id: String,
     tabs: Vec<SessionTab>,
+    // v0.6.0 additions — `#[serde(default)]` keeps pre-0.6.0 session files
+    // readable (missing fields fall back to defaults).
+    #[serde(default)]
+    closed_tabs: Vec<SessionClosedTab>,
+    #[serde(default)]
+    groups: Vec<TabGroup>,
+    #[serde(default)]
+    sort_mode: String,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -84,6 +116,19 @@ struct SessionTab {
     id: String,
     url: String,
     title: String,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default)]
+    group_id: String,
+    #[serde(default)]
+    thumb_key: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SessionClosedTab {
+    tab: SessionTab,
+    #[serde(default)]
+    index: usize,
 }
 
 /// Mutable session state, behind a `Mutex` so the exported `BrowserSession`
@@ -99,7 +144,19 @@ struct SessionInner {
     is_loading: bool,
     load_error: String,
     generation: i64,
+    // v0.6.0 tab organization.
+    closed_tabs: Vec<ClosedTab>,
+    groups: Vec<TabGroup>,
+    sort_mode: String,
+    address_compact: bool,
 }
+
+/// Max tabs kept for one-shot restore (`RestoreClosedTab`).
+const MAX_CLOSED_TABS: usize = 10;
+/// Scroll thresholds (px) for address-bar compaction with hysteresis:
+/// scrolling far down compacts, returning near the top expands again.
+const COMPACT_SCROLL_DOWN_Y: i32 = 160;
+const COMPACT_SCROLL_UP_Y: i32 = 48;
 
 /// Clear the per-selection load state (used when the selected tab changes or
 /// a fresh navigation starts, so one tab's spinner/error never leaks into
@@ -108,6 +165,71 @@ fn reset_load(inner: &mut SessionInner) {
     inner.progress = 0;
     inner.is_loading = false;
     inner.load_error.clear();
+    inner.address_compact = false;
+}
+
+/// Version the thumbnail key of a tab that is about to leave the foreground
+/// or just finished loading, so Kotlin captures a fresh preview under a new
+/// file name. Incognito tabs never get thumbnails (privacy).
+fn bump_thumb(tab: &mut TabState) {
+    if !tab.is_incognito {
+        tab.thumb_key = format!("{}-{}", tab.id, now_ms());
+    }
+}
+
+/// Remember a closed tab for one-shot restore. Incognito tabs are skipped
+/// entirely (they must not be resurrectable), duplicates by id are replaced,
+/// and the stack is capped at [`MAX_CLOSED_TABS`] (oldest dropped).
+fn push_closed(inner: &mut SessionInner, tab: TabState, index: usize) {
+    if tab.is_incognito {
+        return;
+    }
+    inner.closed_tabs.retain(|c| c.tab.id != tab.id);
+    inner.closed_tabs.push(ClosedTab { tab, index });
+    if inner.closed_tabs.len() > MAX_CLOSED_TABS {
+        inner.closed_tabs.remove(0);
+    }
+}
+
+/// Stable-partition tabs so every pinned tab precedes every unpinned one,
+/// preserving relative order inside each segment. This is the single place
+/// that enforces the "pinned first" invariant; callers fix the selection
+/// afterwards via [`fix_selection`].
+fn enforce_pin_order(inner: &mut SessionInner) {
+    let mut pinned: Vec<TabState> = Vec::new();
+    let mut rest: Vec<TabState> = Vec::new();
+    for t in std::mem::take(&mut inner.tabs) {
+        if t.pinned { pinned.push(t) } else { rest.push(t) }
+    }
+    pinned.extend(rest);
+    inner.tabs = pinned;
+}
+
+/// Point `selected_index` back at `id` after a reorder (falls back to a
+/// clamped index when the id is gone).
+fn fix_selection(inner: &mut SessionInner, id: &str) {
+    if let Some(i) = inner.tabs.iter().position(|t| t.id == id) {
+        inner.selected_index = i;
+    } else if !inner.tabs.is_empty() {
+        inner.selected_index = inner.selected_index.min(inner.tabs.len() - 1);
+    }
+}
+
+/// Project a live tab onto its persisted shape.
+fn to_session_tab(t: &TabState) -> SessionTab {
+    SessionTab {
+        id: t.id.clone(),
+        url: t.url.clone(),
+        title: t.title.clone(),
+        pinned: t.pinned,
+        group_id: t.group_id.clone(),
+        thumb_key: t.thumb_key.clone(),
+    }
+}
+
+/// Sort key for the "title" tab sort: the title when present, else the URL.
+fn title_key(t: &TabState) -> String {
+    if t.title.is_empty() { t.url.to_lowercase() } else { t.title.to_lowercase() }
 }
 
 /// Id of the selected tab for an already-locked guard.
@@ -128,6 +250,10 @@ impl Default for SessionInner {
             is_loading: false,
             load_error: String::new(),
             generation: 0,
+            closed_tabs: Vec::new(),
+            groups: Vec::new(),
+            sort_mode: "recent".to_string(),
+            address_compact: false,
         }
     }
 }
@@ -188,6 +314,8 @@ impl BrowserSession {
         let Some(idx) = inner.tabs.iter().position(|t| t.id == id) else {
             return;
         };
+        let snapshot = inner.tabs[idx].clone();
+        push_closed(&mut inner, snapshot, idx);
         inner.tabs.remove(idx);
         if inner.tabs.is_empty() {
             inner.tabs.push(TabState::default());
@@ -216,6 +344,174 @@ impl BrowserSession {
                 inner.selected_index = i;
                 reset_load(&mut inner);
             }
+            inner.tabs[i].last_active_ms = now_ms();
+        }
+    }
+
+    // --- Tab organization (v0.6.0) ---
+
+    /// Flip the pinned flag of `id`. Pinned tabs always display before
+    /// unpinned ones (see [`enforce_pin_order`]); relative order is kept.
+    pub fn toggle_pin(&self, id: String) {
+        let mut inner = self.lock();
+        let sel = selected_id(&inner);
+        let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) else {
+            return;
+        };
+        t.pinned = !t.pinned;
+        enforce_pin_order(&mut inner);
+        fix_selection(&mut inner, &sel);
+    }
+
+    /// Close every tab except `id` (remembering them for restore, in order).
+    pub fn close_others(&self, id: String) {
+        let mut inner = self.lock();
+        if !inner.tabs.iter().any(|t| t.id == id) {
+            return;
+        }
+        let before = selected_id(&inner);
+        let mut kept: Vec<TabState> = Vec::new();
+        for (i, t) in std::mem::take(&mut inner.tabs).into_iter().enumerate() {
+            if t.id == id {
+                kept.push(t);
+            } else {
+                push_closed(&mut inner, t, i);
+            }
+        }
+        inner.tabs = kept;
+        inner.selected_index = 0;
+        if before != id {
+            reset_load(&mut inner);
+        }
+    }
+
+    /// Close all tabs, leaving a single fresh blank tab (remembering the
+    /// closed ones for restore). Group definitions are kept.
+    pub fn close_all_tabs(&self) {
+        let mut inner = self.lock();
+        for (i, t) in std::mem::take(&mut inner.tabs).into_iter().enumerate() {
+            push_closed(&mut inner, t, i);
+        }
+        inner.tabs = vec![TabState::default()];
+        inner.selected_index = 0;
+        reset_load(&mut inner);
+    }
+
+    /// Restore the most recently closed tab (if any): reinsert it at its
+    /// original position (clamped), select it, and stamp it active. The
+    /// restored tab keeps its id, so a previously captured thumbnail file
+    /// (named by `thumb_key`) stays valid.
+    pub fn restore_closed(&self) {
+        let mut inner = self.lock();
+        let Some(closed) = inner.closed_tabs.pop() else {
+            return;
+        };
+        let sel_before = selected_id(&inner);
+        let mut tab = closed.tab;
+        tab.last_active_ms = now_ms();
+        let at = closed.index.min(inner.tabs.len());
+        inner.tabs.insert(at, tab.clone());
+        enforce_pin_order(&mut inner);
+        fix_selection(&mut inner, &tab.id);
+        if sel_before != tab.id {
+            reset_load(&mut inner);
+        }
+    }
+
+    /// Reorder tabs by `mode` ("recent" | "title" | "url"; anything else is
+    /// ignored). Pinned tabs stay in front afterwards ([`enforce_pin_order`]).
+    pub fn sort_tabs(&self, mode: String) {
+        if !matches!(mode.as_str(), "recent" | "title" | "url") {
+            return;
+        }
+        let mut inner = self.lock();
+        let sel = selected_id(&inner);
+        match mode.as_str() {
+            "title" => inner.tabs.sort_by(|a, b| {
+                let ka = title_key(a);
+                let kb = title_key(b);
+                ka.cmp(&kb).then_with(|| a.url.cmp(&b.url))
+            }),
+            "url" => inner.tabs.sort_by(|a, b| a.url.cmp(&b.url)),
+            _ => inner.tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active_ms)),
+        }
+        inner.sort_mode = mode;
+        enforce_pin_order(&mut inner);
+        fix_selection(&mut inner, &sel);
+    }
+
+    /// Move tab `id` to index `to_index` (clamped). Pinned tabs still end up
+    /// in front afterwards, so a drag cannot break the pin invariant.
+    pub fn move_tab(&self, id: String, to_index: i32) {
+        let mut inner = self.lock();
+        let Some(from) = inner.tabs.iter().position(|t| t.id == id) else {
+            return;
+        };
+        let sel = selected_id(&inner);
+        let tab = inner.tabs.remove(from);
+        let at = (to_index.max(0) as usize).min(inner.tabs.len());
+        inner.tabs.insert(at, tab);
+        enforce_pin_order(&mut inner);
+        fix_selection(&mut inner, &sel);
+    }
+
+    /// Assign tab `id` to group `group_id` ("" clears the group). Unknown
+    /// groups are rejected so tabs never point at a missing definition.
+    pub fn assign_group(&self, id: String, group_id: String) {
+        // NOTE: compute validity in its own statement — a lock guard held in
+        // an `if` condition would stay alive for the body and deadlock the
+        // re-lock below (std Mutex is not reentrant).
+        let valid = group_id.is_empty() || self.lock().groups.iter().any(|g| g.id == group_id);
+        if !valid {
+            return;
+        }
+        let mut inner = self.lock();
+        if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+            t.group_id = group_id;
+        }
+    }
+
+    /// Create a tab group with `name` (trimmed; blank names rejected) and
+    /// return its generated id ("" when rejected).
+    pub fn new_group(&self, name: String) -> String {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return String::new();
+        }
+        let id = format!("g{}", now_ms());
+        self.lock().groups.push(TabGroup { id: id.clone(), name });
+        id
+    }
+
+    /// Delete a group definition and unassign all its tabs.
+    pub fn delete_group(&self, group_id: String) {
+        let mut inner = self.lock();
+        inner.groups.retain(|g| g.id != group_id);
+        for t in inner.tabs.iter_mut() {
+            if t.group_id == group_id {
+                t.group_id.clear();
+            }
+        }
+        for c in inner.closed_tabs.iter_mut() {
+            if c.tab.group_id == group_id {
+                c.tab.group_id.clear();
+            }
+        }
+    }
+
+    /// Record the selected tab's scroll position and decide whether the
+    /// address bar should compact (hysteresis thresholds — see
+    /// [`COMPACT_SCROLL_DOWN_Y`] / [`COMPACT_SCROLL_UP_Y`]). Reports for
+    /// background tabs are ignored.
+    pub fn page_scrolled(&self, id: String, y: i32) {
+        let mut inner = self.lock();
+        if selected_id(&inner) != id {
+            return;
+        }
+        if y > COMPACT_SCROLL_DOWN_Y {
+            inner.address_compact = true;
+        } else if y < COMPACT_SCROLL_UP_Y {
+            inner.address_compact = false;
         }
     }
 
@@ -337,6 +633,26 @@ impl BrowserSession {
         self.lock().address_text.clone()
     }
 
+    /// All tab-group definitions, in creation order.
+    pub fn groups(&self) -> Vec<TabGroup> {
+        self.lock().groups.clone()
+    }
+
+    /// How many closed tabs can still be restored one-shot.
+    pub fn closed_count(&self) -> i32 {
+        self.lock().closed_tabs.len() as i32
+    }
+
+    /// Active tab sort mode: "recent" | "title" | "url".
+    pub fn sort_mode(&self) -> String {
+        self.lock().sort_mode.clone()
+    }
+
+    /// Whether the address bar should currently render compact.
+    pub fn address_compact(&self) -> bool {
+        self.lock().address_compact
+    }
+
     // --- Back policy ---
 
     /// Decide how a system Back press should be handled, following the order:
@@ -374,23 +690,28 @@ impl BrowserSession {
             .tabs
             .iter()
             .filter(|t| !t.is_incognito)
-            .map(|t| SessionTab {
-                id: t.id.clone(),
-                url: t.url.clone(),
-                title: t.title.clone(),
-            })
+            .map(to_session_tab)
+            .collect();
+        let closed_tabs: Vec<SessionClosedTab> = inner
+            .closed_tabs
+            .iter()
+            .map(|c| SessionClosedTab { tab: to_session_tab(&c.tab), index: c.index })
             .collect();
         let selected = inner
             .tabs
             .get(inner.selected_index)
             .map(|t| t.id.clone())
             .unwrap_or_default();
-        drop(inner);
-        serde_json::to_string(&SessionFile {
+        let file = SessionFile {
             selected_tab_id: selected,
             tabs,
-        })
-        .unwrap_or_else(|_| "{\"selected_tab_id\":\"\",\"tabs\":[]}".to_string())
+            closed_tabs,
+            groups: inner.groups.clone(),
+            sort_mode: inner.sort_mode.clone(),
+        };
+        drop(inner);
+        serde_json::to_string(&file)
+            .unwrap_or_else(|_| "{\"selected_tab_id\":\"\",\"tabs\":[]}".to_string())
     }
 
     /// Restore a previously-saved session. Returns `false` (leaving the current
@@ -404,15 +725,21 @@ impl BrowserSession {
         // The old Gson decoder never set `on_home`, so restored tabs default to
         // `true`; we replicate that to preserve exact prior behaviour, and force
         // incognito off (secrets are never restored).
+        let groups = parsed.groups;
+        let valid_group = |gid: &str| gid.is_empty() || groups.iter().any(|g| g.id == gid);
         let tabs: Vec<TabState> = parsed
             .tabs
             .into_iter()
             .map(|t| TabState {
+                group_id: if valid_group(&t.group_id) { t.group_id } else { String::new() },
                 id: t.id,
                 url: t.url,
                 title: t.title,
                 is_incognito: false,
                 on_home: true,
+                pinned: t.pinned,
+                thumb_key: t.thumb_key,
+                last_active_ms: 0,
             })
             .collect();
         let sel = if parsed.selected_tab_id.is_empty() {
@@ -423,9 +750,46 @@ impl BrowserSession {
                 .position(|t| t.id == parsed.selected_tab_id)
                 .unwrap_or(0)
         };
+        let sort_mode = if matches!(parsed.sort_mode.as_str(), "title" | "url") {
+            parsed.sort_mode
+        } else {
+            "recent".to_string()
+        };
+        let mut closed_tabs: Vec<ClosedTab> = parsed
+            .closed_tabs
+            .into_iter()
+            .map(|c| {
+                let on_home = c.tab.url.is_empty();
+                ClosedTab {
+                    tab: TabState {
+                        group_id: if valid_group(&c.tab.group_id) { c.tab.group_id } else { String::new() },
+                        id: c.tab.id,
+                        url: c.tab.url,
+                        title: c.tab.title,
+                        is_incognito: false,
+                        on_home,
+                        pinned: c.tab.pinned,
+                        thumb_key: c.tab.thumb_key,
+                        last_active_ms: 0,
+                    },
+                    index: c.index,
+                }
+            })
+            .collect();
+        if closed_tabs.len() > MAX_CLOSED_TABS {
+            let excess = closed_tabs.len() - MAX_CLOSED_TABS;
+            closed_tabs.drain(..excess);
+        }
         let mut inner = self.lock();
         inner.tabs = tabs;
         inner.selected_index = sel.min(inner.tabs.len() - 1);
+        inner.groups = groups;
+        inner.sort_mode = sort_mode;
+        inner.closed_tabs = closed_tabs;
+        inner.address_compact = false;
+        let sel_id = selected_id(&inner);
+        enforce_pin_order(&mut inner);
+        fix_selection(&mut inner, &sel_id);
         drop(inner);
         true
     }
@@ -464,6 +828,10 @@ impl BrowserSession {
             load_error: inner.load_error.clone(),
             can_go_forward,
             generation: inner.generation,
+            closed_count: inner.closed_tabs.len() as i32,
+            sort_mode: inner.sort_mode.clone(),
+            groups: inner.groups.clone(),
+            address_compact: inner.address_compact,
         };
         drop(inner);
         state
@@ -505,25 +873,51 @@ impl BrowserSession {
                 self.close_tab(id);
             }
             Action::SwitchTab { id } => {
+                // Capture the outgoing tab's preview before switching away
+                // (its WebView is still attached at this point).
+                let old_id = self.selected_tab_id();
+                let old_thumb = {
+                    let mut inner = self.lock();
+                    let mut key = String::new();
+                    if old_id != id {
+                        if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == old_id) {
+                            bump_thumb(t);
+                            key = t.thumb_key.clone();
+                        }
+                    }
+                    key
+                };
                 self.select_tab(id);
+                if !old_thumb.is_empty() {
+                    effects.push(Effect::CaptureThumbnail { id: old_id, thumb_key: old_thumb });
+                }
             }
             Action::PageFinished { id, url } => {
                 // Resolve the tab's current title (kept fresh by TitleChanged)
                 // and mark the load complete — then write history in Rust.
-                let (title, incognito) = {
+                let (title, incognito, thumb_key) = {
                     let mut inner = self.lock();
-                    let mut found = (String::new(), false);
+                    let mut found = (String::new(), false, String::new());
                     if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
                         t.url = url.clone();
-                        found = (t.title.clone(), t.is_incognito);
+                        found = (t.title.clone(), t.is_incognito, t.thumb_key.clone());
                     }
                     let selected = selected_id(&inner);
                     if selected == id {
                         inner.progress = 100;
                         inner.is_loading = false;
+                        // Fresh preview for the tab grid (selected tab only;
+                        // bump_thumb itself skips incognito tabs).
+                        if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+                            bump_thumb(t);
+                            found.2 = t.thumb_key.clone();
+                        }
                     }
                     found
                 };
+                if !thumb_key.is_empty() {
+                    effects.push(Effect::CaptureThumbnail { id, thumb_key });
+                }
                 if !incognito {
                     let now = now_ms();
                     let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
@@ -543,6 +937,7 @@ impl BrowserSession {
                     inner.progress = 0;
                     inner.is_loading = true;
                     inner.load_error.clear();
+                    inner.address_compact = false;
                 }
             }
             Action::UrlChanged { id, url, can_go_back, can_go_forward } => {
@@ -589,6 +984,36 @@ impl BrowserSession {
             }
             Action::ClearLoadError => {
                 self.lock().load_error.clear();
+            }
+            Action::TogglePin { id } => {
+                self.toggle_pin(id);
+            }
+            Action::CloseOthers { id } => {
+                self.close_others(id);
+            }
+            Action::CloseAll => {
+                self.close_all_tabs();
+            }
+            Action::RestoreClosedTab => {
+                self.restore_closed();
+            }
+            Action::SortTabs { mode } => {
+                self.sort_tabs(mode);
+            }
+            Action::MoveTab { id, to_index } => {
+                self.move_tab(id, to_index);
+            }
+            Action::AssignTabGroup { id, group_id } => {
+                self.assign_group(id, group_id);
+            }
+            Action::NewTabGroup { name } => {
+                self.new_group(name);
+            }
+            Action::DeleteTabGroup { group_id } => {
+                self.delete_group(group_id);
+            }
+            Action::PageScrolled { id, y } => {
+                self.page_scrolled(id, y);
             }
         }
         Update {
@@ -673,6 +1098,16 @@ pub enum Action {
     LoadError { id: String },
     RenderGone { id: String },
     ClearLoadError,
+    TogglePin { id: String },
+    CloseOthers { id: String },
+    CloseAll,
+    RestoreClosedTab,
+    SortTabs { mode: String },
+    MoveTab { id: String, to_index: i32 },
+    AssignTabGroup { id: String, group_id: String },
+    NewTabGroup { name: String },
+    DeleteTabGroup { group_id: String },
+    PageScrolled { id: String, y: i32 },
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -683,6 +1118,7 @@ pub enum Effect {
     GoForward,
     Reload,
     Stop,
+    CaptureThumbnail { id: String, thumb_key: String },
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -701,6 +1137,10 @@ pub struct UiState {
     pub load_error: String,
     pub can_go_forward: bool,
     pub generation: i64,
+    pub closed_count: i32,
+    pub sort_mode: String,
+    pub groups: Vec<TabGroup>,
+    pub address_compact: bool,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -839,5 +1279,232 @@ mod tests {
             "background-tab progress must not disturb selected load state"
         );
         assert!(!u.state.is_loading);
+    }
+
+    // --- v0.6.0 tab organization ---
+
+    #[test]
+    fn toggle_pin_forms_pinned_segment() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let b = s.new_tab(false).id;
+        let c = s.new_tab(false).id;
+        let ids = |u: &Update| u.state.tabs.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        // Pin c => [c, a, b], selection follows the reorder.
+        let u = s.dispatch(Action::TogglePin { id: c.clone() });
+        assert_eq!(ids(&u), vec![c.clone(), a.clone(), b.clone()]);
+        assert!(u.state.tabs[0].pinned);
+        assert_eq!(u.state.selected_tab_id, c);
+        // Pin a too => pinned segment keeps relative order [c, a].
+        let u = s.dispatch(Action::TogglePin { id: a.clone() });
+        assert_eq!(ids(&u), vec![c.clone(), a.clone(), b.clone()]);
+        // Unpin c => [a, c, b] (a stays pinned in front).
+        let u = s.dispatch(Action::TogglePin { id: c.clone() });
+        assert_eq!(ids(&u), vec![a.clone(), c.clone(), b.clone()]);
+    }
+
+    #[test]
+    fn close_others_then_restore_in_reverse_order() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let b = s.new_tab(false).id;
+        let c = s.new_tab(false).id;
+        let u = s.dispatch(Action::CloseOthers { id: b.clone() });
+        assert_eq!(u.state.tabs.len(), 1);
+        assert_eq!(u.state.tabs[0].id, b);
+        assert_eq!(u.state.closed_count, 2);
+        // Restore pops c (closed last) and selects it.
+        let u = s.dispatch(Action::RestoreClosedTab);
+        assert_eq!(u.state.tabs.len(), 2);
+        assert_eq!(u.state.selected_tab_id, c);
+        assert_eq!(u.state.closed_count, 1);
+        // Then a, at its original index 0.
+        let u = s.dispatch(Action::RestoreClosedTab);
+        assert_eq!(u.state.tabs.len(), 3);
+        assert_eq!(u.state.selected_tab_id, a);
+        assert_eq!(u.state.closed_count, 0);
+        // Empty stack: no-op.
+        let u = s.dispatch(Action::RestoreClosedTab);
+        assert_eq!(u.state.tabs.len(), 3);
+    }
+
+    #[test]
+    fn close_all_keeps_one_fresh_tab_and_remembers_closed() {
+        let s = BrowserSession::new();
+        s.new_tab(false);
+        s.new_tab(true); // incognito: never remembered
+        let u = s.dispatch(Action::CloseAll);
+        assert_eq!(u.state.tabs.len(), 1);
+        assert!(u.state.tabs[0].url.is_empty());
+        assert!(!u.state.tabs[0].is_incognito);
+        assert_eq!(u.state.closed_count, 2);
+    }
+
+    #[test]
+    fn incognito_tabs_are_never_restorable() {
+        let s = BrowserSession::new();
+        let inc = s.new_tab(true).id;
+        let u = s.dispatch(Action::CloseTab { id: inc.clone() });
+        assert_eq!(u.state.closed_count, 0);
+        let u = s.dispatch(Action::RestoreClosedTab);
+        assert!(!u.state.tabs.iter().any(|t| t.id == inc));
+    }
+
+    #[test]
+    fn sort_tabs_by_title_url_and_recent() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let b = s.new_tab(false).id;
+        let c = s.new_tab(false).id;
+        // Seed metadata directly (equal last_active stamps would make the
+        // "recent" ordering flaky).
+        {
+            let mut inner = s.lock();
+            let set = |inner: &mut SessionInner, id: &str, title: &str, url: &str, active: i64| {
+                let t = inner.tabs.iter_mut().find(|t| t.id == id).unwrap();
+                t.title = title.to_string();
+                t.url = url.to_string();
+                t.last_active_ms = active;
+            };
+            set(&mut inner, &a, "Banana", "https://b.example", 100);
+            set(&mut inner, &b, "apple", "https://a.example", 300);
+            set(&mut inner, &c, "", "https://c.example", 200);
+        }
+        let ids = |u: &Update| u.state.tabs.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        // title: apple(b) < banana(a) < url-fallback https://c...(c)
+        let u = s.dispatch(Action::SortTabs { mode: "title".to_string() });
+        assert_eq!(ids(&u), vec![b.clone(), a.clone(), c.clone()]);
+        assert_eq!(u.state.sort_mode, "title");
+        // url: a.example(b) < b.example(a) < c.example(c)
+        let u = s.dispatch(Action::SortTabs { mode: "url".to_string() });
+        assert_eq!(ids(&u), vec![b.clone(), a.clone(), c.clone()]);
+        // recent: b(300) > c(200) > a(100)
+        let u = s.dispatch(Action::SortTabs { mode: "recent".to_string() });
+        assert_eq!(ids(&u), vec![b.clone(), c.clone(), a.clone()]);
+        // Unknown mode ignored, current mode kept.
+        let u = s.dispatch(Action::SortTabs { mode: "bogus".to_string() });
+        assert_eq!(ids(&u), vec![b.clone(), c.clone(), a.clone()]);
+        assert_eq!(u.state.sort_mode, "recent");
+    }
+
+    #[test]
+    fn move_tab_clamps_and_respects_pin_boundary() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let b = s.new_tab(false).id;
+        let _c = s.new_tab(false).id;
+        s.dispatch(Action::TogglePin { id: a.clone() });
+        // Moving b to index 0 cannot cross the pinned segment.
+        let u = s.dispatch(Action::MoveTab { id: b.clone(), to_index: 0 });
+        assert_eq!(u.state.tabs[0].id, a);
+        assert!(u.state.tabs.iter().position(|t| t.id == b).unwrap() >= 1);
+        // Out-of-range index clamps to the end.
+        let u = s.dispatch(Action::MoveTab { id: b.clone(), to_index: 999 });
+        assert_eq!(u.state.tabs.last().unwrap().id, b);
+        // Unknown tab: no-op.
+        let u = s.dispatch(Action::MoveTab { id: "missing".to_string(), to_index: 0 });
+        assert_eq!(u.state.tabs.len(), 3);
+    }
+
+    #[test]
+    fn tab_groups_assign_create_delete() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        // Unknown group rejected; blank name rejected.
+        s.dispatch(Action::AssignTabGroup { id: a.clone(), group_id: "nope".to_string() });
+        assert!(s.tabs()[0].group_id.is_empty());
+        assert!(s.new_group("  ".to_string()).is_empty());
+        let g = s.new_group("Work".to_string());
+        assert!(!g.is_empty());
+        let u = s.dispatch(Action::AssignTabGroup { id: a.clone(), group_id: g.clone() });
+        assert_eq!(u.state.groups.len(), 1);
+        assert_eq!(u.state.groups[0].name, "Work");
+        assert_eq!(u.state.tabs[0].group_id, g);
+        // Deleting a group unassigns its tabs.
+        let u = s.dispatch(Action::DeleteTabGroup { group_id: g.clone() });
+        assert!(u.state.groups.is_empty());
+        assert!(u.state.tabs[0].group_id.is_empty());
+    }
+
+    #[test]
+    fn thumbnails_bump_on_finish_and_switch_not_incognito() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let inc = s.new_tab(true).id;
+        let has_capture = |u: &Update| u.effects.iter().any(|e| matches!(e, Effect::CaptureThumbnail { .. }));
+        // Switching away from incognito: no capture at all.
+        let u = s.dispatch(Action::SwitchTab { id: a.clone() });
+        assert!(!has_capture(&u));
+        // Switching away from a normal tab: capture effect with fresh key.
+        let u = s.dispatch(Action::SwitchTab { id: inc.clone() });
+        let cap = u.effects.iter().find_map(|e| match e {
+            Effect::CaptureThumbnail { id, thumb_key } => Some((id.clone(), thumb_key.clone())),
+            _ => None,
+        });
+        let (cap_id, cap_key) = cap.expect("capture effect for outgoing tab");
+        assert_eq!(cap_id, a);
+        assert!(cap_key.starts_with(&a));
+        // PageFinished on the incognito selected tab: no thumb, no effect.
+        let u = s.dispatch(Action::PageFinished { id: inc.clone(), url: "https://x.example".to_string() });
+        assert!(u.state.tabs.iter().find(|t| t.id == inc).unwrap().thumb_key.is_empty());
+        assert!(!has_capture(&u));
+        // PageFinished on the selected normal tab: thumb bumped + effect.
+        s.dispatch(Action::SwitchTab { id: a.clone() });
+        let u = s.dispatch(Action::PageFinished { id: a.clone(), url: "https://y.example".to_string() });
+        assert!(!u.state.tabs.iter().find(|t| t.id == a).unwrap().thumb_key.is_empty());
+        assert!(has_capture(&u));
+    }
+
+    #[test]
+    fn page_scrolled_compacts_with_hysteresis() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let b = s.new_tab(false).id;
+        // Background tab reports are ignored.
+        let u = s.dispatch(Action::PageScrolled { id: a.clone(), y: 500 });
+        assert!(!u.state.address_compact);
+        // Selected tab far down => compact; mid-range keeps state.
+        let u = s.dispatch(Action::PageScrolled { id: b.clone(), y: 500 });
+        assert!(u.state.address_compact);
+        let u = s.dispatch(Action::PageScrolled { id: b.clone(), y: 100 });
+        assert!(u.state.address_compact);
+        // Near the top => expand again.
+        let u = s.dispatch(Action::PageScrolled { id: b.clone(), y: 10 });
+        assert!(!u.state.address_compact);
+        // Switching tabs resets compaction.
+        s.dispatch(Action::PageScrolled { id: b.clone(), y: 500 });
+        let u = s.dispatch(Action::SwitchTab { id: a.clone() });
+        assert!(!u.state.address_compact);
+    }
+
+    #[test]
+    fn session_v2_round_trip_and_legacy_json() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id();
+        let b = s.new_tab(false).id;
+        s.dispatch(Action::TogglePin { id: a.clone() });
+        let g = s.new_group("News".to_string());
+        s.dispatch(Action::AssignTabGroup { id: b.clone(), group_id: g });
+        s.dispatch(Action::CloseTab { id: b.clone() });
+        let json = s.save();
+        let s2 = BrowserSession::new();
+        assert!(s2.restore(json));
+        let tabs = s2.tabs();
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].id, a);
+        assert!(tabs[0].pinned);
+        assert_eq!(s2.closed_count(), 1);
+        assert_eq!(s2.groups().len(), 1);
+        assert_eq!(s2.groups()[0].name, "News");
+        // Pre-0.6.0 JSON (id/url/title only) still restores with defaults.
+        let legacy = "{\"selected_tab_id\":\"t1\",\"tabs\":[{\"id\":\"t1\",\"url\":\"https://e.example\",\"title\":\"E\"}]}";
+        let s3 = BrowserSession::new();
+        assert!(s3.restore(legacy.to_string()));
+        let tabs = s3.tabs();
+        assert_eq!(tabs.len(), 1);
+        assert!(!tabs[0].pinned);
+        assert!(tabs[0].group_id.is_empty());
+        assert_eq!(s3.closed_count(), 0);
+        assert_eq!(s3.sort_mode(), "recent");
     }
 }
