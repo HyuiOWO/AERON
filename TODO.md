@@ -13,14 +13,13 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.7 (HOTFIX cold-start crash của v0.5.6)
+## Phiên bản hiện tại: v0.5.8 (Phần 3 — PR B ĐÃ MERGE + RELEASE)
 
 - ⚠️ **v0.5.6 văng ngay khi mở app** (`getDatabasePath("")` trong
-  `AERONApplication.onCreate`). Hotfix `0.5.7` (versionCode 13): Phần 1 (sửa
-  khởi động) + Phần 2 (Robolectric test + emulator smoke CI) ở PR A; Phần 3
-  (dời thêm logic sang Rust, Kotlin ≤ 800) ở PR B → `0.5.8`.
-- Tag mới nhất `v0.5.6`, versionCode 12 (Phần B, đã phát hành — nhưng crash khi
-  mở, xem hotfix ở trên). PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge.
+  `AERONApplication.onCreate`). Hotfix `0.5.7` (PR A #22, Phần 1+2) ĐÃ RELEASE;
+  PR B `0.5.8` (Phần 3, PR #23 merge `f7f4ed1`) ĐÃ RELEASE — xem mục PR B bên dưới.
+- Tag mới nhất `v0.5.8`, versionCode 14. (v0.5.6 crash khi mở — đã hotfix ở
+  0.5.7; v0.5.7 + v0.5.8 đều ĐÃ RELEASE kèm APK.) PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge.
   ⚠️ Chưa test trên máy thật ở mọi bản; từ 0.5.7 có thêm emulator smoke CI.
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
@@ -36,12 +35,16 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
   Kotlin logic+platform 1147 → **1021** (chưa tới ≤ 800 do glue Android — xem
   CHANGELOG [0.5.6] PR3). **ĐÃ MERGE (PR #19) + RELEASE v0.5.6** (CI xanh 4/4:
   Rust tests incl. fmt+clippy, Android compile, APK build, LOC guard).
-- **PR B (v0.5.8, Phần 3)**: dời tiếp logic sang Rust — BrowserViewModel ≤ 100
-  dòng (PageStarted/Finished/Title/Progress/Error + canGoBack/Forward + đếm chặn
-  qua `dispatch(Action)`), gộp 4 ViewModel còn lại thành một `StorageViewModel`
-  mỏng, xoá code chết; mục tiêu Kotlin logic+platform **≤ 800** (hiện 1021, sau
-  hotfix 0.5.7 có thể nhích lên nhẹ do thêm guard khởi động). Không đạt thì liệt
-  kê từng tệp + lý do cụ thể trong CHANGELOG.
+- **PR B (v0.5.8, Phần 3) — ĐÃ HOÀN THÀNH (PR #23, CI xanh 6/6 incl. emulator
+  smoke; Release v0.5.8 có `app-debug.apk`)**: `dispatch(Action)` nhận thêm
+  PageStarted/UrlChanged/TitleChanged/ProgressChanged/PageFinished/LoadError/
+  RenderGone/ClearLoadError + Stop/GoHome; `UiState` thêm progress/is_loading/
+  load_error/can_go_forward/generation; PageFinished ghi lịch sử trong Rust.
+  BrowserViewModel **214 → 100 dòng code**; 4 ViewModel gộp thành
+  `StorageViewModel`; xoá model.Tab/2 entity/SessionDataStore/SessionMigration/
+  `AERONApplication.session`/dead TabWebViewManager members/DataStore dep.
+  Kotlin logic+platform **1128 → 772 (≤ 800 ĐẠT)** — phần còn lại là glue
+  WebView/OS liệt kê trong CHANGELOG [0.5.8].
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 
@@ -76,6 +79,7 @@ CI cảnh báo (`::warning::`) khi một PR làm tăng nhóm "Kotlin logic" so v
 | S4 (v0.5.5) | | | | | | |
 | S5 (v0.5.6) | | | | | | |
 | S6 (v0.5.6) | | | | | | |
+| **PR B (v0.5.8)** | 2005 | 671 | 1822 | 292 | 480 | **772** |
 
 S3 đo thực tế (`bash scripts/loc.sh`) before = `origin/main` (v0.5.3), after = nhánh này:
 - Rust core (src): **637 → 1041** (+404, do `storage.rs`).
