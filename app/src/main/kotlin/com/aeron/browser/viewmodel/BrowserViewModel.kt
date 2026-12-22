@@ -99,7 +99,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
         session.dispatch(Action.Navigate(input, storage.getSetting("search_engine") ?: "google")),
     ).also { persistSession() }
 
-    fun goHome() = applyUpdate(session.dispatch(Action.GoHome())).also { persistSession() }
+    fun goHome() = applyUpdate(session.dispatch(Action.GoHome)).also { persistSession() }
     fun goBack() = applyUpdate(session.dispatch(Action.Back))
     fun goForward() = applyUpdate(session.dispatch(Action.Forward))
     fun reload() = applyUpdate(session.dispatch(Action.Reload))
