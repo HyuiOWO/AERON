@@ -76,13 +76,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # TEMP-DIAGNOSTIC (strip before merge): clippy errors as annotations.
-      - name: TEMP-DIAGNOSTIC clippy errors
-        if: failure()
-        run: |
-          grep -E "^(warning|error)" /tmp/clippy.log | head -25 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Clippy::$esc"; done
-          grep -E "^[[:space:]]*-->" /tmp/clippy.log | head -25 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=ClippyLoc::$esc"; done
-
       # Compile the test binaries in their own step so the dependency + test
       # compile is cached by rust-cache even when the test *run* later fails or
       # times out. Also emits crate-level `--timings` for the per-step timing

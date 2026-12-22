@@ -891,7 +891,7 @@ impl BrowserSession {
             groups: inner.groups.clone(),
             address_compact: inner.address_compact,
             display_host: crate::url::display_host(
-                &inner.tabs.get(idx).map(|t| t.url.as_str()).unwrap_or(""),
+                inner.tabs.get(idx).map(|t| t.url.as_str()).unwrap_or(""),
             ),
         };
         drop(inner);
