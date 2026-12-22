@@ -79,6 +79,38 @@ impl TabState {
     }
 }
 
+/// One pre-segmented tab section for the grid (v0.6.2). This is the UniFFI
+/// `TabSection` dictionary; Rust owns the segmentation (see [`tab_sections`]).
+#[derive(Debug, Clone)]
+pub struct TabSection {
+    pub kind: String,
+    pub group_id: String,
+    pub title: String,
+    pub tabs: Vec<TabState>,
+}
+
+/// Split the tabs into display sections (v0.6.2): the pinned segment first,
+/// then each non-empty group in creation order, then the ungrouped rest.
+/// Empty sections are omitted. Kotlin renders them verbatim.
+fn tab_sections(inner: &SessionInner) -> Vec<TabSection> {
+    let mut out = Vec::new();
+    let pinned: Vec<TabState> = inner.tabs.iter().filter(|t| t.pinned).cloned().collect();
+    if !pinned.is_empty() {
+        out.push(TabSection { kind: "pinned".to_string(), group_id: String::new(), title: String::new(), tabs: pinned });
+    }
+    for g in &inner.groups {
+        let tabs: Vec<TabState> = inner.tabs.iter().filter(|t| !t.pinned && t.group_id == g.id).cloned().collect();
+        if !tabs.is_empty() {
+            out.push(TabSection { kind: "group".to_string(), group_id: g.id.clone(), title: g.name.clone(), tabs });
+        }
+    }
+    let ungrouped: Vec<TabState> = inner.tabs.iter().filter(|t| !t.pinned && t.group_id.is_empty()).cloned().collect();
+    if !ungrouped.is_empty() {
+        out.push(TabSection { kind: "ungrouped".to_string(), group_id: String::new(), title: String::new(), tabs: ungrouped });
+    }
+    out
+}
+
 /// A user-defined tab group (v0.6.0). This is the UniFFI `TabGroup`
 /// dictionary; Rust owns the definitions and their order.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -691,6 +723,11 @@ impl BrowserSession {
         self.lock().address_text.clone()
     }
 
+    /// Pre-segmented tab sections for the grid (v0.6.2).
+    pub fn tab_sections(&self) -> Vec<TabSection> {
+        tab_sections(&self.lock())
+    }
+
     /// All tab-group definitions, in creation order.
     pub fn groups(&self) -> Vec<TabGroup> {
         self.lock().groups.clone()
@@ -893,6 +930,7 @@ impl BrowserSession {
             display_host: crate::url::display_host(
                 inner.tabs.get(idx).map(|t| t.url.as_str()).unwrap_or(""),
             ),
+            tab_sections: tab_sections(&inner),
         };
         drop(inner);
         state
@@ -991,7 +1029,9 @@ impl BrowserSession {
                     found
                 };
                 if !thumb_key.is_empty() {
-                    effects.push(Effect::CaptureThumbnail { id, thumb_key });
+                    // Idle-time capture (v0.6.2): the platform debounces and
+                    // copies pixels in the background — never on UI actions.
+                    effects.push(Effect::ScheduleCapture { id, thumb_key });
                 }
                 if !incognito {
                     let now = now_ms();
@@ -1093,26 +1133,6 @@ impl BrowserSession {
             Action::CloseBlankTabs => {
                 self.close_blank_tabs();
             }
-            Action::CapturePreview => {
-                // v0.6.1: the tab grid is opening — refresh the selected
-                // tab's preview key (the platform still gates on the page
-                // having actually rendered before drawing it).
-                let (id, key) = {
-                    let mut inner = self.lock();
-                    let idx = self.inner_selected(&inner);
-                    let mut id_key = (String::new(), String::new());
-                    if let Some(t) = inner.tabs.get_mut(idx) {
-                        if !t.is_blank() {
-                            bump_thumb(t);
-                            id_key = (t.id.clone(), t.thumb_key.clone());
-                        }
-                    }
-                    id_key
-                };
-                if !key.is_empty() {
-                    effects.push(Effect::CaptureThumbnail { id, thumb_key: key });
-                }
-            }
         }
         Update {
             state: self.ui_state(),
@@ -1207,7 +1227,6 @@ pub enum Action {
     DeleteTabGroup { group_id: String },
     PageScrolled { id: String, y: i32 },
     CloseBlankTabs,
-    CapturePreview,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1219,6 +1238,7 @@ pub enum Effect {
     Reload,
     Stop,
     CaptureThumbnail { id: String, thumb_key: String },
+    ScheduleCapture { id: String, thumb_key: String },
     FocusAddressBar,
 }
 
@@ -1243,6 +1263,7 @@ pub struct UiState {
     pub groups: Vec<TabGroup>,
     pub address_compact: bool,
     pub display_host: String,
+    pub tab_sections: Vec<TabSection>,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1556,11 +1577,12 @@ mod tests {
         let u = s.dispatch(Action::PageFinished { id: inc.clone(), url: "https://x.example".to_string() });
         assert!(u.state.tabs.iter().find(|t| t.id == inc).unwrap().thumb_key.is_empty());
         assert!(!has_capture(&u));
-        // PageFinished on the selected normal tab: thumb bumped + effect.
+        // PageFinished on the selected normal tab: thumb bumped + the
+        // platform is asked to capture at idle time (v0.6.2).
         s.dispatch(Action::SwitchTab { id: a.clone() });
         let u = s.dispatch(Action::PageFinished { id: a.clone(), url: "https://y.example".to_string() });
         assert!(!u.state.tabs.iter().find(|t| t.id == a).unwrap().thumb_key.is_empty());
-        assert!(has_capture(&u));
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ScheduleCapture { .. })));
     }
 
     #[test]
@@ -1688,14 +1710,23 @@ mod tests {
     }
 
     #[test]
-    fn capture_preview_only_for_non_blank_selected_tab() {
+    fn tab_sections_segment_pinned_groups_ungrouped() {
         let s = BrowserSession::new();
-        let u = s.dispatch(Action::CapturePreview);
-        assert!(u.effects.is_empty(), "blank tab: nothing to capture");
-        let id = s.selected_tab_id();
-        s.navigate(id, "example.com".to_string(), "google".to_string());
-        let u = s.dispatch(Action::CapturePreview);
-        assert!(u.effects.iter().any(|e| matches!(e, Effect::CaptureThumbnail { .. })));
+        let a = s.selected_tab_id();
+        let b = s.create_tab(false).id;
+        let c = s.create_tab(false).id;
+        let g = s.new_group("Work".to_string());
+        s.dispatch(Action::AssignTabGroup { id: b.clone(), group_id: g.clone() });
+        s.dispatch(Action::TogglePin { id: c.clone() });
+        let u = s.dispatch(Action::ClearLoadError);
+        let kinds: Vec<&str> = u.state.tab_sections.iter().map(|x| x.kind.as_str()).collect();
+        assert_eq!(kinds, vec!["pinned", "group", "ungrouped"]);
+        assert_eq!(u.state.tab_sections[0].tabs[0].id, c);
+        assert_eq!(u.state.tab_sections[1].title, "Work");
+        assert_eq!(u.state.tab_sections[1].tabs[0].id, b);
+        assert_eq!(u.state.tab_sections[2].tabs[0].id, a);
+        // Getter agrees with UiState.
+        assert_eq!(s.tab_sections().len(), 3);
     }
 
     #[test]

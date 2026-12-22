@@ -3,6 +3,26 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.6.2] — 2026-12-22 — Mở màn hình tab tức thì + bản release tối ưu (đang triển khai theo 3 PR)
+
+### PR 1 — Sửa độ trễ khi mở màn hình tab
+- Thumbnail chụp bằng **PixelCopy trên luồng nền riêng** (không còn `WebView.draw`
+  trên luồng chính khi bấm nút Tab); chụp debounce ~600 ms sau `PageFinished`
+  (`Effect::ScheduleCapture`), chụp ngay khi chuyển tab/ẩn app (`pauseAll`).
+  Thất bại thì bỏ qua lần chụp, không fallback draw. Bitmap đầu ra dùng pool nhỏ.
+- `UiState.tab_sections`: Rust phân đoạn sẵn pinned/nhóm/chưa nhóm — màn hình tab
+  không còn tự tính phân đoạn. `LazyVerticalGrid` có `key` + `contentType`, ảnh
+  giải mã qua `LruCache` theo `thumbKey`, cập nhật tại chỗ khi chụp nền xong
+  (`thumbTick`). Bỏ `Action::CapturePreview` (nguyên nhân giật).
+- Đo giờ vào màn hình bằng `Trace` + log `AERON_PERF tabsEnterMs` (mục tiêu
+  ≤100 ms cho phần nội dung, không gồm chuyển cảnh 250 ms sẵn có).
+- **Bản release tối ưu:** R8 `minify` + `shrinkResources`, ký bằng
+  `debug.keystore`, cùng applicationId (`.debug`) để cài đè bản debug; Release
+  kèm cả `app-debug.apk` và `app-release.apk`. Emulator smoke khởi động cả hai.
+  Keep rule đầy đủ cho JNA/UniFFI (`com.sun.jna.**`, `uniffi.aeron_core.**`).
+  Baseline profile thật chưa tạo được trong CI (cần chạy benchmark trên máy
+  thật) — giữ tệp khởi tạo hiện có.
+
 ## [0.6.1] — 2026-12-22 — Ảnh xem trước tab đúng tỉ lệ + thanh địa chỉ gọn
 
 - **Ảnh xem trước tab không còn méo:** `TabWebViewManager.captureThumbnail` dùng

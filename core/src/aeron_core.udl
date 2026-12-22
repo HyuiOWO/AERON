@@ -66,6 +66,18 @@ dictionary TabGroup {
     string name;
 };
 
+// One pre-segmented tab section for the grid (v0.6.2): Rust decides the
+// segmentation (pinned first, then each non-empty group in creation order,
+// then ungrouped); Kotlin only renders sections in order. kind is one of
+// "pinned" | "group" | "ungrouped"; title carries the group name for
+// kind=="group" and is "" otherwise (Kotlin localizes the pinned header).
+dictionary TabSection {
+    string kind;
+    string group_id;
+    string title;
+    sequence<TabState> tabs;
+};
+
 interface AdblockEngine {
     constructor(sequence<string> rules);
 
@@ -121,6 +133,8 @@ interface BrowserSession {
 
     // Collapsed-omnibox label of the selected tab (v0.6.1).
     string display_host();
+    // Pre-segmented tab sections for the grid (v0.6.2; init mirroring).
+    sequence<TabSection> tab_sections();
     // v0.6.0: tab-organization snapshots for Kotlin init mirroring.
     sequence<TabGroup> groups();
     i32 closed_count();
@@ -186,8 +200,6 @@ interface Action {
     // --- v0.6.1: blank-tab hygiene + preview capture on demand ---
     // Close every blank (on-home, empty-url) tab, keeping at least one tab.
     CloseBlankTabs();
-    // Re-capture the selected tab's preview (opening the tab grid).
-    CapturePreview();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -212,6 +224,8 @@ dictionary UiState {
     boolean address_compact;
     // Collapsed-omnibox label of the selected tab (v0.6.1, Rust-built).
     string display_host;
+    // Pre-segmented tab sections in display order (v0.6.2).
+    sequence<TabSection> tab_sections;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -223,9 +237,12 @@ interface Effect {
     Reload();
     Stop();
     // Ask Kotlin to capture the WebView bitmap for the tab's `thumb_key`
-    // (v0.6.0 tab grid previews). Emitted when a tab leaves the foreground
-    // or finishes loading; never for incognito tabs.
+    // (v0.6.0 tab grid previews). Emitted when a tab leaves the foreground;
+    // never for incognito tabs. Runs off the UI thread on the platform.
     CaptureThumbnail(string id, string thumb_key);
+    // Page finished: ask Kotlin to capture the preview at an idle moment
+    // (debounced ~600ms on the platform, never on the tap/click path).
+    ScheduleCapture(string id, string thumb_key);
     // New-tab tapped while a blank tab of the same kind is already selected:
     // keep it and focus the address bar instead of stacking blank tabs.
     FocusAddressBar();

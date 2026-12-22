@@ -47,6 +47,12 @@ jobs:
           name: aeron-test-apk
           path: apk-test
 
+      - name: Download release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: aeron-release-apk
+          path: apk-release
+
       # Hardware acceleration for the emulator (GitHub-hosted ubuntu runners
       # expose /dev/kvm); non-fatal if unavailable — the emulator then boots
       # slowly in software mode instead of failing this step outright.
@@ -185,3 +191,27 @@ jobs:
             exit 1
           fi
           echo "SMOKE_OK pid=$PID"
+          # Tabs-screen enter probe (only present if the UI was driven there;
+          # the smoke test cold-starts Home, so this is usually absent).
+          adb logcat -d | grep AERON_PERF || echo "(no AERON_PERF line captured in cold-start smoke)"
+          # The R8-optimized release APK must cold-start too (same package id
+          # + signing key as debug, so this also verifies install-over).
+          REL_APK=$(find apk-release -name '*.apk' | head -n1)
+          echo "release apk=$REL_APK"
+          adb install -r "$REL_APK"
+          adb logcat -c
+          adb shell am start -W -n "$PKG/com.aeron.browser.MainActivity"
+          sleep 15
+          PID=$(adb shell pidof "$PKG" || true)
+          echo "release pidof $PKG -> $PID"
+          if [ -z "$PID" ]; then
+            echo "::error::release app process died within 15s of cold start"
+            adb logcat -d | tail -n 200
+            exit 1
+          fi
+          if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+            echo "::error::FATAL EXCEPTION in logcat after release cold start"
+            adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
+            exit 1
+          fi
+          echo "SMOKE_RELEASE_OK pid=$PID"

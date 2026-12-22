@@ -14,7 +14,7 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
+        versionCode = 17
         versionName = "0.6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -48,8 +48,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Optimized build (v0.6.2): R8 minify + resource shrinking.
+            // Same ".debug" applicationId suffix and same keystore as the
+            // debug build, so app-release.apk installs OVER app-debug.apk
+            // releases from earlier versions and keeps user data.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
