@@ -111,6 +111,7 @@ jobs:
             exit 1
           fi
           exit $rc
+
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
