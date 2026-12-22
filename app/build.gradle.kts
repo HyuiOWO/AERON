@@ -149,5 +149,5 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.6.1")
     // ActivityScenario for the instrumented cold-start smoke test; runs on the
     // emulator in .github/workflows/smoke-test.yml.
-    androidTestImplementation("androidx.activity:activity-testing:1.9.0")
+    androidTestImplementation("androidx.activity:activity-testing:1.8.2")
 }
