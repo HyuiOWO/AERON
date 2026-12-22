@@ -180,13 +180,6 @@ jobs:
           done
           exit 1
 
-      # TEMP-DIAGNOSTIC (strip before merge): surface unit-test failures as annotations.
-      - name: TEMP-DIAGNOSTIC unit test errors
-        if: failure()
-        run: |
-          grep -E "FAILED|AssertionError|Exception|Caused by|error:" /tmp/gradle_test.log | head -30 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=UnitTest::$esc"; done
-          for f in app/build/test-results/testDebugUnitTest/*.xml; do [ -f "$f" ] || continue; grep -oE 'testcase name="[^"]+"|failure message="[^"]{0,120}' "$f" | head -12 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=UnitTestXml::$esc"; done; done
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
