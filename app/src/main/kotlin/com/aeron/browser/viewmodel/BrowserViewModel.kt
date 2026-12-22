@@ -27,13 +27,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     private val sessionFile = File(app.filesDir, "aeron_session.json")
 
     val tabs: SnapshotStateList<TabState> = mutableStateListOf()
-    val tabGroups: SnapshotStateList<TabGroup> = mutableStateListOf()
+    val tabGroups: SnapshotStateList<TabGroup> = mutableStateListOf(); val suggestions: SnapshotStateList<SuggestionRow> = mutableStateListOf()
     val uiState: MutableStateFlow<UiState> = MutableStateFlow(pullUiState())
-    val currentTabId = mutableStateOf(session.selectedTabId())
+    val currentTabId = mutableStateOf(session.selectedTabId()); private var suggestionJob: kotlinx.coroutines.Job? = null
     val canGoBack = mutableStateOf(false); val canGoForward = mutableStateOf(false)
     val progress = mutableStateOf(0); val isLoading = mutableStateOf(false)
     val loadError = mutableStateOf<String?>(null); val webViewGeneration = mutableStateOf(0L)
-    val addressCompact = mutableStateOf(false); val closedCount = mutableStateOf(0); val sortMode = mutableStateOf("recent")
+    val addressCompact = mutableStateOf(false); val closedCount = mutableStateOf(0); val sortMode = mutableStateOf("recent"); val displayHost = mutableStateOf(""); val focusAddressBar = mutableStateOf(0)
     val isReady = mutableStateOf(false)
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
@@ -48,7 +48,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
                 uiState.value = pullUiState(); currentTabId.value = session.selectedTabId()
                 syncTabs(session.tabs()); canGoBack.value = session.canGoBackActive()
                 tabGroups.addAll(uiState.value.groups); closedCount.value = uiState.value.closedCount
-                sortMode.value = uiState.value.sortMode; isReady.value = true
+                sortMode.value = uiState.value.sortMode; displayHost.value = uiState.value.displayHost; isReady.value = true
             }
         }
     }
@@ -58,7 +58,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     private fun pullUiState(): UiState = UiState(
         session.tabs(), session.selectedTabId(), session.onHome(), session.displayUrl(),
         session.addressExpanded(), session.addressText(), session.canGoBackActive(), 0, false, "", false, 0,
-        session.closedCount(), session.sortMode(), session.groups(), session.addressCompact())
+        session.closedCount(), session.sortMode(), session.groups(), session.addressCompact(), session.displayHost())
 
     private fun syncTabs(list: List<TabState>) {
         val map = list.associateBy { it.id }
@@ -74,7 +74,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
         currentTabId.value = s.selectedTabId
         canGoBack.value = s.canGoBack; canGoForward.value = s.canGoForward; loadError.value = s.loadError.takeIf { it.isNotEmpty() }
         progress.value = s.progress; isLoading.value = s.isLoading; webViewGeneration.value = s.generation
-        closedCount.value = s.closedCount; sortMode.value = s.sortMode; addressCompact.value = s.addressCompact
+        closedCount.value = s.closedCount; sortMode.value = s.sortMode; addressCompact.value = s.addressCompact; displayHost.value = s.displayHost
         tabGroups.clear(); tabGroups.addAll(s.groups); syncTabs(s.tabs)
         for (e in u.effects) when (e) {
             is Effect.LoadUrl -> currentTab?.let { tabManager.load(it, e.url) }
@@ -83,6 +83,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
             is Effect.Reload -> tabManager.reload(currentTabId.value)
             is Effect.Stop -> tabManager.stopLoading(currentTabId.value)
             is Effect.CaptureThumbnail -> tabManager.captureThumbnail(e.id, e.thumbKey)
+            is Effect.FocusAddressBar -> focusAddressBar.value += 1
         }
     }
 
@@ -90,7 +91,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
         runCatching { if (session.tabs().any { !it.isIncognito }) sessionFile.writeText(session.save()) else sessionFile.delete() } }
 
     fun newTab(incognito: Boolean = false) =
-        applyUpdate(session.dispatch(Action.NewTab(incognito))).also { persistSession() }
+        applyUpdate(session.dispatch(Action.NewTab(incognito))).also { persistSession() }; fun captureCurrentPreview() = applyUpdate(session.dispatch(Action.CapturePreview))
 
     fun selectTab(id: String) {
         if (currentTabId.value != id) tabManager.pause(currentTabId.value)
@@ -118,6 +119,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     fun sortTabs(mode: String) = applyUpdate(session.dispatch(Action.SortTabs(mode))).also { persistSession() }; fun moveTab(id: String, toIndex: Int) = applyUpdate(session.dispatch(Action.MoveTab(id, toIndex))).also { persistSession() }
     fun assignTabGroup(id: String, groupId: String) = applyUpdate(session.dispatch(Action.AssignTabGroup(id, groupId))).also { persistSession() }; fun deleteTabGroup(groupId: String) = applyUpdate(session.dispatch(Action.DeleteTabGroup(groupId))).also { persistSession() }
     fun newTabGroup(name: String): String = applyUpdate(session.dispatch(Action.NewTabGroup(name))).let { session.groups().lastOrNull()?.id ?: "" }
+    fun closeBlankTabs() { val before = tabs.map { it.id }.toSet(); applyUpdate(session.dispatch(Action.CloseBlankTabs)); before.forEach { id -> if (tabs.none { it.id == id }) tabManager.destroy(id) }; persistSession() }
+    fun addressQuery(query: String) { suggestionJob?.cancel(); suggestionJob = viewModelScope.launch { kotlinx.coroutines.delay(120); val r = withContext(Dispatchers.IO) { storage.suggestions(query) }; suggestions.clear(); suggestions.addAll(r) } }
 
     fun handleSystemBack(): Boolean = currentTab?.let { tab ->
         when (session.decideBackAction(false)) {

@@ -13,7 +13,7 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.6.0 (Tab + Animation — đang làm, chờ CI/Release + người dùng cài thử)
+## Phiên bản hiện tại: v0.6.1 (Ảnh tab đúng tỉ lệ + thanh địa chỉ gọn — chờ người dùng cài thử)
 
 - **Quy trình mới (từ 0.6.0):** phát triển tính năng theo bản nhỏ, mỗi bản 1 PR +
   1 Release kèm APK, tự merge khi CI xanh thật (gồm emulator smoke), dừng chờ người
@@ -260,6 +260,18 @@ test Rust; **Release theo phiên bản luôn là Latest** — `release.yml` dùn
 `gh release list` (nhãn Latest + file APK), thiếu thì tự sửa bằng
 `gh release edit <tag> --latest`. Không giữ code cũ song song; PR ghi danh sách thử thủ công + phần chưa
 thử máy thật; không TEMP vào main.
+
+### v0.6.1 — ẢNH TAB + THANH ĐỊA CHỈ GỌN (đã xong code, chờ CI/Release + cài thử máy thật)
+- [x] Thumbnail 360x270 scale đồng nhất (cắt trên, WEBP), gate progress/trang
+  trống, chụp khi mở lưới tab (`CapturePreview`), placeholder chữ cái đầu miền.
+- [x] `new_tab` dedup tab trống cùng loại + `Effect::FocusAddressBar`;
+  `CloseBlankTabs` (giữ ≥1 tab, undo qua restore stack).
+- [x] Logo `logo_home`/`logo_home_light` theo `isSystemInDarkTheme()`, bỏ khung.
+- [x] Omnibox 44dp: khiên + số chặn theo trang, `display_host` (Rust/UiState),
+  gợi ý trang chủ, Dán + suggestions không dấu (Rust `Storage::suggestions`);
+  thanh dưới 52dp, ẩn cả hai khi cuộn (`address_compact` + AnimatedVisibility).
+- LOC: trước logic+platform 790 → sau 796 (≤800); Rust src tăng (display_host,
+  suggestions, close-blank, dedup + test).
 
 ### v0.6.0 — TAB VÀ ANIMATION CỐT LÕI (đang làm)
 - [x] Rust: nhóm tab, ghim, đóng nhiều tab, tab vừa đóng (khôi phục), sắp xếp,

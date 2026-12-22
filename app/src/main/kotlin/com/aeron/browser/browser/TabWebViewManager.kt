@@ -97,22 +97,29 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     // Preview file for a Rust-issued thumbnail key (tab grid). The file may
     // not exist yet — callers fall back to a placeholder.
-    fun thumbnailFile(thumbKey: String): File = File(thumbsDir(), thumbKey.replace("/", "_") + ".png")
+    fun thumbnailFile(thumbKey: String): File = File(thumbsDir(), thumbKey.replace("/", "_") + ".webp")
 
-    // Draw the tab's WebView scaled into a small bitmap and persist it under
-    // the Rust-issued thumbKey. Main thread (WebView.draw); write on thumbIo.
-    // No-op when the WebView has no layout yet (never-attached tab).
+    // Draw the top of the tab's WebView into a small 4:3 bitmap (360x270 —
+    // exactly the tab-grid cell ratio) and persist it under the Rust-issued
+    // thumbKey. One uniform scale derived from the width: the page is
+    // cropped, never squeezed, so text keeps its true proportions. Main
+    // thread (WebView.draw); compress + write on thumbIo. No-op when the
+    // WebView has no layout yet, or the page is blank / not yet rendered
+    // (progress < 100) — the grid shows a placeholder letter, not a white
+    // frame. Older captures of the same tab are pruned after each write.
     fun captureThumbnail(id: String, thumbKey: String) {
         val wv = webViews[id] ?: return
-        if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0) return
-        val bmp = Bitmap.createBitmap(360, 260, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        canvas.drawColor(Color.WHITE)
-        canvas.scale(360f / wv.width, 260f / wv.height)
-        wv.draw(canvas)
+        val url = pageUrls[id].orEmpty()
+        if (thumbKey.isEmpty() || wv.width <= 0 || url.isBlank() || url == "about:blank" || wv.progress < 100) return
+        val bmp = Bitmap.createBitmap(360, 270, Bitmap.Config.ARGB_8888); val canvas = Canvas(bmp)
+        canvas.drawColor(Color.WHITE); val scale = 360f / wv.width; canvas.scale(scale, scale); wv.draw(canvas)
         val file = thumbnailFile(thumbKey)
         thumbIo.execute {
-            runCatching { thumbsDir().mkdirs(); FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            runCatching {
+                thumbsDir().mkdirs()
+                FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.WEBP, 80, it) }
+                thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$id-") && it != file) it.delete() }
+            }
         }
     }
 

@@ -19,6 +19,9 @@ fn starts_with_one_blank_tab() {
 fn new_tab_is_selected_and_appended() {
     let s = BrowserSession::new();
     let first = s.selected_tab_id();
+    // v0.6.1: "new tab" on the blank seed tab dedupes instead, so give the
+    // seed a page first (as a real user would).
+    s.navigate(first.clone(), "example.com".to_string(), "google".to_string());
     let t = s.new_tab(false);
     assert_ne!(t.id, first);
     assert_eq!(s.selected_tab_id(), t.id);
@@ -46,9 +49,14 @@ fn close_last_tab_keeps_one() {
 #[test]
 fn close_selected_picks_neighbour() {
     let s = BrowserSession::new();
-    // [A, B, C] with A selected.
+    // [A, B, C] with A selected. Each tab gets a page before the next is
+    // created (v0.6.1 blank-tab dedup would otherwise reuse it).
+    let a0 = s.selected_tab_id();
+    s.navigate(a0, "a.example".to_string(), "google".to_string());
     let b = s.new_tab(false);
+    s.navigate(b.id.clone(), "b.example".to_string(), "google".to_string());
     let c = s.new_tab(false);
+    s.navigate(c.id.clone(), "c.example".to_string(), "google".to_string());
     let a = s.tabs()[0].id.clone();
     // Select B, then close it -> selection falls to the next tab (C).
     s.select_tab(b.id.clone());
@@ -139,6 +147,7 @@ fn session_round_trips_and_drops_incognito() {
 fn restore_preserves_selected_id() {
     let s = BrowserSession::new();
     let a = s.selected_tab_id();
+    s.navigate(a.clone(), "a.example".to_string(), "google".to_string());
     let b = s.new_tab(false).id;
     s.select_tab(b.clone());
     let json = s.save();
@@ -163,7 +172,10 @@ fn restore_tolerant_of_corrupt_data() {
 fn open_fifty_tabs_no_crash() {
     let s = BrowserSession::new();
     for _ in 0..50 {
-        s.new_tab(false);
+        // Navigate each new tab so the next "new tab" is not deduped
+        // against a blank selected tab (v0.6.1).
+        let t = s.new_tab(false);
+        s.navigate(t.id.clone(), "example.com".to_string(), "google".to_string());
     }
     assert!(s.tabs().len() >= 50);
 }

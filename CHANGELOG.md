@@ -3,7 +3,29 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.6.1] — 2026-12-22 — Ảnh xem trước tab đúng tỉ lệ + thanh địa chỉ gọn
+
+- **Ảnh xem trước tab không còn méo:** `TabWebViewManager.captureThumbnail` dùng
+  một hệ số scale chung theo chiều rộng, xuất bitmap 360×270 (4:3, cắt phần trên
+  trang thay vì co), nén WEBP và dọn các ảnh cũ của tab. Chỉ chụp khi trang đã
+  vẽ xong (bỏ qua trang trống/đang tải); chụp thêm khi mở màn hình lưới tab
+  (`Action::CapturePreview`). Thiếu ảnh thì thẻ hiện chữ cái đầu của tên miền
+  thay vì khung trắng.
+- **Chống tab trống chồng chất:** `new_tab`/`Action::NewTab` — đang ở tab trống
+  cùng loại (thường/ẩn danh) thì giữ nguyên và phát `Effect::FocusAddressBar`
+  thay vì tạo tab mới. Thêm `Action::CloseBlankTabs` (menu màn hình tab: "Đóng
+  tab trống", giữ ít nhất 1 tab, khôi phục được qua ngăn xếp đóng tab).
+- **Logo trang chủ:** Home/About dùng `logo_home`/`logo_home_light` theo chế độ
+  sáng/tối (nền trong suốt, bỏ khung đen), 96dp.
+- **Thanh địa chỉ + thanh dưới:** ô địa chỉ 44dp một hàng — khiên kèm số quảng
+  cáo đã chặn trên trang đang xem (hoặc ổ khoá HTTPS), giữa hiện tên miền trần
+  do Rust tạo (`display_host` trong `UiState`, bỏ scheme/`www.`/đường dẫn), phải
+  là nút tải lại/dừng; trang chủ hiện gợi ý mờ. Thanh dưới 52dp; tổng hai thanh
+  ~96dp. Cuộn xuống ẩn mượt cả hai (`AnimatedVisibility` theo `address_compact`
+  của Rust), cuộn lên hiện lại. Khi sửa địa chỉ có Sao chép/Xoá/**Dán** và gợi ý
+  từ dấu trang + lịch sử (Rust `Storage::suggestions`, tìm không dấu).
+- **Tìm kiếm không dấu:** `search_history`/`search_bookmarks` lọc phía Rust bằng
+  search key (bỏ dấu tiếng Việt) thay vì SQL `LIKE`.
 
 - Quy tắc phát hành mới: mọi bản phát hành theo số phiên bản là **Latest** (không
   còn gắn cờ pre-release). `release.yml` dùng `--latest` khi tạo release (và tự

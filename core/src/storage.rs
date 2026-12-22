@@ -36,6 +36,26 @@ pub struct BookmarkRow {
     pub created_time: i64,
 }
 
+/// One omnibox suggestion row (v0.6.1): a bookmark or a history visit.
+/// `host` is the display label built by Rust ([`crate::url::display_host`]);
+/// `title` falls back to the URL when the stored title is empty.
+#[derive(Debug, Clone)]
+pub struct SuggestionRow {
+    pub url: String,
+    pub title: String,
+    pub host: String,
+    pub is_bookmark: bool,
+}
+
+/// Accent-insensitive match (v0.6.1): both sides reduced to search keys
+/// (lowercase, Vietnamese diacritics stripped) before the contains check,
+/// so "tieng viet" matches "Tiếng Việt". An empty key matches everything.
+fn key_matches(key: &str, title: &str, url: &str) -> bool {
+    key.is_empty()
+        || crate::text::to_search_key(title).contains(key)
+        || crate::text::to_search_key(url).contains(key)
+}
+
 /// Error returned by [Storage::new] when the database cannot be opened (and even
 /// the in-memory fallback failed). Surfaced to Kotlin as a thrown exception so
 /// the app can report a clear error instead of panicking across the FFI boundary.
@@ -413,46 +433,33 @@ impl Storage {
     }
 
     fn query_history(&self, query: &str) -> Vec<HistoryRow> {
+        // Fetch recent-first, then filter in Rust with accent-insensitive
+        // search keys (v0.6.1): SQL LIKE cannot fold Vietnamese diacritics.
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let rows: Vec<HistoryRow> = if query.is_empty() {
-            match conn.prepare(
-                "SELECT id, url, title, visit_time FROM history ORDER BY visit_time DESC",
-            ) {
-                Ok(mut stmt) => stmt
-                    .query_map(params![], |row| {
-                        Ok(HistoryRow {
-                            id: row.get(0)?,
-                            url: row.get(1)?,
-                            title: row.get(2)?,
-                            visit_time: row.get(3)?,
-                        })
+        let rows: Vec<HistoryRow> = match conn.prepare(
+            "SELECT id, url, title, visit_time FROM history ORDER BY visit_time DESC",
+        ) {
+            Ok(mut stmt) => stmt
+                .query_map(params![], |row| {
+                    Ok(HistoryRow {
+                        id: row.get(0)?,
+                        url: row.get(1)?,
+                        title: row.get(2)?,
+                        visit_time: row.get(3)?,
                     })
-                    .ok()
-                    .map(|r| r.filter_map(|x| x.ok()).collect())
-                    .unwrap_or_default(),
-                Err(_) => Vec::new(),
-            }
-        } else {
-            let like = format!("%{query}%");
-            match conn.prepare(
-                "SELECT id, url, title, visit_time FROM history WHERE title LIKE ?1 OR url LIKE ?1 ORDER BY visit_time DESC",
-            ) {
-                Ok(mut stmt) => stmt
-                    .query_map(params![like], |row| {
-                        Ok(HistoryRow {
-                            id: row.get(0)?,
-                            url: row.get(1)?,
-                            title: row.get(2)?,
-                            visit_time: row.get(3)?,
-                        })
-                    })
-                    .ok()
-                    .map(|r| r.filter_map(|x| x.ok()).collect())
-                    .unwrap_or_default(),
-                Err(_) => Vec::new(),
-            }
+                })
+                .ok()
+                .map(|r| r.filter_map(|x| x.ok()).collect())
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
         };
-        rows
+        if query.is_empty() {
+            return rows;
+        }
+        let key = crate::text::to_search_key(query);
+        rows.into_iter()
+            .filter(|r| key_matches(&key, &r.title, &r.url))
+            .collect()
     }
 
     pub fn delete_history(&self, id: i64) {
@@ -505,45 +512,66 @@ impl Storage {
         self.query_bookmarks(&query)
     }
 
+    /// Omnibox suggestions (v0.6.1): matching bookmarks first (most recent
+    /// first), then matching history visits, de-duplicated by URL and capped
+    /// at 6. Matching is accent-insensitive; a blank query yields the most
+    /// recent bookmarks + visits.
+    pub fn suggestions(&self, query: String) -> Vec<SuggestionRow> {
+        let key = crate::text::to_search_key(&query);
+        let mut out: Vec<SuggestionRow> = Vec::new();
+        for b in self.query_bookmarks("") {
+            if key_matches(&key, &b.title, &b.url) {
+                out.push(SuggestionRow {
+                    title: if b.title.is_empty() { b.url.clone() } else { b.title },
+                    host: crate::url::display_host(&b.url),
+                    url: b.url,
+                    is_bookmark: true,
+                });
+            }
+        }
+        for h in self.query_history("") {
+            if out.len() >= 6 {
+                break;
+            }
+            if key_matches(&key, &h.title, &h.url) && !out.iter().any(|s| s.url == h.url) {
+                out.push(SuggestionRow {
+                    title: if h.title.is_empty() { h.url.clone() } else { h.title },
+                    host: crate::url::display_host(&h.url),
+                    url: h.url,
+                    is_bookmark: false,
+                });
+            }
+        }
+        out.truncate(6);
+        out
+    }
+
     fn query_bookmarks(&self, query: &str) -> Vec<BookmarkRow> {
+        // Same accent-insensitive Rust-side filter as [query_history] (v0.6.1).
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let rows: Vec<BookmarkRow> = if query.is_empty() {
-            match conn.prepare(
-                "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC",
-            ) {
-                Ok(mut stmt) => stmt
-                    .query_map(params![], |row| {
-                        Ok(BookmarkRow {
-                            url: row.get(0)?,
-                            title: row.get(1)?,
-                            created_time: row.get(2)?,
-                        })
+        let rows: Vec<BookmarkRow> = match conn.prepare(
+            "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC",
+        ) {
+            Ok(mut stmt) => stmt
+                .query_map(params![], |row| {
+                    Ok(BookmarkRow {
+                        url: row.get(0)?,
+                        title: row.get(1)?,
+                        created_time: row.get(2)?,
                     })
-                    .ok()
-                    .map(|r| r.filter_map(|x| x.ok()).collect())
-                    .unwrap_or_default(),
-                Err(_) => Vec::new(),
-            }
-        } else {
-            let like = format!("%{query}%");
-            match conn.prepare(
-                "SELECT url, title, created_time FROM bookmarks WHERE title LIKE ?1 OR url LIKE ?1 ORDER BY created_time DESC",
-            ) {
-                Ok(mut stmt) => stmt
-                    .query_map(params![like], |row| {
-                        Ok(BookmarkRow {
-                            url: row.get(0)?,
-                            title: row.get(1)?,
-                            created_time: row.get(2)?,
-                        })
-                    })
-                    .ok()
-                    .map(|r| r.filter_map(|x| x.ok()).collect())
-                    .unwrap_or_default(),
-                Err(_) => Vec::new(),
-            }
+                })
+                .ok()
+                .map(|r| r.filter_map(|x| x.ok()).collect())
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
         };
-        rows
+        if query.is_empty() {
+            return rows;
+        }
+        let key = crate::text::to_search_key(query);
+        rows.into_iter()
+            .filter(|r| key_matches(&key, &r.title, &r.url))
+            .collect()
     }
 
     /// Toggle a bookmark; returns the new bookmarked state (true = now saved).

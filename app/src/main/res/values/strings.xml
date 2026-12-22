@@ -22,6 +22,7 @@
     <string name="collapse">Thu nhỏ</string>
     <string name="clear">Xóa chữ</string>
     <string name="copy">Sao chép</string>
+    <string name="paste">Dán</string>
 
     <!-- Crash / error reporting -->
     <string name="app_crashed">Ứng dụng đã dừng đột ngột</string>
@@ -81,6 +82,7 @@
     <string name="close_others">Đóng các tab khác</string>
     <string name="close_all_tabs">Đóng tất cả tab</string>
     <string name="restore_closed_tab">Khôi phục tab vừa đóng</string>
+    <string name="close_blank_tabs">Đóng tab trống</string>
     <string name="sort_tabs">Sắp xếp tab</string>
     <string name="sort_recent">Gần đây nhất</string>
     <string name="sort_title">Theo tiêu đề</string>

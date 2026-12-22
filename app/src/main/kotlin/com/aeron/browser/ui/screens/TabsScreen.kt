@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -50,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +88,10 @@ import uniffi.aeron_core.prettyHost
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
+    // Refresh the outgoing tab's preview now (Rust re-keys it; the platform
+    // draws only if the page actually rendered) so the current tab's card
+    // is never a blank frame.
+    LaunchedEffect(Unit) { browserVm.captureCurrentPreview() }
     val app = LocalContext.current.applicationContext as AERONApplication
     val tabs = browserVm.tabs
     val groups = browserVm.tabGroups
@@ -192,6 +198,13 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                                     overflowExpanded = false
                                     browserVm.closeAllTabs()
                                     nav.performSafePop()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.close_blank_tabs)) },
+                                onClick = {
+                                    overflowExpanded = false
+                                    browserVm.closeBlankTabs()
                                 },
                             )
                         }
@@ -508,12 +521,30 @@ private fun TabCard(
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                if (tab.isIncognito) Icons.Filled.VisibilityOff else Icons.Filled.Dashboard,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(40.dp),
-                            )
+                            if (tab.isIncognito || tab.onHome || tab.url.isBlank()) {
+                                // Blank / incognito tabs never have previews.
+                                Icon(
+                                    if (tab.isIncognito) Icons.Filled.VisibilityOff else Icons.Filled.Dashboard,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            } else {
+                                // Page not captured/rendered yet: host initial.
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            prettyHost(tab.url).trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     if (tab.pinned) {
