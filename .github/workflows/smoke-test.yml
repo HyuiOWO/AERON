@@ -160,6 +160,8 @@ jobs:
       - name: Install APKs, run instrumented test, verify 15s survival
         run: |
           set -x
+          # TEMP DIAGNOSTIC (remove before merge): mirror step output to a file.
+          exec > >(tee -a /tmp/verify.log) 2>&1
           APK=$(find apk -name '*.apk' | head -n1)
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | sort | tail -1)
           PKG=""
@@ -192,6 +194,7 @@ jobs:
             exit 1
           fi
           echo "SMOKE_OK pid=$PID"
+          adb logcat -d > /tmp/verify-logcat.txt 2>&1 || true
 
       # TEMP DIAGNOSTIC (remove before merge): surface emulator/install logs as a PR comment.
       - name: Post smoke diagnostics to PR
@@ -201,7 +204,7 @@ jobs:
           script: |
             const fs = require('fs');
             let body = '## TEMP CI diagnostics — emulator smoke (PR A)\n\n';
-            for (const f of ['/tmp/emulator.log', '/tmp/avd.log', '/tmp/devices.log', '/tmp/sdk-install.log', 'instr.txt']) {
+            for (const f of ['/tmp/verify.log', '/tmp/verify-logcat.txt', '/tmp/emulator.log', '/tmp/avd.log', '/tmp/devices.log', '/tmp/sdk-install.log', 'instr.txt']) {
               try {
                 const t = fs.readFileSync(f, 'utf8');
                 const hits = t.split('\n').filter(l => /FATAL|AndroidRuntime|Exception|error|Error|FAIL|SMOKE|pidof|boot\[|OK \(/i.test(l)).slice(-50).join('\n');
