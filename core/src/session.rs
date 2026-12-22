@@ -433,7 +433,7 @@ impl BrowserSession {
                 ka.cmp(&kb).then_with(|| a.url.cmp(&b.url))
             }),
             "url" => inner.tabs.sort_by(|a, b| a.url.cmp(&b.url)),
-            _ => inner.tabs.sort_by(|a, b| b.last_active_ms.cmp(&a.last_active_ms)),
+            _ => inner.tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active_ms)),
         }
         inner.sort_mode = mode;
         enforce_pin_order(&mut inner);
@@ -458,7 +458,11 @@ impl BrowserSession {
     /// Assign tab `id` to group `group_id` ("" clears the group). Unknown
     /// groups are rejected so tabs never point at a missing definition.
     pub fn assign_group(&self, id: String, group_id: String) {
-        if !group_id.is_empty() && !self.lock().groups.iter().any(|g| g.id == group_id) {
+        // NOTE: compute validity in its own statement — a lock guard held in
+        // an `if` condition would stay alive for the body and deadlock the
+        // re-lock below (std Mutex is not reentrant).
+        let valid = group_id.is_empty() || self.lock().groups.iter().any(|g| g.id == group_id);
+        if !valid {
             return;
         }
         let mut inner = self.lock();
@@ -754,19 +758,22 @@ impl BrowserSession {
         let mut closed_tabs: Vec<ClosedTab> = parsed
             .closed_tabs
             .into_iter()
-            .map(|c| ClosedTab {
-                tab: TabState {
-                    group_id: if valid_group(&c.tab.group_id) { c.tab.group_id.clone() } else { String::new() },
-                    id: c.tab.id.clone(),
-                    url: c.tab.url.clone(),
-                    title: c.tab.title.clone(),
-                    is_incognito: false,
-                    on_home: c.tab.url.is_empty(),
-                    pinned: c.tab.pinned,
-                    thumb_key: c.tab.thumb_key.clone(),
-                    last_active_ms: 0,
-                },
-                index: c.index,
+            .map(|c| {
+                let on_home = c.tab.url.is_empty();
+                ClosedTab {
+                    tab: TabState {
+                        group_id: if valid_group(&c.tab.group_id) { c.tab.group_id } else { String::new() },
+                        id: c.tab.id,
+                        url: c.tab.url,
+                        title: c.tab.title,
+                        is_incognito: false,
+                        on_home,
+                        pinned: c.tab.pinned,
+                        thumb_key: c.tab.thumb_key,
+                        last_active_ms: 0,
+                    },
+                    index: c.index,
+                }
             })
             .collect();
         if closed_tabs.len() > MAX_CLOSED_TABS {
@@ -909,7 +916,7 @@ impl BrowserSession {
                     found
                 };
                 if !thumb_key.is_empty() {
-                    effects.push(Effect::CaptureThumbnail { id: id.clone(), thumb_key });
+                    effects.push(Effect::CaptureThumbnail { id, thumb_key });
                 }
                 if !incognito {
                     let now = now_ms();
