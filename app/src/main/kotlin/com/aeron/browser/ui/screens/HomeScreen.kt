@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -65,19 +66,15 @@ fun HomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(AERONSpace.XXL))
-        Surface(
-            shape = RoundedCornerShape(AERONRadius.XL),
-            color = AERONBackground,
-            modifier = Modifier.size(112.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.logo),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(72.dp),
-                )
-            }
-        }
+        // Transparent-background wordmark: light artwork in dark themes,
+        // dark artwork in light themes, with no backdrop box around it.
+        Image(
+            painter = painterResource(
+                if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light
+            ),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier.size(96.dp),
+        )
         Spacer(Modifier.height(AERONSpace.M))
         Text(
             "Nhẹ · Nhanh · Riêng tư · Không quảng cáo",

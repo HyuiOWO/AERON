@@ -249,6 +249,16 @@ pub fn pretty_host(url: &str) -> String {
     host_of(url).unwrap_or_else(|| url.to_string())
 }
 
+/// Collapsed-omnibox label (v0.6.1): the bare host — scheme, `www.` prefix,
+/// port and path stripped (all handled by [`host_of`], which lowercases).
+/// Returns "" for a blank/unparseable input so the UI can show its hint.
+pub fn display_host(url: &str) -> String {
+    match host_of(url) {
+        Some(h) => h.strip_prefix("www.").map(str::to_string).unwrap_or(h),
+        None => String::new(),
+    }
+}
+
 /// Remove common tracking/analytics query parameters (`utm_*`, `fbclid`,
 /// `gclid`) and return the cleaned URL. If there is no query string, or no
 /// tracking parameters are present, the input is returned unchanged.

@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.5.8 (pre-release)**. Most logic has moved to Rust and CI
+> Status: **version 0.6.1** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -42,10 +42,16 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## Features
 
 ### Available
-- WebView browsing with a smart address bar (URL vs. search term), copy and clear
-  buttons, and multiple search engines.
+- WebView browsing with a compact address bar: bare-host label (Rust-built),
+  shield icon with the per-page blocked-ad count, copy / clear / paste buttons,
+  accent-insensitive omnibox suggestions from bookmarks and history, and
+  multiple search engines.
 - Back, forward, reload, stop, a loading progress bar and a connection-error page.
 - Multiple tabs, **incognito tabs**, and **tab restore after the app is closed**.
+- Tab grid with live page previews (4:3, undistorted), **tab groups**, **pinned
+  tabs**, close others / all / blank tabs, recently-closed tab restore, and
+  swipe-to-close / long-press reorder. Repeated "new tab" taps reuse the blank
+  tab instead of stacking empty ones.
 - **Ad and tracker blocking** with `adblock-rust` (EasyList / uBlock Origin syntax):
   on/off switch, per-site allowlist, blocked-request counter, custom filter-list
   URL, and an on-disk cache of the filter list.
@@ -100,7 +106,7 @@ AERON/
 AERON builds its APK on **GitHub Actions**, so you do not need the Android SDK/NDK
 on your own machine. Every PR runs Rust checks (fmt, clippy, tests), an Android
 compile, an APK build and a cold-start smoke test on an emulator. Merging into
-`main` creates a pre-release with the APK attached.
+`main` creates a **Latest** release with the APK attached.
 
 ### Local build (needs Android SDK + NDK + Rust)
 

@@ -71,5 +71,6 @@ object AdblockManager {
     fun addWhitelist(h: String) = engine?.addToWhitelist(h)
     fun removeWhitelist(h: String) = engine?.removeFromWhitelist(h)
     fun blockedCount() = engine?.blockedCount() ?: 0L
+    fun blockedCountFor(host: String) = engine?.blockedCountFor(host) ?: 0L
     fun resetStats() = engine?.resetStats()
 }

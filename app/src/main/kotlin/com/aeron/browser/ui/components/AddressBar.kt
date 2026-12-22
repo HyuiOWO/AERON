@@ -1,9 +1,6 @@
 package com.aeron.browser.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -12,9 +9,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
@@ -37,82 +40,127 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aeron.browser.R
-import uniffi.aeron_core.hostOf
+import uniffi.aeron_core.SuggestionRow
 
 /**
- * Bottom address bar (~48dp). The `expanded` flag is the single source of truth
- * for the bar's mode and is owned by the caller (BrowserScreen) so the system
- * Back press can collapse it before doing anything else.
+ * Bottom omnibox (~44dp pill). The `expanded` flag is the single source of
+ * truth for the bar's mode and is owned by the caller (BrowserScreen) so the
+ * system Back press can collapse it before doing anything else.
  *
- * When collapsed the bar shows only the registrable host (domain); tapping it
- * expands an editable [BasicTextField] with the full URL pre-selected. The field
- * is created fresh on each expand and auto-focuses exactly once, so it never
- * overwrites characters the user is typing. Navigation only happens when the
- * user presses Go — collapsing or losing focus does not navigate. This keeps
- * Vietnamese Telex input stable.
+ * Collapsed, the bar shows the Rust-built bare host ([displayHost] — scheme,
+ * www. and path already stripped) with a favicon-style hint on blank tabs;
+ * the leading icon is a shield with the per-page blocked-ad count, or the
+ * HTTPS lock. Tapping expands an editable [BasicTextField] seeded with the
+ * full URL and fully selected, plus Copy / Clear / Paste actions and Rust
+ * omnibox suggestions (bookmarks + history, accent-insensitive) listed above
+ * the pill. The field is created fresh on each expand and auto-focuses
+ * exactly once, so it never overwrites characters the user is typing and
+ * Vietnamese Telex composition stays intact.
  */
 @Composable
 fun AddressBar(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     url: String,
+    displayHost: String = "",
     isLoading: Boolean,
     isSecure: Boolean,
     onNavigate: (String) -> Unit,
     onReload: () -> Unit,
     blockedCount: Long = 0,
+    suggestions: List<SuggestionRow> = emptyList(),
+    onQueryChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
-    val host = hostOf(url) ?: url
-    // Smooth shrink while scrolling a long page (Rust decides `compact` via
-    // PageScrolled; expanded/editing always shows the full height).
-    val barHeight by animateDpAsState(
-        targetValue = if (compact && !expanded) 38.dp else 48.dp,
-        animationSpec = tween(durationMillis = 220),
-        label = "addressBarHeight",
-    )
+    Column(modifier.fillMaxWidth()) {
+        if (expanded && suggestions.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 3.dp,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            ) {
+                Column {
+                    suggestions.take(5).forEach { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigate(row.url) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (row.isBookmark) Icons.Filled.Star else Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    row.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (row.host.isNotEmpty()) {
+                                    Text(
+                                        row.host,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 3.dp,
-        shape = RoundedCornerShape(50),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .height(barHeight),
-    ) {
-        if (expanded) {
-            ExpandedAddressBar(
-                url = url,
-                isLoading = isLoading,
-                isSecure = isSecure,
-                blockedCount = blockedCount,
-                onNavigate = {
-                    onNavigate(it)
-                    onExpandedChange(false)
-                },
-                onCollapse = { onExpandedChange(false) },
-                onReload = onReload,
-            )
-        } else {
-            CollapsedAddressBar(
-                host = host,
-                isLoading = isLoading,
-                isSecure = isSecure,
-                blockedCount = blockedCount,
-                onExpand = { onExpandedChange(true) },
-                onReload = onReload,
-            )
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 3.dp,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .height(44.dp),
+        ) {
+            if (expanded) {
+                ExpandedAddressBar(
+                    url = url,
+                    isLoading = isLoading,
+                    onNavigate = {
+                        onNavigate(it)
+                        onExpandedChange(false)
+                    },
+                    onCollapse = { onExpandedChange(false) },
+                    onReload = onReload,
+                    onQueryChange = onQueryChange,
+                )
+            } else {
+                CollapsedAddressBar(
+                    displayHost = displayHost,
+                    isLoading = isLoading,
+                    isSecure = isSecure,
+                    blockedCount = blockedCount,
+                    onExpand = { onExpandedChange(true) },
+                    onReload = onReload,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun CollapsedAddressBar(
-    host: String,
+    displayHost: String,
     isLoading: Boolean,
     isSecure: Boolean,
     blockedCount: Long,
@@ -125,32 +173,45 @@ private fun CollapsedAddressBar(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
-            contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
-            tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+        if (blockedCount > 0) {
+            // Shield + count of ads blocked on the page being viewed.
+            Icon(
+                Icons.Filled.Shield,
+                contentDescription = stringResource(R.string.blocked_count, blockedCount),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                blockedCount.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            Icon(
+                if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
+                tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Spacer(Modifier.width(8.dp))
-        // Tap the domain to reveal the editable field.
+        // Bare host when a page is loaded; a faint search hint on Home.
         Text(
-            host,
+            displayHost.ifBlank { stringResource(R.string.address_hint) },
             modifier = Modifier
                 .weight(1f)
                 .clickable(onClick = onExpand),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (displayHost.isBlank()) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        if (blockedCount > 0) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.blocked_count, blockedCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        IconButton(onClick = onReload) {
+        IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
                 contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
@@ -164,11 +225,10 @@ private fun CollapsedAddressBar(
 private fun ExpandedAddressBar(
     url: String,
     isLoading: Boolean,
-    isSecure: Boolean,
-    blockedCount: Long,
     onNavigate: (String) -> Unit,
     onCollapse: () -> Unit,
     onReload: () -> Unit,
+    onQueryChange: (String) -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
     val focusRequester = remember { FocusRequester() }
@@ -179,8 +239,10 @@ private fun ExpandedAddressBar(
     // selection/cursor, so Telex composition stays intact.
     var field by remember(url) { mutableStateOf(TextFieldValue(url, TextRange(0, url.length))) }
 
-    // Focus exactly once when the field appears.
+    // Focus exactly once when the field appears; report edits so the caller
+    // can fetch Rust suggestions (debounced there).
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(field.text) { onQueryChange(field.text) }
 
     Row(
         modifier = Modifier
@@ -189,9 +251,9 @@ private fun ExpandedAddressBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Minimize: collapse back to the domain-only view.
-        IconButton(onClick = onCollapse) {
+        IconButton(onClick = onCollapse, modifier = Modifier.size(40.dp)) {
             Icon(
-                Icons.Filled.Close,
+                Icons.Filled.KeyboardArrowDown,
                 contentDescription = stringResource(R.string.collapse),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -222,7 +284,7 @@ private fun ExpandedAddressBar(
             },
         )
         // Clear the text but keep the cursor in the field.
-        IconButton(onClick = { field = TextFieldValue("", TextRange(0, 0)) }) {
+        IconButton(onClick = { field = TextFieldValue("", TextRange(0, 0)) }, modifier = Modifier.size(40.dp)) {
             Icon(
                 Icons.Filled.Close,
                 contentDescription = stringResource(R.string.clear),
@@ -230,21 +292,30 @@ private fun ExpandedAddressBar(
             )
         }
         // Copy the current text (or the loaded URL when empty).
-        IconButton(onClick = { clipboard.setText(AnnotatedString(field.text.ifEmpty { url })) }) {
+        IconButton(
+            onClick = { clipboard.setText(AnnotatedString(field.text.ifEmpty { url })) },
+            modifier = Modifier.size(40.dp),
+        ) {
             Icon(
                 Icons.Filled.ContentCopy,
                 contentDescription = stringResource(R.string.copy),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (blockedCount > 0) {
-            Text(
-                stringResource(R.string.blocked_count, blockedCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+        // Paste the clipboard into the field (cursor lands at the end).
+        IconButton(
+            onClick = {
+                clipboard.getText()?.text?.let { field = TextFieldValue(it, TextRange(it.length)) }
+            },
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                Icons.Filled.ContentPaste,
+                contentDescription = stringResource(R.string.paste),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = onReload) {
+        IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
                 contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),

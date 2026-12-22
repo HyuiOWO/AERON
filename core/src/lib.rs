@@ -61,7 +61,7 @@ pub use crate::url::SearchEngine;
 // Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
 // backed by rusqlite. Replaces the old Android Room / DataStore layer.
 mod storage;
-pub use crate::storage::{BookmarkRow, HistoryRow, Storage, StorageError};
+pub use crate::storage::{BookmarkRow, HistoryRow, Storage, StorageError, SuggestionRow};
 
 // Vietnamese-first text utilities (diacritic stripping, Telex input method,
 // fuzzy matching). Internal to the core; shared by the URL / search / history
@@ -323,6 +323,10 @@ pub fn host_of(input: String) -> Option<String> {
 
 pub fn pretty_host(url: String) -> String {
     crate::url::pretty_host(&url)
+}
+
+pub fn display_host(input: String) -> String {
+    crate::url::display_host(&input)
 }
 
 pub fn strip_tracking_params(input: String) -> String {

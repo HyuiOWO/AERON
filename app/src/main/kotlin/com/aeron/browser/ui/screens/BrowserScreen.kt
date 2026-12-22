@@ -4,6 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
@@ -38,8 +43,10 @@ import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.ui.components.AddressBar
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.util.CrashReporter
+import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.viewmodel.StorageViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
+import uniffi.aeron_core.prettyHost
 
 @Composable
 fun BrowserScreen(
@@ -62,6 +69,13 @@ fun BrowserScreen(
     val progress by browserVm.progress
     val loadError by browserVm.loadError
     val blocked by adblockVm.blockedCount.collectAsStateWithLifecycle()
+    val displayHost by browserVm.displayHost
+    val focusCount by browserVm.focusAddressBar
+    // Ads blocked on the page being viewed (engine keyed by source host);
+    // recomputed whenever the polled total ticks or the tab URL changes.
+    val blockedForPage = remember(tab?.url, blocked) {
+        AdblockManager.blockedCountFor(prettyHost(tab?.url ?: ""))
+    }
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
     val isBookmarked = tab?.url?.let { u -> bookmarks.any { it.url == u } } ?: false
@@ -71,6 +85,9 @@ fun BrowserScreen(
     // Single source of truth for the address-bar mode (see AddressBar). Lifted
     // here so the system Back press can collapse it before anything else.
     var addressExpanded by remember { mutableStateOf(false) }
+
+    // Rust asks for the omnibox (repeated "new tab" on a blank tab).
+    LaunchedEffect(focusCount) { if (focusCount > 0) addressExpanded = true }
 
     // If the previous run crashed, surface the captured log on this launch.
     var showCrash by remember { mutableStateOf(CrashReporter.hasCrash(app)) }
@@ -111,8 +128,15 @@ fun BrowserScreen(
                     )
                 }
 
+                // Scrolling down hides both bars (Rust decides via
+                // PageScrolled -> addressCompact); editing always shows them.
+                AnimatedVisibility(
+                    visible = !addressCompact || addressExpanded,
+                    enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(durationMillis = animMillis)) + fadeIn(animationSpec = tween(durationMillis = animMillis)),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(durationMillis = animMillis)) + fadeOut(animationSpec = tween(durationMillis = animMillis)),
+                ) {
+                Column {
                 AddressBar(
-                    compact = addressCompact,
                     expanded = addressExpanded,
                     onExpandedChange = { addressExpanded = it },
                     url = tab?.url ?: "",
@@ -120,7 +144,10 @@ fun BrowserScreen(
                     isSecure = isSecure,
                     onNavigate = { browserVm.navigate(it) },
                     onReload = { if (isLoading) browserVm.stop() else browserVm.reload() },
-                    blockedCount = blocked,
+                    blockedCount = blockedForPage,
+                    displayHost = displayHost,
+                    suggestions = browserVm.suggestions,
+                    onQueryChange = { browserVm.addressQuery(it) },
                 )
 
                 val toolbarColor by animateColorAsState(
@@ -139,7 +166,7 @@ fun BrowserScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(52.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -203,6 +230,8 @@ fun BrowserScreen(
                             }
                         }
                     }
+                }
+                }
                 }
             }
         },

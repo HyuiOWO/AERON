@@ -70,6 +70,13 @@ impl TabState {
             last_active_ms: now_ms(),
         }
     }
+
+    /// A blank tab (v0.6.1): still on its Home overlay with no URL. Used to
+    /// avoid stacking blank tabs on repeated "new tab" taps and to close
+    /// blank tabs in bulk.
+    fn is_blank(&self) -> bool {
+        self.on_home && self.url.is_empty()
+    }
 }
 
 /// A user-defined tab group (v0.6.0). This is the UniFFI `TabGroup`
@@ -291,7 +298,26 @@ impl BrowserSession {
     // --- Tab lifecycle ---
 
     /// Create a new tab (optionally incognito), select it, and return it.
+    /// v0.6.1: when the selected tab is already a blank tab of the same
+    /// kind, no new tab is created (the existing blank tab is returned), so
+    /// repeated "new tab" taps cannot stack empty tabs; `dispatch`
+    /// additionally answers that case with [`Effect::FocusAddressBar`].
     pub fn new_tab(&self, incognito: bool) -> TabState {
+        {
+            let inner = self.lock();
+            if let Some(sel) = inner.tabs.get(inner.selected_index) {
+                if sel.is_blank() && sel.is_incognito == incognito {
+                    return sel.clone();
+                }
+            }
+        }
+        self.create_tab(incognito)
+    }
+
+    /// Unconditionally create + select a tab. Production goes through
+    /// [`Self::new_tab`]; the in-file tests use this fixture factory because
+    /// they need several blank tabs at once.
+    fn create_tab(&self, incognito: bool) -> TabState {
         let tab = TabState::new(incognito);
         let mut inner = self.lock();
         inner.tabs.push(tab.clone());
@@ -395,6 +421,30 @@ impl BrowserSession {
         inner.tabs = vec![TabState::default()];
         inner.selected_index = 0;
         reset_load(&mut inner);
+    }
+
+    /// Close every blank tab (v0.6.1), always keeping at least one tab (the
+    /// selected one when everything is blank). Closed normal tabs go onto
+    /// the restore stack (undo); incognito blanks are simply dropped.
+    pub fn close_blank_tabs(&self) {
+        let mut inner = self.lock();
+        let sel = selected_id(&inner);
+        let keep_selected = inner.tabs.iter().all(|t| t.is_blank());
+        let mut kept: Vec<TabState> = Vec::new();
+        for (i, t) in std::mem::take(&mut inner.tabs).into_iter().enumerate() {
+            if t.is_blank() && !(keep_selected && t.id == sel) {
+                push_closed(&mut inner, t, i);
+            } else {
+                kept.push(t);
+            }
+        }
+        inner.tabs = kept;
+        if let Some(pos) = inner.tabs.iter().position(|t| t.id == sel) {
+            inner.selected_index = pos;
+        } else {
+            inner.selected_index = inner.selected_index.min(inner.tabs.len().saturating_sub(1));
+            reset_load(&mut inner);
+        }
     }
 
     /// Restore the most recently closed tab (if any): reinsert it at its
@@ -625,6 +675,14 @@ impl BrowserSession {
         inner.tabs.get(idx).map(|t| t.url.clone()).unwrap_or_default()
     }
 
+    /// Collapsed-omnibox label of the selected tab (v0.6.1): bare host via
+    /// [`crate::url::display_host`]; "" on Home/blank tabs.
+    pub fn display_host(&self) -> String {
+        let inner = self.lock();
+        let idx = self.inner_selected(&inner);
+        inner.tabs.get(idx).map(|t| crate::url::display_host(&t.url)).unwrap_or_default()
+    }
+
     pub fn address_expanded(&self) -> bool {
         self.lock().address_expanded
     }
@@ -832,6 +890,9 @@ impl BrowserSession {
             sort_mode: inner.sort_mode.clone(),
             groups: inner.groups.clone(),
             address_compact: inner.address_compact,
+            display_host: crate::url::display_host(
+                &inner.tabs.get(idx).map(|t| t.url.as_str()).unwrap_or(""),
+            ),
         };
         drop(inner);
         state
@@ -867,7 +928,21 @@ impl BrowserSession {
                 self.go_home(id);
             }
             Action::NewTab { incognito } => {
-                self.new_tab(incognito);
+                // v0.6.1: already on a blank tab of this kind — keep it and
+                // focus the omnibox instead of stacking another blank tab.
+                let already_blank = {
+                    let inner = self.lock();
+                    let idx = self.inner_selected(&inner);
+                    inner
+                        .tabs
+                        .get(idx)
+                        .is_some_and(|t| t.is_blank() && t.is_incognito == incognito)
+                };
+                if already_blank {
+                    effects.push(Effect::FocusAddressBar);
+                } else {
+                    self.new_tab(incognito);
+                }
             }
             Action::CloseTab { id } => {
                 self.close_tab(id);
@@ -1015,6 +1090,29 @@ impl BrowserSession {
             Action::PageScrolled { id, y } => {
                 self.page_scrolled(id, y);
             }
+            Action::CloseBlankTabs => {
+                self.close_blank_tabs();
+            }
+            Action::CapturePreview => {
+                // v0.6.1: the tab grid is opening — refresh the selected
+                // tab's preview key (the platform still gates on the page
+                // having actually rendered before drawing it).
+                let (id, key) = {
+                    let mut inner = self.lock();
+                    let idx = self.inner_selected(&inner);
+                    let mut id_key = (String::new(), String::new());
+                    if let Some(t) = inner.tabs.get_mut(idx) {
+                        if !t.is_blank() {
+                            bump_thumb(t);
+                            id_key = (t.id.clone(), t.thumb_key.clone());
+                        }
+                    }
+                    id_key
+                };
+                if !key.is_empty() {
+                    effects.push(Effect::CaptureThumbnail { id, thumb_key: key });
+                }
+            }
         }
         Update {
             state: self.ui_state(),
@@ -1108,6 +1206,8 @@ pub enum Action {
     NewTabGroup { name: String },
     DeleteTabGroup { group_id: String },
     PageScrolled { id: String, y: i32 },
+    CloseBlankTabs,
+    CapturePreview,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1119,6 +1219,7 @@ pub enum Effect {
     Reload,
     Stop,
     CaptureThumbnail { id: String, thumb_key: String },
+    FocusAddressBar,
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1141,6 +1242,7 @@ pub struct UiState {
     pub sort_mode: String,
     pub groups: Vec<TabGroup>,
     pub address_compact: bool,
+    pub display_host: String,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1164,6 +1266,12 @@ mod tests {
     #[test]
     fn dispatch_new_tab_switch_close() {
         let s = BrowserSession::new();
+        // The seed tab becomes a real page first: since v0.6.1 a "new tab"
+        // tap on a blank selected tab dedupes instead of creating a tab.
+        s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
         let u1 = s.dispatch(Action::NewTab { incognito: false });
         assert_eq!(u1.state.tabs.len(), 2, "default + new tab");
         let new_id = u1.state.selected_tab_id.clone();
@@ -1287,8 +1395,8 @@ mod tests {
     fn toggle_pin_forms_pinned_segment() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let b = s.new_tab(false).id;
-        let c = s.new_tab(false).id;
+        let b = s.create_tab(false).id;
+        let c = s.create_tab(false).id;
         let ids = |u: &Update| u.state.tabs.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
         // Pin c => [c, a, b], selection follows the reorder.
         let u = s.dispatch(Action::TogglePin { id: c.clone() });
@@ -1307,8 +1415,8 @@ mod tests {
     fn close_others_then_restore_in_reverse_order() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let b = s.new_tab(false).id;
-        let c = s.new_tab(false).id;
+        let b = s.create_tab(false).id;
+        let c = s.create_tab(false).id;
         let u = s.dispatch(Action::CloseOthers { id: b.clone() });
         assert_eq!(u.state.tabs.len(), 1);
         assert_eq!(u.state.tabs[0].id, b);
@@ -1331,8 +1439,8 @@ mod tests {
     #[test]
     fn close_all_keeps_one_fresh_tab_and_remembers_closed() {
         let s = BrowserSession::new();
-        s.new_tab(false);
-        s.new_tab(true); // incognito: never remembered
+        s.create_tab(false);
+        s.create_tab(true); // incognito: never remembered
         let u = s.dispatch(Action::CloseAll);
         assert_eq!(u.state.tabs.len(), 1);
         assert!(u.state.tabs[0].url.is_empty());
@@ -1343,7 +1451,7 @@ mod tests {
     #[test]
     fn incognito_tabs_are_never_restorable() {
         let s = BrowserSession::new();
-        let inc = s.new_tab(true).id;
+        let inc = s.create_tab(true).id;
         let u = s.dispatch(Action::CloseTab { id: inc.clone() });
         assert_eq!(u.state.closed_count, 0);
         let u = s.dispatch(Action::RestoreClosedTab);
@@ -1354,8 +1462,8 @@ mod tests {
     fn sort_tabs_by_title_url_and_recent() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let b = s.new_tab(false).id;
-        let c = s.new_tab(false).id;
+        let b = s.create_tab(false).id;
+        let c = s.create_tab(false).id;
         // Seed metadata directly (equal last_active stamps would make the
         // "recent" ordering flaky).
         {
@@ -1391,8 +1499,8 @@ mod tests {
     fn move_tab_clamps_and_respects_pin_boundary() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let b = s.new_tab(false).id;
-        let _c = s.new_tab(false).id;
+        let b = s.create_tab(false).id;
+        let _c = s.create_tab(false).id;
         s.dispatch(Action::TogglePin { id: a.clone() });
         // Moving b to index 0 cannot cross the pinned segment.
         let u = s.dispatch(Action::MoveTab { id: b.clone(), to_index: 0 });
@@ -1430,7 +1538,7 @@ mod tests {
     fn thumbnails_bump_on_finish_and_switch_not_incognito() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let inc = s.new_tab(true).id;
+        let inc = s.create_tab(true).id;
         let has_capture = |u: &Update| u.effects.iter().any(|e| matches!(e, Effect::CaptureThumbnail { .. }));
         // Switching away from incognito: no capture at all.
         let u = s.dispatch(Action::SwitchTab { id: a.clone() });
@@ -1459,7 +1567,7 @@ mod tests {
     fn page_scrolled_compacts_with_hysteresis() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let b = s.new_tab(false).id;
+        let b = s.create_tab(false).id;
         // Background tab reports are ignored.
         let u = s.dispatch(Action::PageScrolled { id: a.clone(), y: 500 });
         assert!(!u.state.address_compact);
@@ -1481,7 +1589,7 @@ mod tests {
     fn session_v2_round_trip_and_legacy_json() {
         let s = BrowserSession::new();
         let a = s.selected_tab_id();
-        let b = s.new_tab(false).id;
+        let b = s.create_tab(false).id;
         s.dispatch(Action::TogglePin { id: a.clone() });
         let g = s.new_group("News".to_string());
         s.dispatch(Action::AssignTabGroup { id: b.clone(), group_id: g });
@@ -1506,5 +1614,113 @@ mod tests {
         assert!(tabs[0].group_id.is_empty());
         assert_eq!(s3.closed_count(), 0);
         assert_eq!(s3.sort_mode(), "recent");
+    }
+
+    #[test]
+    fn new_tab_dedupes_blank_selected_tab_of_same_kind() {
+        let s = BrowserSession::new();
+        // Five "+" taps from the blank seed tab: still exactly one tab, and
+        // each tap answers with a focus-the-omnibox effect.
+        let mut last = s.dispatch(Action::NewTab { incognito: false });
+        for _ in 0..4 {
+            last = s.dispatch(Action::NewTab { incognito: false });
+        }
+        assert_eq!(last.state.tabs.len(), 1);
+        assert!(last.effects.iter().any(|e| matches!(e, Effect::FocusAddressBar)));
+        // Kind mismatch still creates a tab (blank normal + incognito tap),
+        // and the direct method call dedupes the same way.
+        let u = s.dispatch(Action::NewTab { incognito: true });
+        assert_eq!(u.state.tabs.len(), 2);
+        let sel = u.state.tabs.iter().find(|t| t.id == u.state.selected_tab_id).unwrap();
+        assert!(sel.is_incognito);
+        let again = s.new_tab(true);
+        assert_eq!(again.id, u.state.selected_tab_id);
+        assert_eq!(s.tabs().len(), 2);
+        // A normal tap from the blank incognito tab creates a normal tab.
+        let u = s.dispatch(Action::NewTab { incognito: false });
+        assert_eq!(u.state.tabs.len(), 3);
+        let sel = u.state.tabs.iter().find(|t| t.id == u.state.selected_tab_id).unwrap();
+        assert!(!sel.is_incognito);
+    }
+
+    #[test]
+    fn close_blank_tabs_keeps_one_and_is_undoable() {
+        let s = BrowserSession::new();
+        let a = s.selected_tab_id(); // blank seed
+        let b = s.create_tab(false).id; // blank
+        let c = s.create_tab(false).id; // becomes a real page below
+        s.navigate(c.clone(), "https://c.example".to_string(), "google".to_string());
+        s.select_tab(b.clone());
+        let u = s.dispatch(Action::CloseBlankTabs);
+        assert_eq!(u.state.tabs.len(), 1);
+        assert_eq!(u.state.tabs[0].id, c);
+        assert_eq!(u.state.selected_tab_id, c);
+        assert_eq!(u.state.closed_count, 2, "a + b remembered for undo");
+        // Undo restores the most recently closed blank tab (b).
+        let u = s.dispatch(Action::RestoreClosedTab);
+        assert!(u.state.tabs.iter().any(|t| t.id == b));
+        assert!(!u.state.tabs.iter().any(|t| t.id == a), "a still on the stack");
+        // All-blank session: exactly the selected tab survives.
+        let s2 = BrowserSession::new();
+        let only = s2.selected_tab_id();
+        let u = s2.dispatch(Action::CloseBlankTabs);
+        assert_eq!(u.state.tabs.len(), 1);
+        assert_eq!(u.state.tabs[0].id, only);
+        assert_eq!(u.state.closed_count, 0);
+    }
+
+    #[test]
+    fn display_host_strips_scheme_www_port_and_path() {
+        assert_eq!(crate::url::display_host("https://www.example.com/path?q=1"), "example.com");
+        assert_eq!(
+            crate::url::display_host("http://sub.example.co.uk:8080/a"),
+            "sub.example.co.uk"
+        );
+        assert_eq!(crate::url::display_host("example.com/x"), "example.com");
+        assert_eq!(crate::url::display_host(""), "");
+        // UiState carries the label for the selected tab; blank tab => "".
+        let s = BrowserSession::new();
+        assert_eq!(s.display_host(), "");
+        let id = s.selected_tab_id();
+        s.navigate(id, "https://www.baomoi.com/tin".to_string(), "google".to_string());
+        let u = s.dispatch(Action::ClearLoadError);
+        assert_eq!(u.state.display_host, "baomoi.com");
+    }
+
+    #[test]
+    fn capture_preview_only_for_non_blank_selected_tab() {
+        let s = BrowserSession::new();
+        let u = s.dispatch(Action::CapturePreview);
+        assert!(u.effects.is_empty(), "blank tab: nothing to capture");
+        let id = s.selected_tab_id();
+        s.navigate(id, "example.com".to_string(), "google".to_string());
+        let u = s.dispatch(Action::CapturePreview);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::CaptureThumbnail { .. })));
+    }
+
+    #[test]
+    fn suggestions_rank_bookmarks_and_fold_accents() {
+        let dir = temp_db_dir();
+        let st = Storage::new(dir.to_string_lossy().to_string()).expect("storage");
+        st.add_visit("https://www.baomoi.com/a".to_string(), "Báo Mới".to_string(), 100);
+        st.add_visit("https://example.com/b".to_string(), "Example B".to_string(), 200);
+        st.add_bookmark("https://www.baomoi.com/a".to_string(), "Báo Mới".to_string());
+        // Accent-free query matches the accented title; the bookmark wins
+        // and the identical history URL is de-duplicated away.
+        let sug = st.suggestions("bao moi".to_string());
+        assert_eq!(sug.len(), 1);
+        assert!(sug[0].is_bookmark);
+        assert_eq!(sug[0].host, "baomoi.com");
+        assert_eq!(sug[0].title, "Báo Mới");
+        // Accented query folds the same way.
+        assert_eq!(st.suggestions("báo".to_string()).len(), 1);
+        // Blank query: bookmarks first, then history visits.
+        let sug = st.suggestions("".to_string());
+        assert_eq!(sug.len(), 2);
+        assert!(sug[0].is_bookmark);
+        assert!(!sug[1].is_bookmark);
+        // History search is accent-insensitive too (v0.6.1).
+        assert_eq!(st.search_history("bao".to_string()).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

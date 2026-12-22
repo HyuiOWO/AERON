@@ -5,6 +5,9 @@ namespace aeron_core {
     string normalize(string input, string engine_id);
     string? host_of(string input);
     string pretty_host(string url);
+    // Host label for the collapsed omnibox (v0.6.1): scheme, www. prefix,
+    // port and path stripped; "" for a blank URL. Rust creates the string.
+    string display_host(string input);
     string strip_tracking_params(string input);
     boolean is_https(string input);
 };
@@ -116,6 +119,8 @@ interface BrowserSession {
 
     BackAction decide_back_action(boolean address_bar_expanded);
 
+    // Collapsed-omnibox label of the selected tab (v0.6.1).
+    string display_host();
     // v0.6.0: tab-organization snapshots for Kotlin init mirroring.
     sequence<TabGroup> groups();
     i32 closed_count();
@@ -178,6 +183,11 @@ interface Action {
     DeleteTabGroup(string group_id);
     // WebView scroll position report (drives address-bar compaction).
     PageScrolled(string id, i32 y);
+    // --- v0.6.1: blank-tab hygiene + preview capture on demand ---
+    // Close every blank (on-home, empty-url) tab, keeping at least one tab.
+    CloseBlankTabs();
+    // Re-capture the selected tab's preview (opening the tab grid).
+    CapturePreview();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -200,6 +210,8 @@ dictionary UiState {
     string sort_mode;
     sequence<TabGroup> groups;
     boolean address_compact;
+    // Collapsed-omnibox label of the selected tab (v0.6.1, Rust-built).
+    string display_host;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -214,6 +226,9 @@ interface Effect {
     // (v0.6.0 tab grid previews). Emitted when a tab leaves the foreground
     // or finishes loading; never for incognito tabs.
     CaptureThumbnail(string id, string thumb_key);
+    // New-tab tapped while a blank tab of the same kind is already selected:
+    // keep it and focus the address bar instead of stacking blank tabs.
+    FocusAddressBar();
 };
 
 // Result of dispatching one Action: the new state plus effects to run.
@@ -235,6 +250,15 @@ dictionary BookmarkRow {
     string url;
     string title;
     i64 created_time;
+};
+
+// One omnibox suggestion (v0.6.1): a bookmark or a history visit. `host` is
+// the Rust-built display label; `title` falls back to the URL when empty.
+dictionary SuggestionRow {
+    string url;
+    string title;
+    string host;
+    boolean is_bookmark;
 };
 
 // Persistent on-disk storage (history, bookmarks, settings, adblock
@@ -261,6 +285,9 @@ interface Storage {
     boolean is_bookmarked(string url);
     sequence<BookmarkRow> list_bookmarks();
     sequence<BookmarkRow> search_bookmarks(string query);
+    // --- v0.6.1 omnibox suggestions: bookmarks first, then history visits,
+    // accent-insensitive (Vietnamese tones optional), capped at 6 rows. ---
+    sequence<SuggestionRow> suggestions(string query);
     boolean toggle_bookmark(string url, string title);
 
     // --- settings (key/value strings) ---

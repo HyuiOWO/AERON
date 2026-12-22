@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,21 +61,15 @@ fun AboutScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(AERONRadius.XL),
-                color = AERONBackground,
-                modifier = Modifier.size(88.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(R.drawable.logo),
-                        contentDescription = stringResource(R.string.app_name),
-                        modifier = Modifier.size(56.dp),
-                    )
-                }
-            }
+            Image(
+                painter = painterResource(
+                    if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light
+                ),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(96.dp),
+            )
             Text("AERON Browser", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Phiên bản 0.2.0", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Phiên bản 0.6.1", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
