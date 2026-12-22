@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
  *
  * Launches [MainActivity] on a real (emulator) device via instrumentation,
  * which runs the full Application.onCreate chain — CrashReporter install,
- * Rust Storage open, session migration, adblock init — then touches the
+ * Rust Storage open, adblock init — then touches the
  * `lateinit` singletons (touching an unset one throws) and waits for first
  * composition / BrowserViewModel init. Any startup exception fails the test.
  *
@@ -35,7 +35,9 @@ class StartupSmokeTest {
         val app = activity.application as AERONApplication
         assertNotNull("storage must be initialized", app.storage)
         assertNotNull("tabManager must be initialized", app.tabManager)
-        assertNotNull("session store must be initialized", app.session)
+        // v0.5.8: AERONApplication.session (SessionDataStore) was removed;
+        // session persistence is owned by BrowserViewModel (plain file). Its
+        // init is exercised by first composition below.
         // Allow first composition + BrowserViewModel init (session restore on
         // IO) to settle; a crash on that path kills the test process = failure.
         Thread.sleep(2_000)
