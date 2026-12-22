@@ -13,25 +13,23 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.5 (data-loss migrations — Phần A)
+## Phiên bản hiện tại: v0.5.6 (Phần B — chuyển logic sang Rust, hoàn tất)
 
-- Tag mới nhất `v0.5.4`, versionCode 10 (Stage 3, đã phát hành). Phần A → `0.5.5`,
-  versionCode 11 (chưa phát hành).
+- Tag mới nhất `v0.5.5`, versionCode 11 (Phần A, đã phát hành). Phần B → `0.5.6`,
+  versionCode 12 (PR3, đang review).
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
 - **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐÃ PHÁT HÀNH (PR #13).
 - **Stage 2.5 (v0.5.3)**: Dọn kỹ thuật (RwLock engine, test đa luồng có timeout,
   `syncTabs` diff theo id, khôi phục phiên không nhấp nháy) — ĐÃ PHÁT HÀNH.
 - **Stage 3 (v0.5.4)**: Lưu trữ sang Rust (history/bookmarks/settings/whitelist qua
-  `rusqlite`, xoá Room + DataStore + Gson) — **ĐÃ HOÀN THÀNH** (PR #15, CI xanh:
-  Rust core tests + Android compile check + Build debug APK + LOC guard đều pass).
-  ⚠️ Chưa test trên thiết bị thật (xem CHANGELOG v0.5.4).
-- **Phần A (v0.5.5)**: Migration chống mất dữ liệu (cài đặt + phiên từ v0.5.3 sang
-  lớp Rust) — **ĐÃ CODE, CHỜ CI XANH + MERGE + RELEASE** (PR #16).
-  ⚠️ Chỉ kiểm thử bằng mẫu tự tạo (protobuf/DataStore giả lập), **CHƯA thử trên máy
-  thật** (xem CHANGELOG v0.5.5).
-- **Phần B (chuyển thêm logic sang Rust)**: **DỜI SANG v0.5.6** — không làm trong
-  PR #16 này.
+  `rusqlite`, xoá Room + DataStore + Gson) — **ĐÃ HOÀN THÀNH** (PR #15, CI xanh).
+- **Phần A (v0.5.5)**: Migration chống mất dữ liệu — **ĐÃ MERGE + RELEASE** (PR #16).
+- **Phần B (v0.5.6)**: chuyển thêm logic sang Rust qua 3 PR (PR1 Adblock, PR2
+  dispatch/UiState + Rust ghi lịch sử, PR3 mỏng hoá Kotlin + Rust core ≥ 1800).
+  PR3 (nhánh `arena/fc45094f-aeron`): Rust core `src` 1452 → **1814** (≥ 1800 ✅);
+  Kotlin logic+platform 1147 → **1021** (chưa tới ≤ 800 do glue Android — xem
+  CHANGELOG [0.5.6] PR3). Đang chờ CI xanh → merge → release v0.5.6.
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 

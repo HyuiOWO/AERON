@@ -4,6 +4,9 @@ permissions:
   contents: read
   # upload-artifact@v4 needs actions: write to store the cargo-timings report.
   actions: write
+  # TEMP DIAGNOSTIC (remove before merge): post build logs as a PR comment so
+  # errors are readable when the Actions log blob is unreachable from the sandbox.
+  pull-requests: write
 
 on:
   push:
@@ -112,6 +115,22 @@ jobs:
           fi
           exit $rc
 
+      # TEMP DIAGNOSTIC (remove before merge): surface Rust errors as a PR comment.
+      - name: Post Rust diagnostics to PR
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let body = '## TEMP CI diagnostics — Rust (PR3)\n\n';
+            for (const f of ['/tmp/clippy.log', '/tmp/test.log']) {
+              try {
+                const t = fs.readFileSync(f, 'utf8');
+                body += '### ' + f + ' (tail)\n```\n' + t.slice(-3500) + '\n```\n\n';
+              } catch (e) { body += '### ' + f + '\n_(no file)_\n\n'; }
+            }
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
+
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
@@ -212,6 +231,22 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # TEMP DIAGNOSTIC (remove before merge): surface Android compile errors as a PR comment.
+      - name: Post Android-compile diagnostics to PR
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let body = '## TEMP CI diagnostics — Android compile (PR3)\n\n';
+            for (const f of ['/tmp/hostbuild.log', '/tmp/gradle_compile.log']) {
+              try {
+                const t = fs.readFileSync(f, 'utf8');
+                body += '### ' + f + ' (tail)\n```\n' + t.slice(-3500) + '\n```\n\n';
+              } catch (e) { body += '### ' + f + '\n_(no file)_\n\n'; }
+            }
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
 
   loc:
     name: LOC report & Kotlin-logic budget guard

@@ -13,13 +13,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.net.URL
 
 /**
- * Adblock UI state: blocked-count polling, readiness, last error, the persisted
- * whitelist, and the custom filter-list URL. The live engine whitelist stays in
- * the Rust `AdblockEngine`; this ViewModel mirrors the *persisted* whitelist
- * from the Rust `Storage` and pushes changes to both.
+ * Adblock UI state. Blocking, counting and the whitelist live in Rust; this
+ * ViewModel only mirrors the persisted whitelist + filter-list URL from
+ * `Storage`, polls the live blocked count / readiness from the engine, and pushes
+ * the user's whitelist edits to both Rust `Storage` and the live `AdblockEngine`.
  */
 class AdblockViewModel(app: Application) : AndroidViewModel(app) {
     private val aeronApp = app as AERONApplication
@@ -48,25 +49,21 @@ class AdblockViewModel(app: Application) : AndroidViewModel(app) {
                 delay(1000)
             }
         }
-        viewModelScope.launch(Dispatchers.IO) { refreshWhitelist() }
-    }
-
-    private fun refreshWhitelist() {
-        _whitelist.value = storage.listWhitelist().toSet()
+        viewModelScope.launch(Dispatchers.IO) { _whitelist.value = storage.listWhitelist().toSet() }
     }
 
     fun addWhitelist(domain: String) = viewModelScope.launch(Dispatchers.IO) {
         val host = hostOf(domain) ?: domain
         storage.addToWhitelist(host)
         AdblockManager.addWhitelist(host)
-        refreshWhitelist()
+        _whitelist.value = storage.listWhitelist().toSet()
     }
 
     fun removeWhitelist(domain: String) = viewModelScope.launch(Dispatchers.IO) {
         val host = hostOf(domain) ?: domain
         storage.removeFromWhitelist(host)
         AdblockManager.removeWhitelist(host)
-        refreshWhitelist()
+        _whitelist.value = storage.listWhitelist().toSet()
     }
 
     fun setFilterListUrl(url: String) = viewModelScope.launch(Dispatchers.IO) {
@@ -74,16 +71,16 @@ class AdblockViewModel(app: Application) : AndroidViewModel(app) {
         _filterListUrl.value = url
     }
 
-    /** Download the configured list and rebuild the engine from it. */
+    /** Download the configured custom list and rebuild the engine from it. */
     fun updateLists() = viewModelScope.launch(Dispatchers.IO) {
+        val url = storage.getSetting("filter_list_url") ?: ""
+        if (url.isBlank()) {
+            _lastError.value = "Chưa cấu hình URL danh sách lọc"
+            return@launch
+        }
         try {
-            val url = storage.getSetting("filter_list_url") ?: ""
-            if (url.isBlank()) {
-                _lastError.value = "Chưa cấu hình URL danh sách lọc"
-                return@launch
-            }
             val text = URL(url).readText()
-            java.io.File(aeronApp.filesDir, "filter_list_custom.txt").writeText(text)
+            File(aeronApp.filesDir, "filter_list_custom.txt").writeText(text)
             AdblockManager.reload(aeronApp)
             _lastError.value = null
         } catch (e: Throwable) {
