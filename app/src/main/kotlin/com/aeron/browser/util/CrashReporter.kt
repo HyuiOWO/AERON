@@ -29,6 +29,22 @@ object CrashReporter {
         }
     }
 
+    /**
+     * Append a non-fatal error (e.g. a failed startup step in
+     * AERONApplication.onCreate) to the crash log so it is visible on the next
+     * launch next to real crashes. Never throws.
+     */
+    fun record(app: Application, where: String, throwable: Throwable) {
+        runCatching {
+            val sw = StringWriter()
+            throwable.printStackTrace(PrintWriter(sw))
+            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+            val body = "\n--- non-fatal [$where] $ts ---\n$sw"
+            File(app.filesDir, FILE).appendText(body)
+            cached = (cached ?: "") + body
+        }
+    }
+
     private fun read(app: Application): String? =
         runCatching { File(app.filesDir, FILE).takeIf { it.exists() }?.readText() }.getOrNull()
 

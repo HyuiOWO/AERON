@@ -13,11 +13,15 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.6 (Phần B — chuyển logic sang Rust, hoàn tất)
+## Phiên bản hiện tại: v0.5.7 (HOTFIX cold-start crash của v0.5.6)
 
-- Tag mới nhất `v0.5.6`, versionCode 12 (Phần B, đã phát hành). Phần B hoàn tất:
-  PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge, release v0.5.6 có APK đính kèm.
-  ⚠️ Vẫn CHƯA test trên máy thật (checklist thủ công trong PR #19).
+- ⚠️ **v0.5.6 văng ngay khi mở app** (`getDatabasePath("")` trong
+  `AERONApplication.onCreate`). Hotfix `0.5.7` (versionCode 13): Phần 1 (sửa
+  khởi động) + Phần 2 (Robolectric test + emulator smoke CI) ở PR A; Phần 3
+  (dời thêm logic sang Rust, Kotlin ≤ 800) ở PR B → `0.5.8`.
+- Tag mới nhất `v0.5.6`, versionCode 12 (Phần B, đã phát hành — nhưng crash khi
+  mở, xem hotfix ở trên). PR1 (#17) + PR2 (#18) + PR3 (#19) đều đã merge.
+  ⚠️ Chưa test trên máy thật ở mọi bản; từ 0.5.7 có thêm emulator smoke CI.
 - **Stage 0 (v0.5.0)**: docs/arch + đo LOC + khảo Room DB. Đã phát hành.
 - **Stage 1 (v0.5.1)**: chuyển URL/utils sang Rust (xem CHANGELOG). Đã phát hành.
 - **Stage 2 (v0.5.2)**: Tab/phiên/điều hướng sang Rust — ĐÃ PHÁT HÀNH (PR #13).
@@ -32,6 +36,12 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
   Kotlin logic+platform 1147 → **1021** (chưa tới ≤ 800 do glue Android — xem
   CHANGELOG [0.5.6] PR3). **ĐÃ MERGE (PR #19) + RELEASE v0.5.6** (CI xanh 4/4:
   Rust tests incl. fmt+clippy, Android compile, APK build, LOC guard).
+- **PR B (v0.5.8, Phần 3)**: dời tiếp logic sang Rust — BrowserViewModel ≤ 100
+  dòng (PageStarted/Finished/Title/Progress/Error + canGoBack/Forward + đếm chặn
+  qua `dispatch(Action)`), gộp 4 ViewModel còn lại thành một `StorageViewModel`
+  mỏng, xoá code chết; mục tiêu Kotlin logic+platform **≤ 800** (hiện 1021, sau
+  hotfix 0.5.7 có thể nhích lên nhẹ do thêm guard khởi động). Không đạt thì liệt
+  kê từng tệp + lý do cụ thể trong CHANGELOG.
 - Mỗi stage = 1 PR từ `arena/fc45094f-aeron` → `main`, tự merge khi CI xanh,
   kiểm tra Release có APK. Sau mỗi stage app phải chạy y như trước.
 

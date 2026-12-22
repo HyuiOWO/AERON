@@ -5,6 +5,12 @@ name: Build & Test (shared)
 # release) so the build + test logic lives in exactly one place.
 on:
   workflow_call:
+    inputs:
+      # Only the emulator smoke workflow needs the instrumented test APK;
+      # the PR gate / release builds skip it to stay fast.
+      build_test_apk:
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -26,7 +32,7 @@ jobs:
           curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
           bash /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
           source "$HOME/.cargo/env"
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Cache cargo
@@ -68,7 +74,9 @@ jobs:
           # `build.rs` regenerates the Rust scaffolding (src/aeron_core.udl ->
           # OUT_DIR) and the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
           # on every build, so no separate `uniffi-bindgen` CLI step is needed.
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log
+          # x86_64 added in v0.5.7 so the native core loads on the CI emulator
+          # (arm-only APKs cannot start on an x86_64 emulator at all).
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release 2>&1 | tee /tmp/rustbuild.log
 
       - name: Install Gradle
         run: |
@@ -108,6 +116,21 @@ jobs:
             fi
             echo "::warning::assembleDebug attempt $i failed (likely a transient Maven Central 429); retrying..."
             sleep $((i * 45))
+          done
+          exit 1
+
+      # Instrumented test APK (StartupSmokeTest) — only when the caller asks
+      # (smoke-test.yml). Runs on the emulator there; the PR gate skips this.
+      - name: Assemble instrumented test APK
+        if: ${{ inputs.build_test_apk }}
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            if gradle :app:assembleDebugAndroidTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_testapk.log; then
+              exit 0
+            fi
+            echo "::warning::assembleDebugAndroidTest attempt $i failed (likely a transient Maven Central 429); retrying..."
+            sleep $((i * 30))
           done
           exit 1
 
@@ -161,4 +184,12 @@ jobs:
         with:
           name: aeron-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload instrumented test APK
+        if: ${{ inputs.build_test_apk }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aeron-test-apk
+          path: app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
