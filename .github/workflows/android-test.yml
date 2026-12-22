@@ -76,12 +76,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # TEMP-DIAGNOSTIC (strip before merge): surface clippy errors as annotations.
-      - name: TEMP-DIAGNOSTIC clippy errors
-        if: failure()
-        run: |
-          grep -E "^error(\[|:)" -A 8 /tmp/clippy.log | head -45 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Clippy::$esc"; done
-
       # Compile the test binaries in their own step so the dependency + test
       # compile is cached by rust-cache even when the test *run* later fails or
       # times out. Also emits crate-level `--timings` for the per-step timing
@@ -146,13 +140,6 @@ jobs:
           # `build.rs` regenerates the Kotlin bindings (../app/src/main/kotlin/uniffi/aeron_core)
           # on every build, so no separate `uniffi-bindgen` CLI step is needed.
           cargo build 2>&1 | tee /tmp/hostbuild.log
-
-      # TEMP-DIAGNOSTIC (strip before merge): surface cargo errors as annotations.
-      - name: TEMP-DIAGNOSTIC host build errors
-        if: failure()
-        run: |
-          grep -E "^error(\[|:)" -A 6 /tmp/hostbuild.log | head -45 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=HostBuild::$esc"; done
-          grep -E "^warning:" -A 4 /tmp/hostbuild.log | head -20 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::warning title=HostBuild::$esc"; done
 
       - name: Install Gradle
         run: |

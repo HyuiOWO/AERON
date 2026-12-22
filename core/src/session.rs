@@ -314,7 +314,8 @@ impl BrowserSession {
         let Some(idx) = inner.tabs.iter().position(|t| t.id == id) else {
             return;
         };
-        push_closed(&mut inner, inner.tabs[idx].clone(), idx);
+        let snapshot = inner.tabs[idx].clone();
+        push_closed(&mut inner, snapshot, idx);
         inner.tabs.remove(idx);
         if inner.tabs.is_empty() {
             inner.tabs.push(TabState::default());
