@@ -95,7 +95,16 @@ jobs:
       - name: Create AVD (smoke, API 34)
         run: |
           set -x
-          echo "no" | avdmanager create avd -n smoke -k "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64 -d pixel_6 --force
+          avdmanager list device > /tmp/devices.log 2>&1 || true
+          create_avd() {
+            echo "no" | avdmanager create avd -n smoke -k "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64 "$@" --force
+          }
+          { create_avd -d pixel_6 || create_avd -d "Nexus 6" || create_avd; } > /tmp/avd.log 2>&1
+          cat /tmp/avd.log
+          if [ ! -d "$HOME/.android/avd/smoke.avd" ]; then
+            echo "::error::AVD creation failed (see /tmp/avd.log)"
+            exit 1
+          fi
           echo "hw.keyboard=yes" >> "$HOME/.android/avd/smoke.avd/config.ini"
           avdmanager list avd
 
@@ -164,7 +173,7 @@ jobs:
           script: |
             const fs = require('fs');
             let body = '## TEMP CI diagnostics — emulator smoke (PR A)\n\n';
-            for (const f of ['/tmp/emulator.log', '/tmp/sdk-install.log', 'instr.txt']) {
+            for (const f of ['/tmp/emulator.log', '/tmp/avd.log', '/tmp/devices.log', '/tmp/sdk-install.log', 'instr.txt']) {
               try {
                 const t = fs.readFileSync(f, 'utf8');
                 const hits = t.split('\n').filter(l => /FATAL|AndroidRuntime|Exception|error|Error|FAIL|SMOKE|pidof|boot\[|OK \(/i.test(l)).slice(-50).join('\n');
