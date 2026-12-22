@@ -97,7 +97,7 @@ fn find_any(haystack: &str, from: usize, needles: &[&str]) -> Option<usize> {
     for n in needles {
         if let Some(p) = haystack[from..].find(n) {
             let abs = from + p;
-            if best.map_or(true, |b| abs < b) {
+            if best.is_none_or(|b| abs < b) {
                 best = Some(abs);
             }
         }

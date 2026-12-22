@@ -222,7 +222,7 @@ pub fn telex_to_unicode(input: &str) -> String {
                     "ư"
                 };
                 let upper = syllable.chars().any(|ch| ch.is_uppercase());
-                syllable = syllable.trim_end_matches(|ch| ch == 'o' || ch == 'O').to_string();
+                syllable = syllable.trim_end_matches(['o', 'O']).to_string();
                 syllable.push_str(if upper { "Ư" } else { replacement });
                 i += 1;
                 continue;
@@ -276,7 +276,8 @@ mod tests {
 
     #[test]
     fn truncates_in_middle() {
-        assert_eq!(truncate_middle("https://example.com/very/long/path", 20).len(), 20);
+        let truncated = truncate_middle("https://example.com/very/long/path", 20);
+        assert_eq!(truncated.chars().count(), 20);
         assert_eq!(truncate_middle("short", 20), "short");
     }
 

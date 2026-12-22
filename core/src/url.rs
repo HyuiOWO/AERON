@@ -127,10 +127,12 @@ pub fn is_known_engine(id: &str) -> bool {
 
 /// Look up a search engine by `id`, falling back to Google (the default).
 pub fn by_id(id: &str) -> SearchEngine {
+    let fallback = default_engine_id();
+    let wanted = if is_known_engine(id) { id } else { fallback.as_str() };
     search_engines()
         .into_iter()
-        .find(|e| e.id == id)
-        .unwrap_or_else(|| by_id(&default_engine_id()))
+        .find(|e| e.id == wanted)
+        .expect("the default engine is always registered")
 }
 
 /// Append a URL-encoded `query` to a search engine's template.
