@@ -827,11 +827,17 @@ mod tests {
         assert_eq!(u.state.generation, 1);
         assert_eq!(u.state.load_error, "render_gone");
         // Events for a background tab must not disturb the selected UI state.
-        let other = s
+        // NewTab selects the new tab (load state reset), so use the ORIGINAL
+        // tab id — now in the background — for the progress event.
+        let _new_selected = s
             .dispatch(Action::NewTab { incognito: false })
             .state
             .selected_tab_id;
-        let u = s.dispatch(Action::ProgressChanged { id: other, value: 77 });
-        assert_eq!(u.state.progress, 0, "new tab starts with reset load state");
+        let u = s.dispatch(Action::ProgressChanged { id: id.clone(), value: 77 });
+        assert_eq!(
+            u.state.progress, 0,
+            "background-tab progress must not disturb selected load state"
+        );
+        assert!(!u.state.is_loading);
     }
 }
