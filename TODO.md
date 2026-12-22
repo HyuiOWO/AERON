@@ -261,6 +261,16 @@ test Rust; **Release theo phiên bản luôn là Latest** — `release.yml` dùn
 `gh release edit <tag> --latest`. Không giữ code cũ song song; PR ghi danh sách thử thủ công + phần chưa
 thử máy thật; không TEMP vào main.
 
+### v0.6.2 — ĐỘ TRỄ TAB + CHẶN QUẢNG CÁO MẠNH + CACHE (3 PR, cùng bản phát hành)
+- [x] PR1: PixelCopy nền + debounce 600 ms, bỏ chụp ở cú bấm Tab; Rust
+  `tab_sections`; LruCache ảnh; R8 release APK + smoke cả hai APK.
+- [ ] PR2: đa danh sách lọc (Rust quản lý), loại tài nguyên, cosmetic filtering,
+  eTLD+1, bảng khiên, WorkManager cập nhật hằng ngày, docs/PERF.md.
+- [ ] PR3: cache engine đã biên dịch (serialize), chính sách cache WebView
+  (`cache_mode_for`), ẩn danh không cache, ETag, chỉ mục gợi ý, màn hình Bộ nhớ đệm.
+- versionName chỉ bump 0.6.2 ở PR3 (release cuối chứa cả 3 PR + 2 APK).
+  LOC giữ logic+platform ≤ 796.
+
 ### v0.6.1 — ẢNH TAB + THANH ĐỊA CHỈ GỌN (đã xong code, chờ CI/Release + cài thử máy thật)
 - [x] Thumbnail 360x270 scale đồng nhất (cắt trên, WEBP), gate progress/trang
   trống, chụp khi mở lưới tab (`CapturePreview`), placeholder chữ cái đầu miền.

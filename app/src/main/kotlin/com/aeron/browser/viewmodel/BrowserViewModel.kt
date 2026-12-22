@@ -27,7 +27,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     private val sessionFile = File(app.filesDir, "aeron_session.json")
 
     val tabs: SnapshotStateList<TabState> = mutableStateListOf()
-    val tabGroups: SnapshotStateList<TabGroup> = mutableStateListOf(); val suggestions: SnapshotStateList<SuggestionRow> = mutableStateListOf()
+    val tabGroups: SnapshotStateList<TabGroup> = mutableStateListOf(); val suggestions: SnapshotStateList<SuggestionRow> = mutableStateListOf(); val tabSections: SnapshotStateList<TabSection> = mutableStateListOf(); val thumbTick = mutableStateOf(0)
     val uiState: MutableStateFlow<UiState> = MutableStateFlow(pullUiState())
     val currentTabId = mutableStateOf(session.selectedTabId()); private var suggestionJob: kotlinx.coroutines.Job? = null
     val canGoBack = mutableStateOf(false); val canGoForward = mutableStateOf(false)
@@ -40,14 +40,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     private val tabManager get() = getApplication<AERONApplication>().tabManager
 
     init {
-        tabManager.events = this
+        tabManager.events = this; tabManager.foregroundThumb = { currentTab?.takeIf { it.thumbKey.isNotEmpty() }?.let { it.id to it.thumbKey } }
         session.setStorage(storage) // Rust writes history on PageFinished.
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { if (sessionFile.exists()) session.restore(sessionFile.readText()) }
             withContext(Dispatchers.Main) {
                 uiState.value = pullUiState(); currentTabId.value = session.selectedTabId()
                 syncTabs(session.tabs()); canGoBack.value = session.canGoBackActive()
-                tabGroups.addAll(uiState.value.groups); closedCount.value = uiState.value.closedCount
+                tabGroups.addAll(uiState.value.groups); tabSections.addAll(uiState.value.tabSections); closedCount.value = uiState.value.closedCount
                 sortMode.value = uiState.value.sortMode; displayHost.value = uiState.value.displayHost; isReady.value = true
             }
         }
@@ -58,7 +58,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     private fun pullUiState(): UiState = UiState(
         session.tabs(), session.selectedTabId(), session.onHome(), session.displayUrl(),
         session.addressExpanded(), session.addressText(), session.canGoBackActive(), 0, false, "", false, 0,
-        session.closedCount(), session.sortMode(), session.groups(), session.addressCompact(), session.displayHost())
+        session.closedCount(), session.sortMode(), session.groups(), session.addressCompact(), session.displayHost(), session.tabSections())
 
     private fun syncTabs(list: List<TabState>) {
         val map = list.associateBy { it.id }
@@ -75,7 +75,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
         canGoBack.value = s.canGoBack; canGoForward.value = s.canGoForward; loadError.value = s.loadError.takeIf { it.isNotEmpty() }
         progress.value = s.progress; isLoading.value = s.isLoading; webViewGeneration.value = s.generation
         closedCount.value = s.closedCount; sortMode.value = s.sortMode; addressCompact.value = s.addressCompact; displayHost.value = s.displayHost
-        tabGroups.clear(); tabGroups.addAll(s.groups); syncTabs(s.tabs)
+        tabGroups.clear(); tabGroups.addAll(s.groups); tabSections.clear(); tabSections.addAll(s.tabSections); syncTabs(s.tabs)
         for (e in u.effects) when (e) {
             is Effect.LoadUrl -> currentTab?.let { tabManager.load(it, e.url) }
             is Effect.GoBack -> tabManager.goBack(currentTabId.value)
@@ -83,6 +83,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
             is Effect.Reload -> tabManager.reload(currentTabId.value)
             is Effect.Stop -> tabManager.stopLoading(currentTabId.value)
             is Effect.CaptureThumbnail -> tabManager.captureThumbnail(e.id, e.thumbKey)
+            is Effect.ScheduleCapture -> tabManager.scheduleCapture(e.id, e.thumbKey)
             is Effect.FocusAddressBar -> focusAddressBar.value += 1
         }
     }
@@ -91,7 +92,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
         runCatching { if (session.tabs().any { !it.isIncognito }) sessionFile.writeText(session.save()) else sessionFile.delete() } }
 
     fun newTab(incognito: Boolean = false) =
-        applyUpdate(session.dispatch(Action.NewTab(incognito))).also { persistSession() }; fun captureCurrentPreview() = applyUpdate(session.dispatch(Action.CapturePreview))
+        applyUpdate(session.dispatch(Action.NewTab(incognito))).also { persistSession() }
 
     fun selectTab(id: String) {
         if (currentTabId.value != id) tabManager.pause(currentTabId.value)
@@ -122,13 +123,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     fun closeBlankTabs() { val before = tabs.map { it.id }.toSet(); applyUpdate(session.dispatch(Action.CloseBlankTabs)); before.forEach { id -> if (tabs.none { it.id == id }) tabManager.destroy(id) }; persistSession() }
     fun addressQuery(query: String) { suggestionJob?.cancel(); suggestionJob = viewModelScope.launch { kotlinx.coroutines.delay(120); val r = withContext(Dispatchers.IO) { storage.suggestions(query) }; suggestions.clear(); suggestions.addAll(r) } }
 
-    fun handleSystemBack(): Boolean = currentTab?.let { tab ->
-        when (session.decideBackAction(false)) {
-            BackAction.GO_BACK -> { tabManager.goBack(tab.id); true }
-            BackAction.GO_HOME -> { goHome(); true }
-            else -> false
-        }
-    } ?: false
+    fun handleSystemBack(): Boolean { val tab = currentTab ?: return false; return when (session.decideBackAction(false)) { BackAction.GO_BACK -> { tabManager.goBack(tab.id); true }; BackAction.GO_HOME -> { goHome(); true }; else -> false } }
 
     // --- TabWebViewManager.BrowserEvents: forward only, Rust decides ---
     override fun onPageStarted(tabId: String, url: String) = applyUpdate(session.dispatch(Action.PageStarted(tabId, url)))
@@ -145,5 +140,5 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
 
     override fun onRenderProcessGone(tabId: String) = applyUpdate(session.dispatch(Action.RenderGone(tabId)))
 
-    override fun onPageScrolled(tabId: String, y: Int) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y)))
+    override fun onPageScrolled(tabId: String, y: Int) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y))); override fun onThumbnailReady(tabId: String) { thumbTick.value += 1 }
 }

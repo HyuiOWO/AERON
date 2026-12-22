@@ -2,6 +2,10 @@ package com.aeron.browser.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
+import android.os.Trace
+import android.util.Log
+import android.util.LruCache
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -88,10 +92,17 @@ import uniffi.aeron_core.prettyHost
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
-    // Refresh the outgoing tab's preview now (Rust re-keys it; the platform
-    // draws only if the page actually rendered) so the current tab's card
-    // is never a blank frame.
-    LaunchedEffect(Unit) { browserVm.captureCurrentPreview() }
+    // Enter-cost probe (v0.6.2): first composition -> effect == content-ready
+    // time. The click path itself does no heavy work (captures run in the
+    // background; sections arrive pre-segmented from Rust).
+    Trace.beginSection("AERON_tabsEnter")
+    val enterStart = remember { SystemClock.uptimeMillis() }
+    LaunchedEffect(Unit) {
+        Trace.endSection()
+        Log.i("AERON_PERF", "tabsEnterMs=" + (SystemClock.uptimeMillis() - enterStart))
+    }
+    val thumbCache = remember { LruCache<String, Bitmap>(32) }
+    val thumbTick by browserVm.thumbTick
     val app = LocalContext.current.applicationContext as AERONApplication
     val tabs = browserVm.tabs
     val groups = browserVm.tabGroups
@@ -111,12 +122,6 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
     var showSortDialog by remember { mutableStateOf(false) }
     var groupTargetId by remember { mutableStateOf<String?>(null) }
     var overflowExpanded by remember { mutableStateOf(false) }
-
-    val pinned = tabs.filter { it.pinned }
-    val grouped = groups.mapNotNull { g ->
-        tabs.filter { !it.pinned && it.groupId == g.id }.takeIf { it.isNotEmpty() }?.let { g to it }
-    }
-    val ungrouped = tabs.filter { !it.pinned && it.groupId.isEmpty() }
 
     fun closeAndMaybePop(tab: TabState) {
         val wasLast = tabs.size == 1
@@ -222,16 +227,31 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (pinned.isNotEmpty()) {
-                item(span = { GridItemSpan(2) }, key = "hdr-pinned") {
-                    SectionHeader(stringResource(R.string.pinned_tabs))
+            // Sections arrive pre-segmented from Rust (pinned / groups /
+            // ungrouped, display order); this screen only draws them.
+            browserVm.tabSections.forEach { section ->
+                val header = when (section.kind) {
+                    "pinned" -> stringResource(R.string.pinned_tabs)
+                    "group" -> section.title
+                    "ungrouped" -> if (browserVm.tabSections.any { it.kind == "group" }) stringResource(R.string.ungrouped_tabs) else null
+                    else -> null
                 }
-                items(pinned, key = { "t-" + it.id }) { tab ->
+                if (header != null) {
+                    item(span = { GridItemSpan(2) }, key = "hdr-" + section.kind + "-" + section.groupId) {
+                        SectionHeader(
+                            title = header,
+                            onDelete = if (section.kind == "group") ({ browserVm.deleteTabGroup(section.groupId) }) else null,
+                        )
+                    }
+                }
+                items(section.tabs, key = { "t-" + it.id }, contentType = { "tab" }) { tab ->
                     TabCard(
                         tab = tab,
-                        groupName = null,
+                        groupName = if (section.kind == "group") section.title else null,
                         isSelected = tab.id == selectedId,
                         thumbnailFile = app.tabManager.thumbnailFile(tab.thumbKey),
+                        thumbCache = thumbCache,
+                        thumbTick = thumbTick,
                         modifier = Modifier.animateItemPlacement(placeSpec),
                         onSelect = {
                             browserVm.selectTab(tab.id)
@@ -244,55 +264,6 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                         onMoveStep = { delta -> onMoveStep(tab, delta) },
                     )
                 }
-            }
-            grouped.forEach { (group, groupTabs) ->
-                item(span = { GridItemSpan(2) }, key = "hdr-" + group.id) {
-                    SectionHeader(
-                        title = group.name,
-                        onDelete = { browserVm.deleteTabGroup(group.id) },
-                    )
-                }
-                items(groupTabs, key = { "t-" + it.id }) { tab ->
-                    TabCard(
-                        tab = tab,
-                        groupName = group.name,
-                        isSelected = tab.id == selectedId,
-                        thumbnailFile = app.tabManager.thumbnailFile(tab.thumbKey),
-                        modifier = Modifier.animateItemPlacement(placeSpec),
-                        onSelect = {
-                            browserVm.selectTab(tab.id)
-                            nav.performSafePop()
-                        },
-                        onClose = { closeAndMaybePop(tab) },
-                        onTogglePin = { browserVm.togglePin(tab.id) },
-                        onCloseOthers = { browserVm.closeOthers(tab.id) },
-                        onAssignGroup = { groupTargetId = tab.id },
-                        onMoveStep = { delta -> onMoveStep(tab, delta) },
-                    )
-                }
-            }
-            if (grouped.isNotEmpty() && ungrouped.isNotEmpty()) {
-                item(span = { GridItemSpan(2) }, key = "hdr-ungrouped") {
-                    SectionHeader(stringResource(R.string.ungrouped_tabs))
-                }
-            }
-            items(ungrouped, key = { "t-" + it.id }) { tab ->
-                TabCard(
-                    tab = tab,
-                    groupName = null,
-                    isSelected = tab.id == selectedId,
-                    thumbnailFile = app.tabManager.thumbnailFile(tab.thumbKey),
-                    modifier = Modifier.animateItemPlacement(placeSpec),
-                    onSelect = {
-                        browserVm.selectTab(tab.id)
-                        nav.performSafePop()
-                    },
-                    onClose = { closeAndMaybePop(tab) },
-                    onTogglePin = { browserVm.togglePin(tab.id) },
-                    onCloseOthers = { browserVm.closeOthers(tab.id) },
-                    onAssignGroup = { groupTargetId = tab.id },
-                    onMoveStep = { delta -> onMoveStep(tab, delta) },
-                )
             }
         }
     }
@@ -423,6 +394,8 @@ private fun TabCard(
     groupName: String?,
     isSelected: Boolean,
     thumbnailFile: java.io.File,
+    thumbCache: LruCache<String, Bitmap>,
+    thumbTick: Int,
     modifier: Modifier = Modifier,
     onSelect: () -> Unit,
     onClose: () -> Unit,
@@ -444,9 +417,13 @@ private fun TabCard(
         },
     )
 
-    val bitmap by produceState<Bitmap?>(initialValue = null, tab.thumbKey) {
-        value = withContext(Dispatchers.IO) {
-            if (thumbnailFile.exists()) BitmapFactory.decodeFile(thumbnailFile.absolutePath) else null
+    // Memory cache first (keyed by thumbKey); decode on IO on a miss. A new
+    // thumbTick (background capture finished) re-checks the file in place.
+    val bitmap by produceState<Bitmap?>(initialValue = thumbCache.get(tab.thumbKey), tab.thumbKey, thumbTick) {
+        if (value == null && tab.thumbKey.isNotEmpty()) {
+            value = withContext(Dispatchers.IO) {
+                if (thumbnailFile.exists()) BitmapFactory.decodeFile(thumbnailFile.absolutePath) else null
+            }?.also { thumbCache.put(tab.thumbKey, it) }
         }
     }
 

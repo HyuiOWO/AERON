@@ -44,6 +44,8 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onPageFinished(tabId: String, url: String)
         fun onError(tabId: String)
         fun onPageScrolled(tabId: String, y: Int)
+        // A fresh preview file landed for [tabId] (background capture done).
+        fun onThumbnailReady(tabId: String)
         // The renderer for [tabId] died; the UI should recreate its WebView.
         fun onRenderProcessGone(tabId: String)
     }
@@ -85,7 +87,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
 
     fun destroy(tabId: String) {
-        webViews.remove(tabId)?.destroy()
+        pendingCaptures.remove(tabId)?.let { captureHandler.removeCallbacks(it) }; webViews.remove(tabId)?.destroy()
         pageUrls.remove(tabId)
         thumbIo.execute {
             runCatching { thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() } }
@@ -99,27 +101,52 @@ class TabWebViewManager(private val context: android.content.Context) {
     // not exist yet — callers fall back to a placeholder.
     fun thumbnailFile(thumbKey: String): File = File(thumbsDir(), thumbKey.replace("/", "_") + ".webp")
 
-    // Draw the top of the tab's WebView into a small 4:3 bitmap (360x270 —
-    // exactly the tab-grid cell ratio) and persist it under the Rust-issued
-    // thumbKey. One uniform scale derived from the width: the page is
-    // cropped, never squeezed, so text keeps its true proportions. Main
-    // thread (WebView.draw); compress + write on thumbIo. No-op when the
-    // WebView has no layout yet, or the page is blank / not yet rendered
-    // (progress < 100) — the grid shows a placeholder letter, not a white
-    // frame. Older captures of the same tab are pruned after each write.
+    // Thumbnail capture (v0.6.2): PixelCopy from the window on a dedicated
+    // background thread — never WebView.draw on the main thread, so opening
+    // the tab grid or switching tabs cannot jank. Pixels are scaled by one
+    // uniform factor (from the width) and top-cropped into a pooled 360x270
+    // (4:3) bitmap, then written as WEBP on thumbIo. A failed PixelCopy
+    // simply skips that capture (placeholder stays). PageFinished asks for
+    // a debounced capture (~600ms idle); switching away and app background
+    // capture immediately (still off the main thread).
+    private val captureThread = android.os.HandlerThread("aeron-thumb").apply { start() }
+    private val captureHandler = android.os.Handler(captureThread.looper)
+    private val pendingCaptures = ConcurrentHashMap<String, Runnable>()
+    private val bitmapPool = ArrayDeque<Bitmap>()
+    // Set by the ViewModel: (tabId, thumbKey) of the foreground tab, captured
+    // when the app backgrounds (see pauseAll). Null before VM init.
+    var foregroundThumb: (() -> Pair<String, String>?)? = null
+
+    private fun obtainBitmap(w: Int, h: Int): Bitmap = synchronized(bitmapPool) { bitmapPool.firstOrNull { it.width == w && it.height == h }?.also { bitmapPool.remove(it) } } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    private fun recycleBitmap(b: Bitmap) { synchronized(bitmapPool) { if (bitmapPool.size < 3) bitmapPool.add(b) else b.recycle() } }
+
+    /** Debounced idle-time capture (600ms after the request, per tab). */
+    fun scheduleCapture(id: String, thumbKey: String) {
+        pendingCaptures.remove(id)?.let { captureHandler.removeCallbacks(it) }; val r = Runnable { pendingCaptures.remove(id); captureThumbnail(id, thumbKey) }
+        pendingCaptures[id] = r; captureHandler.postDelayed(r, 600)
+    }
+
+    /** Capture now (PixelCopy runs on the capture thread). Skips blank /
+     * not-yet-rendered pages and detached WebViews (PixelCopy needs a
+     * window); failures skip silently — no main-thread fallback. */
     fun captureThumbnail(id: String, thumbKey: String) {
         val wv = webViews[id] ?: return
         val url = pageUrls[id].orEmpty()
-        if (thumbKey.isEmpty() || wv.width <= 0 || url.isBlank() || url == "about:blank" || wv.progress < 100) return
-        val bmp = Bitmap.createBitmap(360, 270, Bitmap.Config.ARGB_8888); val canvas = Canvas(bmp)
-        canvas.drawColor(Color.WHITE); val scale = 360f / wv.width; canvas.scale(scale, scale); wv.draw(canvas)
-        val file = thumbnailFile(thumbKey)
-        thumbIo.execute {
-            runCatching {
-                thumbsDir().mkdirs()
-                FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.WEBP, 80, it) }
-                thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$id-") && it != file) it.delete() }
-            }
+        if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || url.isBlank() || url == "about:blank" || wv.progress < 100 || !wv.isAttachedToWindow) return
+        captureHandler.post {
+            val src = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888)
+            try {
+                android.view.PixelCopy.request(wv, src, { result ->
+                    if (result == android.view.PixelCopy.SUCCESS) {
+                        val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / wv.width
+                        canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
+                        val file = thumbnailFile(thumbKey); thumbIo.execute {
+                            runCatching { thumbsDir().mkdirs(); FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }; thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$id-") && it != file) it.delete() } }
+                            recycleBitmap(out); events?.onThumbnailReady(id)
+                        }
+                    } else src.recycle()
+                }, captureHandler)
+            } catch (_: Exception) { src.recycle() }
         }
     }
 
@@ -130,7 +157,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun resume(id: String) { webViews[id]?.onResume() }
 
     /** Pause every WebView (Activity moved to the background). */
-    fun pauseAll() { webViews.values.forEach { it.onPause() } }
+    fun pauseAll() { foregroundThumb?.invoke()?.let { (id, key) -> pendingCaptures.remove(id)?.let { captureHandler.removeCallbacks(it) }; captureThumbnail(id, key) }; webViews.values.forEach { it.onPause() } }
 
     /** Resume every WebView (Activity returned to the foreground). */
     fun resumeAll() { webViews.values.forEach { it.onResume() } }
@@ -141,42 +168,26 @@ class TabWebViewManager(private val context: android.content.Context) {
         // LayoutParams the WebView can be measured at the wrong size when it is
         // (re)attached to the Compose AndroidView host — pages that rely on the
         // full viewport (e.g. Speedometer) then render shifted / clipped.
-        wv.layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        )
+        wv.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         wv.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            setSupportZoom(true)
-            builtInZoomControls = true
-            displayZoomControls = false
+            javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
+            useWideViewPort = true; loadWithOverviewMode = true
+            setSupportZoom(true); builtInZoomControls = true; displayZoomControls = false
             // Privacy: don't let pages autoplay media, don't save form data.
-            mediaPlaybackRequiresUserGesture = true
-            saveFormData = false
+            mediaPlaybackRequiresUserGesture = true; saveFormData = false
             // Allow HTTPS pages to load mixed insecure content only in
             // compatibility mode (warns, but does not silently upgrade).
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            cacheMode = WebSettings.LOAD_DEFAULT
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE; cacheMode = WebSettings.LOAD_DEFAULT
             // Keep the system UA for maximum site compatibility.
         }
         wv.webViewClient = makeClient(tab.id)
         wv.webChromeClient = makeChromeClient(tab.id)
         var lastScrollSent = -1_000_000
+        // Platform-side throttle only; the compact/expand decision is Rust's.
         wv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            // Platform-side throttle only; the compact/expand decision is Rust's.
-            if (Math.abs(scrollY - lastScrollSent) > 16) {
-                lastScrollSent = scrollY
-                events?.onPageScrolled(tab.id, scrollY)
-            }
+            if (Math.abs(scrollY - lastScrollSent) > 16) { lastScrollSent = scrollY; events?.onPageScrolled(tab.id, scrollY) }
         }
-        wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            (context.applicationContext as? AERONApplication)
-                ?.onDownloadRequested(url, userAgent, contentDisposition, mimeType)
-        }
+        wv.setDownloadListener { url, ua, cd, mime, _ -> (context.applicationContext as? AERONApplication)?.onDownloadRequested(url, ua, cd, mime) }
         if (tab.url.isNotBlank()) wv.loadUrl(tab.url)
         return wv
     }

@@ -29,6 +29,12 @@ jobs:
           name: aeron-debug-apk
           path: apk
 
+      - name: Download release APK from build
+        uses: actions/download-artifact@v4
+        with:
+          name: aeron-release-apk
+          path: apk-release
+
       - name: Read version name
         id: version
         run: |
@@ -43,6 +49,7 @@ jobs:
           set -e
           TAG="v${{ steps.version.outputs.version }}"
           APK=$(ls apk/*.apk | head -n1)
+          REL_APK=$(ls apk-release/*.apk | head -n1)
           if gh release view "$TAG" >/dev/null 2>&1; then
             # NOTE: `gh release view --json tagCommit` is not a real field and
             # exits 1, which under `set -e` failed every re-publish check.
@@ -54,6 +61,7 @@ jobs:
               # so the release always carries the latest artifact.
               echo "Release $TAG already exists for this exact commit — replacing APK asset."
               gh release upload "$TAG" "$APK" --clobber
+              gh release upload "$TAG" "$REL_APK" --clobber
               gh release edit "$TAG" --latest
             else
               # A release for this version already exists from a DIFFERENT commit.
@@ -67,6 +75,6 @@ jobs:
             gh release create "$TAG" \
               --latest \
               --title "AERON Browser ${{ steps.version.outputs.version }}" \
-              --notes "Automated debug build for version ${{ steps.version.outputs.version }} (commit ${{ github.sha }}). Universal debug APK (arm64-v8a + armeabi-v7a)." \
-              "$APK"
+              --notes "Automated build for version ${{ steps.version.outputs.version }} (commit ${{ github.sha }}). Universal APKs (arm64-v8a + armeabi-v7a): app-debug.apk and the R8-optimized app-release.apk (same application id + signing key, so the release APK installs over the debug APK)." \
+              "$APK" "$REL_APK"
           fi

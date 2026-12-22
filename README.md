@@ -60,6 +60,8 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - JSON backup and restore; bookmark import from Chrome's HTML export.
 - Settings: System / Light / Dark / AMOLED theme, search engine, JavaScript.
 - Downloads through the system download manager.
+- Ships both `app-debug.apk` and an R8-optimized `app-release.apk` in every
+  release (same signing key, so the release build installs over the debug one).
 - A crash-report dialog when the app failed on its previous run.
 - Data from version 0.5.3 is migrated automatically on update.
 
