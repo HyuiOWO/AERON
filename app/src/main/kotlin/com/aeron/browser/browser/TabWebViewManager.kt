@@ -128,15 +128,19 @@ class TabWebViewManager(private val context: android.content.Context) {
      * window); failures skip silently — no main-thread fallback. */
     fun captureThumbnail(id: String, thumbKey: String) {
         val wv = webViews[id] ?: return
-        val url = pageUrls[id].orEmpty()
-        if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || url.isBlank() || url == "about:blank" || wv.progress < 100 || !wv.isAttachedToWindow) return
+        if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || pageUrls[id].orEmpty().let { it.isBlank() || it == "about:blank" } || wv.progress < 100 || !wv.isAttachedToWindow) return
         captureHandler.post {
-            val src = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888); try {
-                android.view.PixelCopy.request(wv, src, object : android.view.PixelCopy.OnPixelCopyFinishedListener {
-                    override fun onPixelCopyFinished(result: Int) {
-                    if (result == android.view.PixelCopy.SUCCESS) {
-                        val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / wv.width
-                        canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
+            // PixelCopy has no (View) overload: capture the host Window and
+            // crop to the WebView's on-screen rect (top-crop makes any small
+            // decor offset irrelevant for a 360x270 preview).
+            val window = generateSequence(wv.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.window
+            val decor = window?.decorView
+            if (window == null || decor == null || decor.width <= 0 || decor.height <= 0) return@post
+            val src = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888); try {
+                android.view.PixelCopy.request(window, src, object : android.view.PixelCopy.OnPixelCopyFinishedListener {
+                    override fun onPixelCopyFinished(result: Int) { if (result == android.view.PixelCopy.SUCCESS) {
+                        val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / wv.width; val loc = IntArray(2); wv.getLocationOnScreen(loc)
+                        canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.translate(-loc[0].toFloat(), -loc[1].toFloat()); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
                         val file = thumbnailFile(thumbKey); thumbIo.execute {
                             runCatching { thumbsDir().mkdirs(); FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }; thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$id-") && it != file) it.delete() } }
                             recycleBitmap(out); events?.onThumbnailReady(id)
