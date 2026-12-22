@@ -132,9 +132,17 @@ jobs:
           ACCEL=""
           if [ -w /dev/kvm ]; then ACCEL="-accel on"; else echo "::warning::/dev/kvm not writable; booting in software mode"; fi
           nohup emulator -avd smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-animation $ACCEL > /tmp/emulator.log 2>&1 &
-          adb wait-for-device
+          echo "emulator pid=$!"
+          # Bounded wait: `adb wait-for-device` hangs forever if the emulator
+          # process died, so poll with an overall deadline and bail out with
+          # the emulator log if the qemu process is gone.
           BOOTED=""
           for i in $(seq 1 60); do
+            if ! pgrep -f qemu-system >/dev/null 2>&1; then
+              echo "::error::emulator process died during boot"
+              tail -n 80 /tmp/emulator.log
+              exit 1
+            fi
             BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             echo "boot[$i] sys.boot_completed=$BOOTED"
             [ "$BOOTED" = "1" ] && break
