@@ -2,9 +2,6 @@ name: Android Build (Debug APK)
 
 permissions:
   contents: write
-  # TEMP DIAGNOSTIC (remove before merge): post build logs as a PR comment so
-  # errors are readable when the Actions log blob is unreachable from the sandbox.
-  pull-requests: write
 
 on:
   push:
@@ -213,22 +210,6 @@ jobs:
           name: aeron-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-
-      # TEMP DIAGNOSTIC (remove before merge): surface APK-build errors as a PR comment.
-      - name: Post APK-build diagnostics to PR
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            let body = '## TEMP CI diagnostics — APK build (PR3)\n\n';
-            for (const f of ['/tmp/rustbuild.log', '/tmp/gradle_assemble.log', '/tmp/gradle_test.log']) {
-              try {
-                const t = fs.readFileSync(f, 'utf8');
-                body += '### ' + f + ' (tail)\n```\n' + t.slice(-3500) + '\n```\n\n';
-              } catch (e) { body += '### ' + f + '\n_(no file)_\n\n'; }
-            }
-            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
 
       - name: Publish Pre-release with APK
         # The sandbox cannot reach uploads.github.com, so only the GitHub-hosted
