@@ -16,7 +16,7 @@ jobs:
     uses: ./.github/workflows/build-and-test.yml
 
   release:
-    name: Build and publish versioned pre-release
+    name: Build and publish versioned release
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -54,6 +54,7 @@ jobs:
               # so the release always carries the latest artifact.
               echo "Release $TAG already exists for this exact commit — replacing APK asset."
               gh release upload "$TAG" "$APK" --clobber
+              gh release edit "$TAG" --latest
             else
               # A release for this version already exists from a DIFFERENT commit.
               # During a multi-PR series the versionName is bumped only on the
@@ -64,7 +65,7 @@ jobs:
             fi
           else
             gh release create "$TAG" \
-              --prerelease \
+              --latest \
               --title "AERON Browser ${{ steps.version.outputs.version }}" \
               --notes "Automated debug build for version ${{ steps.version.outputs.version }} (commit ${{ github.sha }}). Universal debug APK (arm64-v8a + armeabi-v7a)." \
               "$APK"

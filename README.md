@@ -126,8 +126,10 @@ bash scripts/loc.sh               # Rust vs. Kotlin line counts
 
 ## Installing the APK
 
-1. Open the **Releases** page and download `app-debug.apk` from the latest
-   version. (Alternatively: **Actions** → **Android Build (Debug APK)** →
+1. Open the **Releases** page and download `app-debug.apk` from the **Latest**
+   release (the newest versioned release — it carries the "Latest" label;
+   versioned releases are always published as Latest, not pre-releases).
+   (Alternatively: **Actions** → **Android Build (Debug APK)** →
    artifact `aeron-debug-apk`.)
 2. Copy `app-debug.apk` to an Android device (API 26+).
 3. Allow installing from unknown sources in Android settings.
