@@ -1,6 +1,11 @@
 package com.aeron.browser.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,7 +77,18 @@ fun AERONApp() {
             }
         } else {
             val nav = rememberNavController()
-            NavHost(navController = nav, startDestination = Screen.Browser.route) {
+            // Screen transitions: soft fade + slight horizontal slide,
+            // 250 ms; instant when the system reduce-motion setting is on.
+            val reduceMotion = rememberReducedMotion()
+            val dur = if (reduceMotion) 0 else 250
+            NavHost(
+                navController = nav,
+                startDestination = Screen.Browser.route,
+                enterTransition = { fadeIn(tween(dur)) + slideInHorizontally(tween(dur)) { it / 3 } },
+                exitTransition = { fadeOut(tween(dur)) + slideOutHorizontally(tween(dur)) { -it / 3 } },
+                popEnterTransition = { fadeIn(tween(dur)) + slideInHorizontally(tween(dur)) { -it / 3 } },
+                popExitTransition = { fadeOut(tween(dur)) + slideOutHorizontally(tween(dur)) { it / 3 } },
+            ) {
                 composable(Screen.Browser.route) {
                     BrowserScreen(nav, browserVm, storageVm, storageVm)
                 }

@@ -72,4 +72,25 @@
     <string name="theme_amoled">Tối (AMOLED)</string>
     <string name="search_engine">Công cụ tìm kiếm</string>
     <string name="open_source">Mở kho mã nguồn</string>
+
+    <!-- v0.6.0 tab organization -->
+    <string name="pinned_tabs">Đã ghim</string>
+    <string name="ungrouped_tabs">Chưa nhóm</string>
+    <string name="pin_tab">Ghim tab</string>
+    <string name="unpin_tab">Bỏ ghim</string>
+    <string name="close_others">Đóng các tab khác</string>
+    <string name="close_all_tabs">Đóng tất cả tab</string>
+    <string name="restore_closed_tab">Khôi phục tab vừa đóng</string>
+    <string name="sort_tabs">Sắp xếp tab</string>
+    <string name="sort_recent">Gần đây nhất</string>
+    <string name="sort_title">Theo tiêu đề</string>
+    <string name="sort_url">Theo địa chỉ</string>
+    <string name="assign_group">Chuyển vào nhóm</string>
+    <string name="new_group_name">Tên nhóm mới</string>
+    <string name="create_group">Tạo nhóm</string>
+    <string name="no_group">Không nhóm</string>
+    <string name="delete_group">Xoá nhóm</string>
+    <string name="new_incognito_tab">Tab ẩn danh mới</string>
+    <string name="incognito_label">Ẩn danh</string>
+    <string name="currently_open">Đang mở</string>
 </resources>

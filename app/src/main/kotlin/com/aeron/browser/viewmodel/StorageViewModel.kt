@@ -150,7 +150,7 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         _filterListUrl.value = url
     }
 
-    /** Download the configured custom list and rebuild the engine from it. */
+    // Download the configured custom list and rebuild the engine from it.
     fun updateLists() = viewModelScope.launch(Dispatchers.IO) {
         val url = storage.getSetting("filter_list_url") ?: ""
         if (url.isBlank()) {

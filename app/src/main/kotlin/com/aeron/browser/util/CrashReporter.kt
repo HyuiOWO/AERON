@@ -10,11 +10,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Installs a global [Thread.getDefaultUncaughtExceptionHandler] that writes the
- * stack trace to [FILE] in the app's private files dir. On the NEXT launch the
- * UI reads that file and offers to copy/share it (see Settings / crash dialog).
- */
+// Installs a global uncaught-exception handler that writes the stack trace
+// to the crash log in the private files dir. On the NEXT launch the UI reads
+// that file and offers to copy/share it (Settings / crash dialog).
 object CrashReporter {
 
     private const val FILE = "aeron_crash.log"

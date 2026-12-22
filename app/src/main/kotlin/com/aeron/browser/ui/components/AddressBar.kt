@@ -1,5 +1,7 @@
 package com.aeron.browser.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
@@ -62,8 +64,16 @@ fun AddressBar(
     onReload: () -> Unit,
     blockedCount: Long = 0,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val host = hostOf(url) ?: url
+    // Smooth shrink while scrolling a long page (Rust decides `compact` via
+    // PageScrolled; expanded/editing always shows the full height).
+    val barHeight by animateDpAsState(
+        targetValue = if (compact && !expanded) 38.dp else 48.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "addressBarHeight",
+    )
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -72,7 +82,7 @@ fun AddressBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .height(48.dp),
+            .height(barHeight),
     ) {
         if (expanded) {
             ExpandedAddressBar(

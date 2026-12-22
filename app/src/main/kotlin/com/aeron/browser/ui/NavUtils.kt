@@ -1,5 +1,9 @@
 package com.aeron.browser.ui
 
+import android.provider.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 
@@ -26,5 +30,23 @@ fun NavHostController.safeNavigate(route: String, builder: NavOptionsBuilder.() 
     navigate(route) {
         launchSingleTop = true
         builder()
+    }
+}
+
+/**
+ * True when the user enabled the system "remove animations" / reduced-motion
+ * setting (animator duration scale = 0, as in Developer options or
+ * Accessibility settings). Compose animations should then run instantly
+ * (duration 0) instead of 200–300 ms.
+ */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
     }
 }

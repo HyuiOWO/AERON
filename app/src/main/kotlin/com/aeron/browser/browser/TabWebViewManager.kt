@@ -2,6 +2,7 @@ package com.aeron.browser.browser
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.*
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
@@ -17,6 +18,8 @@ import java.util.Locale
 import com.aeron.browser.AERONApplication
 import uniffi.aeron_core.TabState
 import java.io.ByteArrayInputStream
+import java.io.*
+import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
 
 // Chromium net error codes returned by WebResourceError.errorCode. These are not
@@ -26,17 +29,13 @@ import java.util.concurrent.ConcurrentHashMap
 private const val ERR_ABORTED = -3
 private const val ERR_USER_CANCELLED = -2
 
-/**
- * Owns one [WebView] per tab (Rust TabState metadata). WebViews are created lazily and kept alive
- * (detached from the view tree when their tab is not visible) so that each
- * tab preserves its own back/forward history and scroll position.
- *
- * The active WebView is attached to the Compose tree via [getOrCreate]; the
- * manager keeps the others around until their tab is closed.
- */
+// Owns one WebView per tab (Rust TabState metadata). WebViews are created
+// lazily and kept alive (detached when their tab is not visible) so each tab
+// preserves its back/forward history and scroll position. The active WebView
+// attaches via getOrCreate; others stay until their tab is closed.
 class TabWebViewManager(private val context: android.content.Context) {
 
-    /** Callbacks used to push WebView events back into the UI state. */
+    // Callbacks used to push WebView events back into the UI state.
     interface BrowserEvents {
         fun onPageStarted(tabId: String, url: String)
         fun onUrlChanged(tabId: String, url: String)
@@ -44,7 +43,8 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onProgress(tabId: String, progress: Int)
         fun onPageFinished(tabId: String, url: String)
         fun onError(tabId: String)
-        /** The renderer for [tabId] died; the UI should recreate its WebView. */
+        fun onPageScrolled(tabId: String, y: Int)
+        // The renderer for [tabId] died; the UI should recreate its WebView.
         fun onRenderProcessGone(tabId: String)
     }
 
@@ -86,6 +86,34 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     fun destroy(tabId: String) {
         webViews.remove(tabId)?.destroy()
+        pageUrls.remove(tabId)
+        thumbIo.execute {
+            runCatching { thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() } }
+        }
+    }
+
+    private val thumbIo = Executors.newSingleThreadExecutor()
+    private fun thumbsDir(): File = File(context.cacheDir, "thumbs")
+
+    // Preview file for a Rust-issued thumbnail key (tab grid). The file may
+    // not exist yet — callers fall back to a placeholder.
+    fun thumbnailFile(thumbKey: String): File = File(thumbsDir(), thumbKey.replace("/", "_") + ".png")
+
+    // Draw the tab's WebView scaled into a small bitmap and persist it under
+    // the Rust-issued thumbKey. Main thread (WebView.draw); write on thumbIo.
+    // No-op when the WebView has no layout yet (never-attached tab).
+    fun captureThumbnail(id: String, thumbKey: String) {
+        val wv = webViews[id] ?: return
+        if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0) return
+        val bmp = Bitmap.createBitmap(360, 260, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.WHITE)
+        canvas.scale(360f / wv.width, 260f / wv.height)
+        wv.draw(canvas)
+        val file = thumbnailFile(thumbKey)
+        thumbIo.execute {
+            runCatching { thumbsDir().mkdirs(); FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        }
     }
 
     /** Pause a single tab's WebView (stops JS timers / media). */
@@ -130,6 +158,14 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
         wv.webViewClient = makeClient(tab.id)
         wv.webChromeClient = makeChromeClient(tab.id)
+        var lastScrollSent = -1_000_000
+        wv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            // Platform-side throttle only; the compact/expand decision is Rust's.
+            if (Math.abs(scrollY - lastScrollSent) > 16) {
+                lastScrollSent = scrollY
+                events?.onPageScrolled(tab.id, scrollY)
+            }
+        }
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             (context.applicationContext as? AERONApplication)
                 ?.onDownloadRequested(url, userAgent, contentDisposition, mimeType)

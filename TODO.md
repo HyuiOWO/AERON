@@ -13,7 +13,14 @@ Cập nhật sau mỗi phiên làm việc để AI phiên sau tiếp tục mà k
 > `arena/fc45094f-aeron` → `main` (không phải nhánh riêng). Mỗi PR vẫn là một thay
 > đổi riêng biệt, bump version và tự merge khi xanh.
 
-## Phiên bản hiện tại: v0.5.8 (Phần 3 — PR B ĐÃ MERGE + RELEASE)
+## Phiên bản hiện tại: v0.6.0 (Tab + Animation — đang làm, chờ CI/Release + người dùng cài thử)
+
+- **Quy trình mới (từ 0.6.0):** phát triển tính năng theo bản nhỏ, mỗi bản 1 PR +
+  1 Release kèm APK, tự merge khi CI xanh thật (gồm emulator smoke), dừng chờ người
+  dùng cài thử trên máy thật rồi mới sang bản kế. Mọi LOGIC ở Rust
+  (`dispatch`/`UiState`/`Effect`); Kotlin chỉ vẽ + animation + gửi Action + thực thi
+  Effect + gọi API Android. Không thêm Kotlin logic; `scripts/loc.sh` mỗi PR;
+  logic+platform ≤ 800. Tên UniFFI: đơn giản, không chữ số.
 
 - ⚠️ **v0.5.6 văng ngay khi mở app** (`getDatabasePath("")` trong
   `AERONApplication.onCreate`). Hotfix `0.5.7` (PR A #22, Phần 1+2) ĐÃ RELEASE;
@@ -80,6 +87,7 @@ CI cảnh báo (`::warning::`) khi một PR làm tăng nhóm "Kotlin logic" so v
 | S5 (v0.5.6) | | | | | | |
 | S6 (v0.5.6) | | | | | | |
 | **PR B (v0.5.8)** | 2005 | 671 | 1822 | 292 | 480 | **772** |
+| v0.6.0 (tab+anim) | 2551 | 671 | 2398 | 303 | 487 | **790** |
 
 S3 đo thực tế (`bash scripts/loc.sh`) before = `origin/main` (v0.5.3), after = nhánh này:
 - Rust core (src): **637 → 1041** (+404, do `storage.rs`).
@@ -240,6 +248,40 @@ vì platform giữ ~429).
   chặn dựa trên domain nguồn trang, không hoàn hảo (xem AGENTS.md).
 - Service Worker / một số preload requests không qua `shouldInterceptRequest`.
 - Danh sách lọc mặc định chỉ là tập con nhỏ (sẽ đủ ở giai đoạn 4).
+
+## KẾ HOẠCH 0.6.x — TÍNH NĂNG + ANIMATION (sau v0.5.8)
+
+Nguyên tắc: LOGIC ở Rust (`dispatch`/`UiState`/`Effect`), Kotlin chỉ vẽ/animation/
+gửi Action/thực thi Effect/gọi API Android. Mỗi bản = 1 PR + 1 Release (APK), tự
+merge khi CI xanh thật (gồm emulator smoke), dừng để người dùng cài thử trên máy
+thật. Báo cáo `loc.sh` trước/sau mỗi PR; logic+platform ≤ 800; mỗi tính năng có
+test Rust; không giữ code cũ song song; PR ghi danh sách thử thủ công + phần chưa
+thử máy thật; không TEMP vào main.
+
+### v0.6.0 — TAB VÀ ANIMATION CỐT LÕI (đang làm)
+- [x] Rust: nhóm tab, ghim, đóng nhiều tab, tab vừa đóng (khôi phục), sắp xếp,
+      `MoveTab`, `PageScrolled` (compact thanh địa chỉ), thumbnail key + `CaptureThumbnail`.
+- [x] Kotlin UI: lưới thẻ + preview, vuốt đóng, kéo sắp xếp, menu thẻ, khôi phục
+      (badge), dialog sắp xếp/nhóm; animation chuyển màn hình, mở tab, tiến trình,
+      co giãn thanh địa chỉ, tint ẩn danh; tôn trọng giảm chuyển động hệ thống.
+- [x] `baseline-prof.txt` khởi tạo (profile đầy đủ sinh sau bằng generator).
+- [ ] **Chưa thử trên máy thật:** cử chỉ vuốt/kéo trên thiết bị thật, độ mượt,
+      thumbnail trang thật có driver GPU khác, cảm giác animation.
+
+### v0.6.1 — MENU VÀ TRANG (kế tiếp)
+- [ ] Rust: tìm trong trang (đếm + điều hướng), desktop site theo trang, cài đặt
+      theo trang (JS, chặn quảng cáo, cỡ chữ), thu phóng chữ.
+- [ ] Kotlin UI: bottom sheet menu có animation kéo, hành động nhanh, thanh tìm trong trang.
+
+### v0.6.2 — CHẾ ĐỘ ĐỌC VÀ TẢI XUỐNG (kế tiếp)
+- [ ] Rust: chế độ đọc (trích nội dung chính từ HTML, test với HTML mẫu thật),
+      chính sách tên tệp tải, hàng đợi + thử lại, danh sách tải xuống.
+- [ ] Kotlin UI: màn hình đọc (cỡ chữ, nền sáng/tối/sepia), màn tải xuống có tiến độ mượt.
+
+### v0.6.3 — QR, SAO LƯU, TRANG CHỦ (kế tiếp)
+- [ ] Rust: giải mã QR (rqrr), phân loại nội dung QR, sao lưu/khôi phục JSON toàn bộ,
+      trang chủ sắp xếp lối tắt theo tần suất.
+- [ ] Kotlin: CameraX preview + nút, animation lối tắt trang chủ xuất hiện lần lượt.
 
 ## CÔNG VIỆC TIẾP THEO
 1. Sau giai đoạn 0 (v0.5.0) xanh → tự merge → Release v0.5.0 có APK.

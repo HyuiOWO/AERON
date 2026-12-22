@@ -14,15 +14,13 @@ import kotlinx.coroutines.launch
 import uniffi.aeron_core.Storage
 import java.io.File
 
-/**
- * Process-wide singletons: [tabManager] (per-tab WebViews) and [storage]
- * (Rust-backed history/bookmarks/settings/whitelist). Startup discipline
- * (v0.5.7 hotfix): [CrashReporter.install] runs FIRST; each step is guarded
- * separately ([runStep]: log + record, never propagate), except the DB open,
- * which retries in a fallback dir ([StorageManager.getOrFallback]). No
- * disk/network IO on the main thread. The DB lives in
- * [StorageManager.databaseDir] — never `getDatabasePath("")`.
- */
+// Process-wide singletons: tabManager (per-tab WebViews) and storage
+// (Rust-backed history/bookmarks/settings/whitelist). Startup discipline
+// (v0.5.7 hotfix): CrashReporter.install runs FIRST; each step is guarded
+// separately (runStep: log + record, never propagate), except the DB open,
+// which retries in a fallback dir (StorageManager.getOrFallback). No
+// disk/network IO on the main thread. The DB lives in
+// StorageManager.databaseDir — never `getDatabasePath("")`.
 class AERONApplication : Application() {
 
     private val tag = "AERONApplication"

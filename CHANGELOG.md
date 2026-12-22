@@ -3,6 +3,34 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.6.0] — 2026-12-22 — Tab và animation cốt lõi
+
+- **Rust (`BrowserSession`):** tab groups (tạo/xoá/assign), pinned tabs (phân đoạn
+  `pinned` trước trong thứ tự hiển thị), `CloseOthers`/`CloseAll`, ngăn xếp tab vừa
+  đóng (tối đa 10, khôi phục nguyên vị trí + id + thumbnail; tab ẩn danh không bao
+  giờ vào ngăn xếp), sắp xếp tab (`recent`/`title`/`url`), `MoveTab` (kẹp biên, tôn
+  trọng ranh giới pinned), `PageScrolled` quyết định thu gọn thanh địa chỉ với
+  hysteresis. `UiState` thêm `closed_count`, `sort_mode`, `groups`,
+  `address_compact`; `TabState` thêm `pinned`, `group_id`, `thumb_key`,
+  `last_active_ms`. `PageFinished` (tab đang chọn) và chuyển tab phát `Effect::CaptureThumbnail`.
+  Định dạng session JSON v2 tương thích ngược (tệp cũ vẫn khôi phục).
+- **Kotlin UI:** màn hình tab dạng lưới thẻ 2 cột với preview thumbnail (bitmap WebView
+  chụp nền, lưu theo `thumb_key`), vuốt ngang để đóng, nhấn-giữ kéo để sắp xếp,
+  menu từng thẻ (ghim/nhóm/đóng khác/đóng), mục "Đã ghim"/nhóm theo thứ tự Rust,
+  nút khôi phục tab đã đóng (có badge đếm), dialog sắp xếp. Animation: chuyển màn
+  hình fade+slide 250 ms (spring), thẻ mở/đóng + `animateItemPlacement`, WebView
+  scale+fade khi mở tab, thanh tiến trình tải mượt, thanh địa chỉ co giãn theo cuộn
+  trang, toolbar đổi màu mượt theo chế độ ẩn danh. Tôn trọng cài đặt giảm chuyển
+  động của hệ thống (`ANIMATOR_DURATION_SCALE = 0` → thời lượng 0).
+- Thêm `baseline-prof.txt` khởi tạo (startup classes) — profile đầy đủ sẽ sinh bằng
+  generator khi có máy thật/emulator chạy startup benchmark.
+- LOC (`scripts/loc.sh`): Rust src 2009 → 2551; Kotlin logic+platform 772 → **790**
+  (giới hạn 800); Kotlin UI 1822 → 2398 (màn tab + animation).
+- Kiểm thử: 8 test Rust mới cho toàn bộ tính năng tab; CI xanh toàn bộ gồm emulator
+  cold-start smoke. **Chưa thử trên máy thật** (khiowi/gesture/thumbnail cần kiểm
+  chứng trên thiết bị): vuốt đóng thẻ, kéo sắp xếp, độ mượt 60fps, thumbnail của
+  trang thật, chuyển động giảm chuyển động.
+
 ## [0.5.8] — 2026-12-17 — Phần 3: move remaining logic to Rust
 
 - `BrowserSession.dispatch(Action)` now also handles WebView events
