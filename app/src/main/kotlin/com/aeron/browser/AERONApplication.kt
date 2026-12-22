@@ -6,8 +6,6 @@ import android.widget.Toast
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.browser.TabWebViewManager
-import com.aeron.browser.data.session.SessionDataStore
-import com.aeron.browser.data.session.SessionMigration
 import com.aeron.browser.util.CrashReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,18 +15,13 @@ import uniffi.aeron_core.Storage
 import java.io.File
 
 /**
- * Process-wide singletons: [tabManager] (per-tab WebViews), [storage]
- * (Rust-backed history/bookmarks/settings/whitelist) and [session] (tab-set
- * persistence restored via `BrowserSession.restore()`).
- *
- * Startup discipline (v0.5.7 hotfix — v0.5.6 crashed on cold start):
- * [CrashReporter.install] runs FIRST; every step is then guarded separately
- * ([runStep]: log + record, never propagate), except the DB open, which
- * retries in a fallback dir ([StorageManager.getOrFallback]). No disk/network
- * IO on the main thread: migrations run on [appScope] (IO), the adblock list
- * load is async in AdblockManager. The DB lives in
- * [StorageManager.databaseDir] — never `getDatabasePath("")` (empty name
- * crashes the framework) — i.e. Room's old dir, so migration is seamless.
+ * Process-wide singletons: [tabManager] (per-tab WebViews) and [storage]
+ * (Rust-backed history/bookmarks/settings/whitelist). Startup discipline
+ * (v0.5.7 hotfix): [CrashReporter.install] runs FIRST; each step is guarded
+ * separately ([runStep]: log + record, never propagate), except the DB open,
+ * which retries in a fallback dir ([StorageManager.getOrFallback]). No
+ * disk/network IO on the main thread. The DB lives in
+ * [StorageManager.databaseDir] — never `getDatabasePath("")`.
  */
 class AERONApplication : Application() {
 
@@ -41,8 +34,6 @@ class AERONApplication : Application() {
     lateinit var storage: Storage
         private set
 
-    lateinit var session: SessionDataStore
-        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -52,32 +43,23 @@ class AERONApplication : Application() {
 
         runStep("TabWebViewManager") { tabManager = TabWebViewManager(this) }
         storage = openStorage()
-        runStep("SessionDataStore") { session = SessionDataStore(this) }
 
         // --- one-time v0.5.3 → v0.5.5 data migrations (no data loss) ---
         // Settings: read the old Jetpack DataStore preferences blob and copy the
         // exact v0.5.3 keys into the Rust `settings` table + whitelist. Async on
         // IO: the file is read by Rust, so this never blocks the main thread.
         migrateSettingsAsync()
-        // Session: kick the DataStore→file copy off on IO now. BrowserViewModel
-        // awaits the same (idempotent) run before restoring tabs, so ordering
-        // is guaranteed without runBlocking on the main thread (v0.5.7).
-        appScope.launch {
-            runCatching { SessionMigration.run(this@AERONApplication) }
-                .onFailure { recordFailure("SessionMigration", it) }
-        }
+        // NOTE v0.5.8: the one-time v0.5.3 DataStore session migration was
+        // removed (ran in 0.5.7); the session file it produced is the source
+        // of truth now. Settings migration above stays (Rust reads the pb).
 
         // Filter-list load/download happens entirely on Dispatchers.IO inside
         // AdblockManager; this call returns immediately (v0.5.7).
         runStep("AdblockManager.initFilterList") { AdblockManager.initFilterList(this) }
     }
 
-    /**
-     * Open the Rust database, falling back to a secondary directory (with a
-     * user-visible notice + CrashReporter record) when the primary one cannot
-     * be opened for any reason. Only rethrows when the fallback also fails —
-     * by then CrashReporter is armed and the failure is on record.
-     */
+    // Open the Rust database with fallback dir + user notice; rethrows only
+    // when even the fallback fails (CrashReporter is already armed by then).
     private fun openStorage(): Storage {
         val opened = try {
             StorageManager.getOrFallback(

@@ -15,7 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.util.Locale
 import com.aeron.browser.AERONApplication
-import com.aeron.browser.model.Tab
+import uniffi.aeron_core.TabState
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 
@@ -27,7 +27,7 @@ private const val ERR_ABORTED = -3
 private const val ERR_USER_CANCELLED = -2
 
 /**
- * Owns one [WebView] per [Tab]. WebViews are created lazily and kept alive
+ * Owns one [WebView] per tab (Rust TabState metadata). WebViews are created lazily and kept alive
  * (detached from the view tree when their tab is not visible) so that each
  * tab preserves its own back/forward history and scroll position.
  *
@@ -38,6 +38,7 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     /** Callbacks used to push WebView events back into the UI state. */
     interface BrowserEvents {
+        fun onPageStarted(tabId: String, url: String)
         fun onUrlChanged(tabId: String, url: String)
         fun onTitleChanged(tabId: String, title: String)
         fun onProgress(tabId: String, progress: Int)
@@ -56,10 +57,10 @@ class TabWebViewManager(private val context: android.content.Context) {
     private val pageUrls = ConcurrentHashMap<String, String>()
     @Volatile var events: BrowserEvents? = null
 
-    fun getOrCreate(tab: Tab): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
+    fun getOrCreate(tab: TabState): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
 
     /** Navigate a tab to [url], creating its WebView if needed. */
-    fun load(tab: Tab, url: String) {
+    fun load(tab: TabState, url: String) {
         val existing = webViews[tab.id]
         pageUrls[tab.id] = url
         if (existing == null) {
@@ -68,8 +69,6 @@ class TabWebViewManager(private val context: android.content.Context) {
             existing.loadUrl(url)
         }
     }
-
-    fun webView(tabId: String): WebView? = webViews[tabId]
 
     fun goBack(id: String) {
         webViews[id]?.takeIf { it.canGoBack() }?.goBack()
@@ -85,17 +84,8 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun canGoBack(id: String): Boolean = webViews[id]?.canGoBack() ?: false
     fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
 
-    /** Inject JavaScript into a tab's WebView (used for "find in page"). */
-    fun findAllAsync(id: String, query: String) = webViews[id]?.findAllAsync(query)
-    fun clearMatches(id: String) = webViews[id]?.clearMatches()
-
     fun destroy(tabId: String) {
         webViews.remove(tabId)?.destroy()
-    }
-
-    fun destroyAll() {
-        webViews.values.forEach { it.destroy() }
-        webViews.clear()
     }
 
     /** Pause a single tab's WebView (stops JS timers / media). */
@@ -110,7 +100,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     /** Resume every WebView (Activity returned to the foreground). */
     fun resumeAll() { webViews.values.forEach { it.onResume() } }
 
-    private fun createWebView(tab: Tab): WebView {
+    private fun createWebView(tab: TabState): WebView {
         val wv = WebView(context)
         // Fill the host container in both dimensions. Without explicit MATCH_PARENT
         // LayoutParams the WebView can be measured at the wrong size when it is
@@ -181,7 +171,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             url?.let {
                 pageUrls[tabId] = it
-                events?.onUrlChanged(tabId, it)
+                events?.onPageStarted(tabId, it)
             }
         }
 

@@ -3,6 +3,34 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.5.8] — 2026-12-17 — Phần 3: move remaining logic to Rust
+
+- `BrowserSession.dispatch(Action)` now also handles WebView events
+  (`PageStarted` / `UrlChanged` / `TitleChanged` / `ProgressChanged` /
+  `PageFinished` / `LoadError` / `RenderGone` / `ClearLoadError`) and
+  `Stop` / `GoHome`; `UiState` gained `progress`, `is_loading`, `load_error`,
+  `can_go_forward`, `generation`. History is written in Rust on
+  `PageFinished` (incognito tabs skipped by tab state).
+- `BrowserViewModel` rewritten as a thin bridge (214 → 100 code lines):
+  forwards WebView events + user actions to Rust `dispatch`, mirrors
+  `UiState` into Compose state, executes returned `Effect`s, persists the
+  session file on IO.
+- Bookmark/History/Settings/Adblock ViewModels merged into a single thin
+  `StorageViewModel` (Rust `Storage` queries preserved; screen APIs kept).
+- Dead Kotlin deleted: duplicate `model.Tab` / `BookmarkEntity` /
+  `HistoryEntity` (UI now consumes Rust `TabState` / `BookmarkRow` /
+  `HistoryRow` directly), `SessionDataStore` + `SessionMigration` (plain
+  session file; one-time v0.5.3 migration ran in 0.5.7), unread
+  `AERONApplication.session`, dead `TabWebViewManager` members
+  (`findAllAsync`/`clearMatches`/`destroyAll`/`webView()`), unused
+  `SettingsViewModel.javascriptEnabled`, Jetpack DataStore dependency.
+- Kotlin logic+platform: 1128 → 772 lines (target ≤ 800 met). The remainder
+  is WebView/OS glue that cannot live in Rust: `TabWebViewManager` (WebView
+  lifecycle + callbacks), downloads (`DownloadUtil`/`DownloadCoordinator`),
+  `AdblockManager` (HTTP cache + engine lifecycle), `StorageManager`
+  (DB open/fallback), `CrashReporter` (crash log IO) and the two thin
+  ViewModels above.
+
 ## [0.5.7] — HOTFIX: app văng ngay khi mở (cold-start crash của v0.5.6)
 
 v0.5.6 không mở được trên máy thật: `AERONApplication.onCreate` gọi

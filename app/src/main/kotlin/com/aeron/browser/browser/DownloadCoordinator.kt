@@ -9,16 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 
-/**
- * Coordinates a download requested from a WebView with the storage permissions
- * required on older Android versions.
- *
- * On API < 29 writing into the shared Downloads directory needs
- * [Manifest.permission.WRITE_EXTERNAL_STORAGE]; if it is missing we stash the
- * pending download and ask the foreground [activity] for it, then resume once
- * granted. On API >= 29 scoped storage lets [DownloadManager] write there
- * without any permission, so we proceed immediately.
- */
+// WebView download vs storage permission: on API < 29 stash the request and
+// ask the foreground activity, then resume on grant; API >= 29 needs none.
 object DownloadCoordinator {
 
     var activity: ComponentActivity? = null

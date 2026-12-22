@@ -28,22 +28,16 @@ import com.aeron.browser.ui.screens.SettingsScreen
 import com.aeron.browser.ui.screens.TabsScreen
 import com.aeron.browser.ui.screens.WhitelistScreen
 import com.aeron.browser.ui.theme.AERONTheme
-import com.aeron.browser.viewmodel.AdblockViewModel
-import com.aeron.browser.viewmodel.BookmarkViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
-import com.aeron.browser.viewmodel.HistoryViewModel
-import com.aeron.browser.viewmodel.SettingsViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 
 @Composable
 fun AERONApp() {
-    val settingsVm: SettingsViewModel = viewModel()
+    val storageVm: StorageViewModel = viewModel()
     val browserVm: BrowserViewModel = viewModel()
-    val historyVm: HistoryViewModel = viewModel()
-    val bookmarkVm: BookmarkViewModel = viewModel()
-    val adblockVm: AdblockViewModel = viewModel()
 
-    val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
-    val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
+    val themeMode by storageVm.themeMode.collectAsStateWithLifecycle()
+    val adblockEnabled by storageVm.adblockEnabled.collectAsStateWithLifecycle()
 
     // theme_mode is one of: SYSTEM | LIGHT | DARK | AMOLED.
     // SYSTEM follows the device; in dark mode it uses the pure-black AMOLED look.
@@ -80,16 +74,16 @@ fun AERONApp() {
             val nav = rememberNavController()
             NavHost(navController = nav, startDestination = Screen.Browser.route) {
                 composable(Screen.Browser.route) {
-                    BrowserScreen(nav, browserVm, adblockVm, bookmarkVm)
+                    BrowserScreen(nav, browserVm, storageVm, storageVm)
                 }
                 composable(Screen.Tabs.route) { TabsScreen(nav, browserVm) }
-                composable(Screen.History.route) { HistoryScreen(nav, historyVm, browserVm) }
-                composable(Screen.Bookmarks.route) { BookmarksScreen(nav, bookmarkVm, browserVm) }
-                composable(Screen.Settings.route) { SettingsScreen(nav, settingsVm) }
+                composable(Screen.History.route) { HistoryScreen(nav, storageVm, browserVm) }
+                composable(Screen.Bookmarks.route) { BookmarksScreen(nav, storageVm, browserVm) }
+                composable(Screen.Settings.route) { SettingsScreen(nav, storageVm) }
                 composable(Screen.Adblock.route) {
-                    AdblockSettingsScreen(nav, adblockVm, adblockEnabled, settingsVm::setAdblockEnabled)
+                    AdblockSettingsScreen(nav, storageVm, adblockEnabled, storageVm::setAdblockEnabled)
                 }
-                composable(Screen.Whitelist.route) { WhitelistScreen(adblockVm) }
+                composable(Screen.Whitelist.route) { WhitelistScreen(storageVm) }
                 composable(Screen.Downloads.route) { DownloadsScreen() }
                 composable(Screen.About.route) { AboutScreen(nav, browserVm) }
             }

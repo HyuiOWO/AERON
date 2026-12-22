@@ -25,12 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.safeNavigate
-import com.aeron.browser.viewmodel.AdblockViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 
 @Composable
 fun AdblockSettingsScreen(
     nav: NavHostController,
-    adblockVm: AdblockViewModel,
+    adblockVm: StorageViewModel,
     adblockEnabled: Boolean,
     onToggleAdblock: (Boolean) -> Unit,
 ) {

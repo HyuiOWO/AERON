@@ -31,13 +31,8 @@ object AdblockManager {
     fun isReady() = ready
     fun setEnabled(v: Boolean) { enabled = v }
 
-    /**
-     * Load the filter list in the background and return immediately: a
-     * still-fresh cached list (< [MAX_AGE_SECS]) is parsed first and flips
-     * [ready] as soon as the engine has rules; a stale/missing list is then
-     * downloaded on IO and reloaded. [shouldBlock] stays permissive
-     * (allow-all) until the engine is ready.
-     */
+    // Background load: fresh cache (< MAX_AGE_SECS) first (flips ready), then
+    // network refresh on IO if stale/missing. Returns immediately.
     fun initFilterList(app: Application) {
         scope.launch {
             runCatching {
@@ -52,10 +47,8 @@ object AdblockManager {
         }
     }
 
-    /**
-     * Blocking refresh — call ONLY from a background thread (AdblockViewModel
-     * calls it on Dispatchers.IO). Cold start uses [initFilterList] instead.
-     */
+    // Blocking refresh — background thread only (StorageViewModel calls it on
+    // Dispatchers.IO). Cold start uses initFilterList instead.
     fun reload(app: Application) {
         val file = File(app.filesDir, "filter_list.txt")
         download(DEFAULT_LIST, file)

@@ -23,7 +23,7 @@ import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.performSafePop
 import uniffi.aeron_core.prettyHost
 import com.aeron.browser.viewmodel.BrowserViewModel
-import com.aeron.browser.viewmodel.HistoryViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,11 +32,11 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     nav: NavHostController,
-    historyVm: HistoryViewModel,
+    historyVm: StorageViewModel,
     browserVm: BrowserViewModel,
 ) {
-    val items by historyVm.filtered.collectAsStateWithLifecycle()
-    val query by historyVm.query.collectAsStateWithLifecycle()
+    val items by historyVm.filteredHistory.collectAsStateWithLifecycle()
+    val query by historyVm.historyQuery.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -59,7 +59,7 @@ fun HistoryScreen(
             ) {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = historyVm::setQuery,
+                    onValueChange = historyVm::setHistoryQuery,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(stringResource(R.string.search_history)) },
                     singleLine = true,
