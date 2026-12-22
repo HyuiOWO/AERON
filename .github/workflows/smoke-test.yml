@@ -5,10 +5,14 @@ name: Startup smoke test (emulator)
 # This job builds the debug APK (+ instrumented test APK, incl. the x86_64
 # ABI so the Rust core can load on the emulator), boots an API 34 emulator,
 # runs StartupSmokeTest, launches MainActivity cold, and verifies:
+#   * the instrumented test passes, and
 #   * the process is still alive 15s after launch (adb shell pidof), and
 #   * logcat contains no "FATAL EXCEPTION".
-# It runs for real on every PR / push to main; if the emulator cannot boot in
-# CI this job fails loudly instead of being silently skipped.
+# The emulator is driven with plain sdkmanager/avdmanager/emulator steps
+# (not the reactivecircus action, which failed opaque on ubuntu-latest):
+# each phase is its own step so a failure names the phase that broke.
+# It runs for real on every PR / push to main; if the emulator cannot boot
+# in CI this job fails loudly instead of being silently skipped.
 
 permissions:
   contents: read
@@ -22,7 +26,7 @@ on:
 jobs:
   build:
     # TEMP: pull-requests: write lets the called workflow post build diagnostics
-    # to the PR (remove with the diagnostic step before merge).
+    # to the PR (remove with the diagnostic steps before merge).
     permissions:
       contents: read
       pull-requests: write
@@ -58,59 +62,87 @@ jobs:
       - name: Enable KVM
         continue-on-error: true
         run: |
+          ls -la /dev/kvm 2>&1 || echo "no /dev/kvm on this runner"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm 2>&1 || true
 
-      - name: Boot emulator, install, run smoke test, verify 15s survival
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: Nexus 6
-          ram-size: 2048M
-          emulator-boot-timeout: 900
-          script: |
-            set -x
-            # TEMP DIAGNOSTIC (remove before merge): mirror all output + a final
-            # logcat dump to workspace files so failures are readable via PR comment.
-            exec > >(tee -a "$GITHUB_WORKSPACE/smoke-script.log") 2>&1
-            trap 'adb logcat -d > "$GITHUB_WORKSPACE/smoke-logcat.txt" 2>&1 || true' EXIT
-            APK=$(find apk -name '*.apk' | head -n1)
-            AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | sort | tail -1)
-            PKG=""
-            if [ -n "$AAPT" ]; then
-              PKG=$("$AAPT" dump badging "$APK" | grep -o "package: name='[^']*'" | cut -d"'" -f2)
-            fi
-            # Debug buildType carries applicationIdSuffix ".debug".
-            [ -n "$PKG" ] || PKG=com.aeron.browser.debug
-            echo "package=$PKG apk=$APK"
-            adb install -r "$APK"
-            TEST_APK=$(find apk-test -name '*.apk' | head -n1)
-            if [ -n "$TEST_APK" ]; then
-              adb install -r "$TEST_APK"
-              adb shell am instrument -w -r "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee instr.txt
-              grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; exit 1; }
-            fi
-            adb logcat -c
-            adb shell am start -W -n "$PKG/.MainActivity"
-            sleep 15
-            PID=$(adb shell pidof "$PKG" || true)
-            echo "pidof $PKG -> $PID"
-            if [ -z "$PID" ]; then
-              echo "::error::app process died within 15s of cold start"
-              adb logcat -d | tail -n 200
-              exit 1
-            fi
-            if adb logcat -d | grep -q "FATAL EXCEPTION"; then
-              echo "::error::FATAL EXCEPTION in logcat after cold start"
-              adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
-              exit 1
-            fi
-            echo "SMOKE_OK pid=$PID"
+      - name: Install Android emulator packages (API 34 google_apis x86_64)
+        run: |
+          set -o pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses > /dev/null 2>&1 || true
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64" 2>&1 | tee /tmp/sdk-install.log
+          sdkmanager --sdk_root="$ANDROID_HOME" --list_installed 2>&1 | head -40
 
-      # TEMP DIAGNOSTIC (remove before merge): surface emulator script output as a PR comment.
+      - name: Create AVD (smoke, API 34)
+        run: |
+          set -x
+          echo "no" | avdmanager create avd -n smoke -k "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64 -d pixel_6 --force
+          echo "hw.keyboard=yes" >> "$HOME/.android/avd/smoke.avd/config.ini"
+          avdmanager list avd
+
+      - name: Boot emulator and wait for boot_completed
+        run: |
+          set -x
+          ACCEL=""
+          if [ -w /dev/kvm ]; then ACCEL="-accel on"; else echo "::warning::/dev/kvm not writable; booting in software mode"; fi
+          nohup emulator -avd smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-animation $ACCEL > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          BOOTED=""
+          for i in $(seq 1 60); do
+            BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            echo "boot[$i] sys.boot_completed=$BOOTED"
+            [ "$BOOTED" = "1" ] && break
+            sleep 10
+          done
+          if [ "$BOOTED" != "1" ]; then
+            echo "::error::emulator did not finish booting in 600s"
+            tail -n 80 /tmp/emulator.log
+            exit 1
+          fi
+          adb devices
+
+      - name: Install APKs, run instrumented test, verify 15s survival
+        run: |
+          set -x
+          APK=$(find apk -name '*.apk' | head -n1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | sort | tail -1)
+          PKG=""
+          if [ -n "$AAPT" ]; then
+            PKG=$("$AAPT" dump badging "$APK" | grep -o "package: name='[^']*'" | cut -d"'" -f2)
+          fi
+          # Debug buildType carries applicationIdSuffix ".debug".
+          [ -n "$PKG" ] || PKG=com.aeron.browser.debug
+          echo "package=$PKG apk=$APK"
+          adb install -r "$APK"
+          TEST_APK=$(find apk-test -name '*.apk' | head -n1)
+          if [ -n "$TEST_APK" ]; then
+            adb install -r "$TEST_APK"
+            adb shell am instrument -w -r "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee instr.txt
+            grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; exit 1; }
+          fi
+          adb logcat -c
+          adb shell am start -W -n "$PKG/.MainActivity"
+          sleep 15
+          PID=$(adb shell pidof "$PKG" || true)
+          echo "pidof $PKG -> $PID"
+          if [ -z "$PID" ]; then
+            echo "::error::app process died within 15s of cold start"
+            adb logcat -d | tail -n 200
+            exit 1
+          fi
+          if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+            echo "::error::FATAL EXCEPTION in logcat after cold start"
+            adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
+            exit 1
+          fi
+          echo "SMOKE_OK pid=$PID"
+
+      # TEMP DIAGNOSTIC (remove before merge): surface emulator/install logs as a PR comment.
       - name: Post smoke diagnostics to PR
         if: ${{ always() && github.event_name == 'pull_request' }}
         uses: actions/github-script@v7
@@ -118,10 +150,10 @@ jobs:
           script: |
             const fs = require('fs');
             let body = '## TEMP CI diagnostics — emulator smoke (PR A)\n\n';
-            for (const f of ['smoke-script.log', 'smoke-logcat.txt']) {
+            for (const f of ['/tmp/emulator.log', '/tmp/sdk-install.log', 'instr.txt']) {
               try {
                 const t = fs.readFileSync(f, 'utf8');
-                const hits = t.split('\n').filter(l => /FATAL|AndroidRuntime|Exception|error|Error|FAIL|SMOKE|pidof|instrument/i.test(l)).slice(-50).join('\n');
+                const hits = t.split('\n').filter(l => /FATAL|AndroidRuntime|Exception|error|Error|FAIL|SMOKE|pidof|boot\[|OK \(/i.test(l)).slice(-50).join('\n');
                 body += '### ' + f + ' (filtered)\n```\n' + hits.slice(-3000) + '\n```\n\n### ' + f + ' (tail)\n```\n' + t.slice(-2500) + '\n```\n\n';
               } catch (e) { body += '### ' + f + '\n_(no file)_\n\n'; }
             }
