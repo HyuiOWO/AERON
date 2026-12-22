@@ -146,8 +146,9 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.13")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    // ApplicationProvider for the instrumented cold-start smoke test; runs on
+    // the emulator in .github/workflows/smoke-test.yml. (ActivityScenario
+    // lives in androidx.test:core too, but we launch via Instrumentation to
+    // avoid depending on the spotty androidx.activity:activity-testing module.)
     androidTestImplementation("androidx.test:core:1.6.1")
-    // ActivityScenario for the instrumented cold-start smoke test; runs on the
-    // emulator in .github/workflows/smoke-test.yml.
-    androidTestImplementation("androidx.activity:activity-testing:1.8.2")
 }
