@@ -1,9 +1,7 @@
 package com.aeron.browser
 
 import android.app.Application
-import com.aeron.browser.data.session.SessionMigration
 import com.aeron.browser.util.CrashReporter
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,10 +53,19 @@ class StoragePathTest {
     }
 
     @Test
-    fun sessionMigrationIsHarmlessWhenNothingToMigrate() = runBlocking {
-        // New install: no DataStore blob, no session file. Must complete
-        // quickly (5s internal cap) and never throw on the calling thread.
-        SessionMigration.run(RuntimeEnvironment.getApplication())
-        Unit
+    fun crashReporterInstallSurfacesPreviousLog() {
+        // v0.5.8: the one-time DataStore session migration was deleted with
+        // SessionMigration, so this test now guards the other pure-Android
+        // startup helper: install() (first step of onCreate) must not throw
+        // on a fresh install and must surface a pre-existing crash log.
+        val app = RuntimeEnvironment.getApplication()
+        CrashReporter.clear(app)
+        CrashReporter.install(app)
+        assertTrue("no crash recorded yet", CrashReporter.getLastCrash(app) == null)
+        val marker = "--- non-fatal [prev-launch] --- marker-12345"
+        File(app.filesDir, "aeron_crash.log").writeText(marker)
+        CrashReporter.install(app)
+        val surfaced = CrashReporter.getLastCrash(app)
+        assertTrue("previous log must surface: $surfaced", surfaced?.contains("marker-12345") == true)
     }
 }
