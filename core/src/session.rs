@@ -354,11 +354,10 @@ impl BrowserSession {
     pub fn toggle_pin(&self, id: String) {
         let mut inner = self.lock();
         let sel = selected_id(&inner);
-        if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
-            t.pinned = !t.pinned;
-        } else {
+        let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) else {
             return;
-        }
+        };
+        t.pinned = !t.pinned;
         enforce_pin_order(&mut inner);
         fix_selection(&mut inner, &sel);
     }
