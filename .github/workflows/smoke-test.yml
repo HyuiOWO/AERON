@@ -131,7 +131,9 @@ jobs:
           set -x
           ACCEL=""
           if [ -w /dev/kvm ]; then ACCEL="-accel on"; else echo "::warning::/dev/kvm not writable; booting in software mode"; fi
-          nohup emulator -avd smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-animation $ACCEL > /tmp/emulator.log 2>&1 &
+          # NOTE: emulator 37.x rejects -no-boot-animation (unknown option) and
+          # exits immediately — do not re-add it.
+          nohup emulator -avd smoke -no-window -gpu swiftshader_indirect -no-snapshot -noaudio $ACCEL > /tmp/emulator.log 2>&1 &
           echo "emulator pid=$!"
           # Bounded wait: `adb wait-for-device` hangs forever if the emulator
           # process died, so poll with an overall deadline and bail out with
