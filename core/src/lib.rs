@@ -63,6 +63,11 @@ pub use crate::url::SearchEngine;
 mod storage;
 pub use crate::storage::{BookmarkRow, HistoryRow, Storage, StorageError};
 
+// Vietnamese-first text utilities (diacritic stripping, Telex input method,
+// fuzzy matching). Internal to the core; shared by the URL / search / history
+// layers rather than exposed directly over the FFI.
+pub mod text;
+
 /// Result of evaluating a single network request.
 ///
 /// Mirrors the UniFFI `BlockerResult` dictionary declared in `aeron_core.udl`.

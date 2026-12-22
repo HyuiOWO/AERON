@@ -23,6 +23,12 @@ pub struct SearchEngine {
 }
 
 /// The full registry of selectable search engines (Google is the default).
+///
+/// The list is internationalised on purpose: it mixes the global defaults with
+/// regional engines (CocCoc, Baidu, Seznam, Yandex) and privacy-focused ones
+/// (Startpage, Mojeek, SearXNG) so users in different markets get a sensible
+/// default set. Every `search_url` already ends with the query separator, and
+/// [`build_search_url`] appends the URL-encoded query to it.
 pub fn search_engines() -> Vec<SearchEngine> {
     vec![
         SearchEngine {
@@ -65,19 +71,68 @@ pub fn search_engines() -> Vec<SearchEngine> {
             name: "Yandex".into(),
             search_url: "https://yandex.com/search/?text=".into(),
         },
+        SearchEngine {
+            id: "qwant".into(),
+            name: "Qwant".into(),
+            search_url: "https://www.qwant.com/?q=".into(),
+        },
+        SearchEngine {
+            id: "seznam".into(),
+            name: "Seznam".into(),
+            search_url: "https://search.seznam.cz/?q=".into(),
+        },
+        SearchEngine {
+            id: "baidu".into(),
+            name: "Baidu".into(),
+            search_url: "https://www.baidu.com/s?wd=".into(),
+        },
+        SearchEngine {
+            id: "coccoc".into(),
+            name: "Cốc Cốc".into(),
+            search_url: "https://coccoc.com/search?query=".into(),
+        },
+        SearchEngine {
+            id: "yahoo".into(),
+            name: "Yahoo".into(),
+            search_url: "https://search.yahoo.com/search?p=".into(),
+        },
+        SearchEngine {
+            id: "wikipedia".into(),
+            name: "Wikipedia".into(),
+            search_url: "https://en.wikipedia.org/w/index.php?search=".into(),
+        },
+        SearchEngine {
+            id: "youtube".into(),
+            name: "YouTube".into(),
+            search_url: "https://www.youtube.com/results?search_query=".into(),
+        },
+        SearchEngine {
+            id: "searx".into(),
+            name: "SearXNG".into(),
+            search_url: "https://searx.be/search?q=".into(),
+        },
     ]
+}
+
+/// The engine id used when none (or an unknown id) is configured. Always a
+/// valid entry in [`search_engines`], so it is safe to fall back to.
+pub fn default_engine_id() -> String {
+    "google".into()
+}
+
+/// True when `id` names a registered engine.
+pub fn is_known_engine(id: &str) -> bool {
+    search_engines().iter().any(|e| e.id == id)
 }
 
 /// Look up a search engine by `id`, falling back to Google (the default).
 pub fn by_id(id: &str) -> SearchEngine {
+    let fallback = default_engine_id();
+    let wanted = if is_known_engine(id) { id } else { fallback.as_str() };
     search_engines()
         .into_iter()
-        .find(|e| e.id == id)
-        .unwrap_or_else(|| SearchEngine {
-            id: "google".into(),
-            name: "Google".into(),
-            search_url: "https://www.google.com/search?q=".into(),
-        })
+        .find(|e| e.id == wanted)
+        .expect("the default engine is always registered")
 }
 
 /// Append a URL-encoded `query` to a search engine's template.

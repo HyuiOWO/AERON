@@ -10,16 +10,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import uniffi.aeron_core.HistoryRow
 
 /**
  * History UI state. Holds no history business logic: it forwards calls to the
  * Rust `Storage` and mirrors the returned rows into Compose-observable flows.
+ * Query filtering is done in Rust (`search_history`); Kotlin only maps rows.
  */
 class HistoryViewModel(app: Application) : AndroidViewModel(app) {
     private val storage = (app as AERONApplication).storage
 
     private val _query = MutableStateFlow("")
-    val query: StateFlow<String> = _query
+    val query: StateFlow<String> = _query.asStateFlow()
 
     private val _history = MutableStateFlow<List<HistoryEntity>>(emptyList())
     val history: StateFlow<List<HistoryEntity>> = _history.asStateFlow()
@@ -29,29 +31,12 @@ class HistoryViewModel(app: Application) : AndroidViewModel(app) {
 
     init { refresh() }
 
-    /** Re-read history from Rust and re-apply the active query filter. */
     fun refresh() = viewModelScope.launch(Dispatchers.IO) {
-        _history.value = storage.recentHistory().map {
-            HistoryEntity(it.id, it.url, it.title, it.visitTime)
-        }
-        applyFilter()
+        _history.value = storage.searchHistory("").toEntities()
+        _filtered.value = storage.searchHistory(_query.value).toEntities()
     }
 
-    fun setQuery(q: String) {
-        _query.value = q
-        applyFilter()
-    }
-
-    private fun applyFilter() {
-        val q = _query.value
-        _filtered.value = if (q.isBlank()) {
-            _history.value
-        } else {
-            _history.value.filter {
-                it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true)
-            }
-        }
-    }
+    fun setQuery(q: String) { _query.value = q; refresh() }
 
     fun delete(id: Long) = viewModelScope.launch(Dispatchers.IO) {
         storage.deleteHistory(id)
@@ -62,4 +47,7 @@ class HistoryViewModel(app: Application) : AndroidViewModel(app) {
         storage.clearHistory(0)
         refresh()
     }
+
+    private fun List<HistoryRow>.toEntities() =
+        map { HistoryEntity(it.id, it.url, it.title, it.visitTime) }
 }

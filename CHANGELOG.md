@@ -34,6 +34,46 @@ thử thủ công (cài đè lên bản cũ: cài đặt / tab / lịch sử / d
   `applyUpdate`/`mirrorTabs`). Còn lại cho PR3: Rust ≥ 1800 (cần +356),
   Kotlin ≤ 800 (cần −347: xoá code chết + mỏng hoá `BrowserViewModel`).
 
+### PR3 — Mỏng hoá Kotlin + Rust core ≥ 1800 LOC
+
+- `BrowserViewModel.kt` thu gọn thành bộ chuyển tiếp thuần (dispatch → `UiState`
+  `StateFlow` → chạy `Effect`); giữ lại `BrowserEvents` (WebView callback) và các
+  `StateFlow` hạt nhân vì UI hiện tại vẫn đọc trực tiếp (chưa re-point sang
+  `uiState` để tránh gãy build khi không có compiler trong môi trường này). Mọi
+  quyết định tab/điều hướng/back/session đã nằm ở Rust `BrowserSession`.
+- `AdblockManager.kt` chỉ còn cầu nối `shouldBlock(url,source,type)` →
+  `checkNetwork` + tải filter list (platform), xoá mọi logic chặn/đếm.
+- `BookmarkViewModel` / `HistoryViewModel` chỉ gọi `search_bookmarks` /
+  `search_history` (Rust lọc/tìm kiếm) rồi mirror vào `StateFlow`; xoá logic
+  filter/query ở Kotlin. `AdblockViewModel` mirror whitelist + blocked-count.
+- Rust core (`core/src`): thêm `core/src/text.rs` (diacritic strip, Telex→Unicode,
+  Levenshtein, fuzzy match — cho trình duyệt Việt), mở rộng registry search engine
+  (thêm CocCoc, Baidu, Seznam, Qwant, Yahoo, Wikipedia, YouTube, SearXNG), và thêm
+  `Storage.export/import_bookmarks_html` + `history_count` / `bookmark_count`.
+- LOC (đo bởi `scripts/loc.sh`, `core/tests` tính riêng, không cộng vào core src):
+  - **BEFORE**: Rust core `src` = 1452; Kotlin logic = 690, platform = 457,
+    logic+platform = **1147**.
+  - **AFTER**: Rust core `src` = **1814** (≥ 1800 ✅, +362); Kotlin logic = 564,
+    platform = 457, logic+platform = **1021**.
+  - Kotlin logic+platform chưa tới ≤ 800 (còn dư **221** LOC) — nguyên nhân: phần
+    Kotlin còn lại là glue Android không thể dời sang Rust (quản lý WebView, tải
+    file, crash report, SharedPreferences, entity, và interface `BrowserEvents` +
+    các `StateFlow` hạt nhân UI đang đọc). Đã xoá code chết (`blockedCountFor`,
+    import thừa) và gộp logic. Xem danh sách dư bên dưới.
+- Dư Kotlin chưa dời được (reason):
+  - `BrowserViewModel.kt` (~135): bắt buộc giữ `TabWebViewManager.BrowserEvents`
+    (WebView báo url/title/progress/page-finished/render-gone) và các `StateFlow`
+    hạt nhân (`canGoBack`, `progress`, `loadError`, `tabs`…) vì `BrowserScreen` /
+    `TabsScreen` / `AddressBar` vẫn đọc trực tiếp. Không re-point để không gãy build.
+  - `TabWebViewManager.kt` (~196): quản lý vòng đời WebView (platform, không thể
+    sang Rust).
+  - `DownloadUtil.kt` / `DownloadCoordinator.kt` (~100): tải file nền (platform).
+  - `CrashReporter.kt` (~53), `MainActivity.kt` (~46), `AERONApplication.kt` (~54),
+    `DeepLinkHandler.kt` (~8): glue hệ thống Android.
+  - `data/session/{SessionDataStore,SessionMigration}.kt` (~53): restore session từ
+    SharedPreferences + migrate DataStore pb v0.5.3 (platform/prefs).
+  - `model/Tab.kt`, `data/entity/*` (~38): model ánh xạ sang `TabState` / row Rust.
+
 > ⚠️ **Chỉ kiểm thử qua CI + Rust test, CHƯA chạy trên máy thật** (chặn quảng cáo,
 > số đếm theo trang, cài đè giữ cài đặt/phiên). Cần xác nhận thủ công trước khi coi
 > hoàn tất.

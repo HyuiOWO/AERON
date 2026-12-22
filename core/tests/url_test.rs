@@ -144,7 +144,7 @@ fn pretty_host_falls_back_to_url() {
 #[test]
 fn search_engines_registry_is_complete() {
     let engines = search_engines();
-    assert_eq!(engines.len(), 8);
+    assert_eq!(engines.len(), 16);
     let ids: Vec<&str> = engines.iter().map(|e| e.id.as_str()).collect();
     for id in [
         "google",
@@ -155,6 +155,14 @@ fn search_engines_registry_is_complete() {
         "startpage",
         "mojeek",
         "yandex",
+        "qwant",
+        "seznam",
+        "baidu",
+        "coccoc",
+        "yahoo",
+        "wikipedia",
+        "youtube",
+        "searx",
     ] {
         assert!(ids.contains(&id), "missing engine {id}");
     }

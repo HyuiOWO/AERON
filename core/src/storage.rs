@@ -73,6 +73,75 @@ fn integrity_ok(conn: &Connection) -> bool {
     }
 }
 
+/// HTML-escape the five significant characters so a bookmark title or URL can be
+/// embedded safely inside an HTML attribute / text node.
+fn html_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Return the byte-offset of the earliest occurrence of any needle in `haystack`
+/// at or after `from`, or `None` if none match.
+fn find_any(haystack: &str, from: usize, needles: &[&str]) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for n in needles {
+        if let Some(p) = haystack[from..].find(n) {
+            let abs = from + p;
+            if best.is_none_or(|b| abs < b) {
+                best = Some(abs);
+            }
+        }
+    }
+    best
+}
+
+/// Extract every `HREF` attribute value from `<A ...>` anchors in `html`.
+/// Tag and attribute case is ignored for the markers (`<a` / `<A`, `href=` /
+/// `HREF=`); the extracted URL is trimmed of surrounding whitespace. Other markup
+/// is skipped, so arbitrary HTML can be passed safely.
+fn extract_href_urls(html: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut search_from = 0;
+    while let Some(open) = find_any(html, search_from, &["<a ", "<A "]) {
+        let after = open + 2; // past "<a"
+        let Some(href_idx) = find_any(html, after, &["href=", "HREF="]) else {
+            search_from = after;
+            continue;
+        };
+        let eq = href_idx + 5; // length of "href="
+        let bytes = html.as_bytes();
+        let ch = bytes.get(eq).copied().unwrap_or(b' ');
+        let (quote, start) = if ch == b'"' || ch == b'\'' {
+            (ch as char, eq + 1)
+        } else {
+            (' ', eq)
+        };
+        let rest = &html[start..];
+        let end = if quote == ' ' {
+            rest.find(|c: char| c.is_whitespace())
+                .unwrap_or(rest.len())
+        } else {
+            rest.find(quote).unwrap_or(rest.len())
+        };
+        let url = rest[..end].trim().to_string();
+        if !url.is_empty() {
+            out.push(url);
+        }
+        search_from = start + end;
+    }
+    out
+}
+
 fn open_readonly(path: &str) -> Option<Connection> {
     Connection::open(path).ok()
 }
@@ -544,6 +613,57 @@ impl Storage {
             }
         }
         out
+    }
+
+    /// Total number of history rows.
+    pub fn history_count(&self) -> i64 {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.query_row("SELECT COUNT(*) FROM history", params![], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+    }
+
+    /// Total number of saved bookmarks.
+    pub fn bookmark_count(&self) -> i64 {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.query_row("SELECT COUNT(*) FROM bookmarks", params![], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+    }
+
+    /// Export the saved bookmarks in the Netscape Bookmark File format used by
+    /// browser import/export. Each bookmark becomes an `<A HREF="...">` entry
+    /// with its title HTML-escaped; an empty document is returned when there are
+    /// no bookmarks (so the importer on the other side still parses cleanly).
+    pub fn export_bookmarks_html(&self) -> String {
+        let rows = self.query_bookmarks("");
+        if rows.is_empty() {
+            return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p></DL><p>\n".to_string();
+        }
+        let mut out = String::from("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n");
+        for row in rows {
+            out.push_str(&format!(
+                "    <DT><A HREF=\"{}\">{}</A>\n",
+                html_escape(&row.url),
+                html_escape(&row.title)
+            ));
+        }
+        out.push_str("</DL><p>\n");
+        out
+    }
+
+    /// Import Netscape-format bookmark HTML. Only `<A HREF="...">` anchors are
+    /// read; every other tag is skipped. Each unique URL is upserted (replacing
+    /// the stored title if the URL already exists). Returns the number of
+    /// bookmarks imported.
+    pub fn import_bookmarks_html(&self, html: String) -> i64 {
+        let mut count = 0i64;
+        for url in extract_href_urls(&html) {
+            if url.is_empty() {
+                continue;
+            }
+            self.add_bookmark(url.clone(), url.clone());
+            count += 1;
+        }
+        count
     }
 
     pub fn export_json(&self) -> String {
