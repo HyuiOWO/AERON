@@ -1,7 +1,5 @@
 # AERON Browser
 
-🌐 **English** · [Tiếng Việt](README.vi.md)
-
 <p align="center">
   <img src="branding/logo.png" alt="AERON logo" width="160" />
 </p>
