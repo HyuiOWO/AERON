@@ -191,12 +191,6 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      # TEMP-DIAGNOSTIC (strip before merge): Kotlin compile errors as annotations.
-      - name: TEMP-DIAGNOSTIC kotlin compile errors
-        if: failure()
-        run: |
-          grep -A 6 -E "^e: " /tmp/gradle_compile.log | head -60 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Kotlin::$esc"; done
-
       - name: Report gradle log to job summary
         if: always()
         run: |

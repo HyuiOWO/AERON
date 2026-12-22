@@ -133,12 +133,6 @@ jobs:
           done
           exit 1
 
-      # TEMP-DIAGNOSTIC (strip before merge): release build errors as annotations.
-      - name: TEMP-DIAGNOSTIC release errors
-        if: failure()
-        run: |
-          grep -E "error:|ERROR|Missing class|R8|FAILURE|What went wrong" -A 3 /tmp/gradle_release.log | head -60 | while IFS= read -r line; do esc=$(printf '%s' "$line" | sed 's/%/%25/g'); echo "::error title=Release::$esc"; done
-
       # Instrumented test APK (StartupSmokeTest) — only when the caller asks
       # (smoke-test.yml). Runs on the emulator there; the PR gate skips this.
       - name: Assemble instrumented test APK
