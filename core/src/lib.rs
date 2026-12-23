@@ -546,6 +546,7 @@ impl AdblockEngine {
             mix(&len.to_le_bytes());
             let nanos: u128 = meta
                 .as_ref()
+                .ok()
                 .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_nanos())
