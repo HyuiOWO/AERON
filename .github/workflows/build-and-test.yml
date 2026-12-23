@@ -149,6 +149,11 @@ jobs:
           exit 1
 
 
+      - name: TEMP-DIAGNOSTIC testapk dump
+        if: failure()
+        run: |
+          grep -E "^e: |error:" /tmp/gradle_testapk.log | head -40 | while IFS= read -r l; do echo "::error title=TESTAPK::$l"; done
+
       # `assembleDebug` only resolves the main compile/runtime classpath, so the
       # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
       # runs. Downloading them then, on every run, is what kept `Run unit tests`
