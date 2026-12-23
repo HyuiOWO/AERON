@@ -444,7 +444,7 @@ fn engine_cache_round_trip_and_invalidation() {
             "https://site.example/".into(),
             "script".into()
         )
-        .blocked);
+        .matched);
     assert!(fresh.load_engine_cache(cache.clone(), files.clone(), true));
     assert!(fresh
         .check_network(
@@ -452,7 +452,7 @@ fn engine_cache_round_trip_and_invalidation() {
             "https://site.example/".into(),
             "script".into()
         )
-        .blocked);
+        .matched);
 
     // Different popups flag -> hash mismatch -> refuse.
     let fresh2 = uniffi_aeron_core::AdblockEngine::new(vec![]);

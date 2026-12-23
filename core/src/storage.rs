@@ -371,6 +371,15 @@ fn decode_datastore_prefs(bytes: &[u8]) -> HashMap<String, PrefValue> {
     map
 }
 
+/// Accent-insensitive match (v0.6.1): both sides reduced to search keys
+/// (lowercase, Vietnamese diacritics stripped) before the contains check,
+/// so "tieng viet" matches "Tiếng Việt". An empty key matches everything.
+fn key_matches(key: &str, title: &str, url: &str) -> bool {
+    key.is_empty()
+        || crate::text::to_search_key(title).contains(key)
+        || crate::text::to_search_key(url).contains(key)
+}
+
 impl Storage {
     /// Open (creating if needed) the `aeron.db` database inside `db_dir`.
     ///
@@ -615,10 +624,40 @@ impl Storage {
                 out.push(e.row());
             }
         }
+        out.truncate(6);
         out
     }
 
 
+    fn query_bookmarks(&self, query: &str) -> Vec<BookmarkRow> {
+        // Same accent-insensitive Rust-side filter as [query_history] (v0.6.1).
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let rows: Vec<BookmarkRow> = match conn.prepare(
+            "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC",
+        ) {
+            Ok(mut stmt) => stmt
+                .query_map(params![], |row| {
+                    Ok(BookmarkRow {
+                        url: row.get(0)?,
+                        title: row.get(1)?,
+                        created_time: row.get(2)?,
+                    })
+                })
+                .ok()
+                .map(|r| r.filter_map(|x| x.ok()).collect())
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        if query.is_empty() {
+            return rows;
+        }
+        let key = crate::text::to_search_key(query);
+        rows.into_iter()
+            .filter(|r| key_matches(&key, &r.title, &r.url))
+            .collect()
+    }
+
+    /// Toggle a bookmark; returns the new bookmarked state (true = now saved).
     pub fn toggle_bookmark(&self, url: String, title: String) -> bool {
         if self.is_bookmarked(url.clone()) {
             self.remove_bookmark(url);
