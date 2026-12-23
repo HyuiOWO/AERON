@@ -103,8 +103,8 @@ class AdblockRealBlockTest {
 
         companion object {
             fun pageHtml(port: Int) = "<!doctype html><html><head><title>t</title></head><body>" +
-                "<img src=\"http://localhost:$port/ads/banner.gif\" alt=\"ad\">" +
-                "<script src=\"http://localhost:$port/ads/ad.js\"></script>" +
+                "<img src=\"http://127.0.0.1:$port/ads/banner.gif\" alt=\"ad\">" +
+                "<script src=\"http://127.0.0.1:$port/ads/ad.js\"></script>" +
                 "<div class=\"ad-banner\">ADBOX</div>" +
                 "<script>setTimeout(function(){var d=document.createElement('div');" +
                 "d.className='ad-banner-dyn';d.textContent='DYN';document.body.appendChild(d);},600);</script>" +
@@ -126,14 +126,14 @@ class AdblockRealBlockTest {
         val wvRef = AtomicReference<WebView>()
         try {
             server.start()
-            val url = "http://127.0.0.1:${server.port}/"
+            val url = "http://localhost:${server.port}/"
             // Engine: only the custom list carrying the test rules. The
             // app-init coroutine can apply the balanced preset over our
             // flags once (first run), so repair in a loop until the engine
             // provably blocks the /ads/ rule.
             val listsDir = File(app.filesDir, "filterlists").apply { mkdirs() }
             File(listsDir, "custom.txt").writeText(
-                "||127.0.0.1/ads/\n||localhost/ads/\n||ads.example.com/banner.gif\n" +
+                "||127.0.0.1/ads/\n||localhost/ads/\n||ads.example.com/banner.gif\n/ads/\n" +
                     "##.ad-banner\n##.ad-banner-dyn\n",
             )
             AdblockManager.bind(app, app.storage)
@@ -181,7 +181,7 @@ class AdblockRealBlockTest {
                 val ok = AtomicBoolean(false)
                 instrumentation.runOnMainSync {
                     val wv = wvRef.get()
-                    ok.set(wv.isAttachedToWindow && wv.progress >= 100 && (wv.url ?: "").startsWith("http://127.0.0.1"))
+                    ok.set(wv.isAttachedToWindow && wv.progress >= 100 && (wv.url ?: "").startsWith("http://localhost"))
                 }
                 ready = ok.get()
                 if (!ready) Thread.sleep(200)

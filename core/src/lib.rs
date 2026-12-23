@@ -490,14 +490,33 @@ impl AdblockEngine {
             return String::new();
         }
         let engine = self.engine();
-        let res = engine.url_cosmetic_resources(&url);
-        if res.generichide {
-            return String::new();
+        // adblock-rust's get_host_domain slicing can panic on IP-literal
+        // hosts (observed via UniFFI); for IP pages skip host resources.
+        let host = url
+            .split("://")
+            .nth(1)
+            .unwrap_or("")
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("")
+            .rsplit('@')
+            .next()
+            .unwrap_or("");
+        let host = host.strip_prefix('[').and_then(|h| h.split(']').next()).unwrap_or(host);
+        let host = host.split(':').next().unwrap_or(host);
+        let is_ip = host.parse::<std::net::IpAddr>().is_ok();
+        let mut exceptions: std::collections::HashSet<String> = std::collections::HashSet::new();
+        if !is_ip {
+            let res = engine.url_cosmetic_resources(&url);
+            if res.generichide {
+                return String::new();
+            }
+            exceptions = res.exceptions;
         }
         let selectors = engine.hidden_class_id_selectors(
             classes.iter().map(|s| s.as_str()),
             ids.iter().map(|s| s.as_str()),
-            &res.exceptions,
+            &exceptions,
         );
         let mut css = String::new();
         for sel in &selectors {

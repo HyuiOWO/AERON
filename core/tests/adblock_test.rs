@@ -547,6 +547,44 @@ fn cosmetic_generic_respects_exceptions_and_generichide() {
 }
 
 #[test]
+fn cosmetic_generic_works_on_ip_page() {
+    // Loopback/IP pages must not blow up url_cosmetic_resources.
+    let engine = AdblockEngine::new(vec!["##.ad-banner".to_string()]);
+    let css = engine.cosmetic_generic_css(
+        "http://127.0.0.1:8080/".to_string(),
+        vec!["ad-banner".to_string()],
+        vec![],
+    );
+    assert!(css.contains(".ad-banner"), "IP page generic CSS: {css}");
+}
+
+#[test]
+fn path_rule_matches_loopback_requests() {
+    let engine = AdblockEngine::new(vec!["/ads/".to_string()]);
+    assert!(engine
+        .check_network(
+            "http://127.0.0.1:8080/ads/banner.gif".to_string(),
+            "http://localhost:8080/".to_string(),
+            "image".to_string(),
+        )
+        .matched);
+    assert!(engine
+        .check_network(
+            "http://localhost:8080/ads/ad.js".to_string(),
+            "http://127.0.0.1:8080/".to_string(),
+            "script".to_string(),
+        )
+        .matched);
+    assert!(!engine
+        .check_network(
+            "http://127.0.0.1:8080/content/story.html".to_string(),
+            "http://localhost:8080/".to_string(),
+            "image".to_string(),
+        )
+        .matched);
+}
+
+#[test]
 fn engine_stats_counts_inspected_and_blocked() {
     let engine = AdblockEngine::new(sample_rules());
     let s0 = engine.engine_stats();
