@@ -35,6 +35,7 @@ class AERONApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.DEBUG) { android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build()); android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build()) }
         // FIRST, before anything that can fail: arm crash reporting so any
         // startup failure below is captured for the next launch.
         CrashReporter.install(this)

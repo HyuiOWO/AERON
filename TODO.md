@@ -269,6 +269,9 @@ thử máy thật; không TEMP vào main.
   không bao giờ chặn khung chính, bảng khiên theo tên miền, WorkManager cập
   nhật hằng ngày, `docs/PERF.md`. Sửa lỗi URL tùy chỉnh không được dùng.
   LOC: logic+platform 795 → 792 (≤ 796).
+- [x] HOTFIX crash chụp thumbnail sai luồng (sau PR2): debounce + snapshot
+  WebView ở main, PixelCopy ở nền, try/catch mọi bước; StrictMode debug;
+  instrumented test trong smoke. Chưa kiểm chứng trên máy thật.
 - [ ] PR3: cache engine đã biên dịch (serialize), chính sách cache WebView
   (`cache_mode_for`), ẩn danh không cache, ETag, chỉ mục gợi ý, màn hình Bộ nhớ đệm.
 - versionName chỉ bump 0.6.2 ở PR3 (release cuối chứa cả 3 PR + 2 APK).
