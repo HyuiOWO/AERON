@@ -86,10 +86,11 @@ jobs:
       - name: TEMP-DIAGNOSTIC rust
         if: failure()
         run: |
-          cargo test --no-run 2>&1 | tee /tmp/diag.log || true
+          set +e
+          cargo test --no-run 2>&1 | tee /tmp/diag.log
           grep -E "^error" -A 4 /tmp/diag.log | head -90 | while IFS= read -r l; do echo "::error title=RUSTDIAG::$l"; done
-          grep -E "^warning|^error" /tmp/clippy.log 2>/dev/null | head -25 | while IFS= read -r l; do echo "::error title=CLIPPYDIAG::$l"; done || true
-          grep -E "FAILED|panicked|failures:" -A 3 /tmp/test.log 2>/dev/null | head -40 | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done || true
+          grep -E "^warning|^error" /tmp/clippy.log 2>/dev/null | head -25 | while IFS= read -r l; do echo "::error title=CLIPPYDIAG::$l"; done
+          tail -50 /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done
       - name: Upload build timings
         if: always()
         uses: actions/upload-artifact@v4

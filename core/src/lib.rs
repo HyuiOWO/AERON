@@ -364,7 +364,9 @@ impl AdblockEngine {
             let mut converted: Vec<String> = Vec::new();
             for raw in text.lines() {
                 let line = raw.trim();
-                if line.is_empty() || line.starts_with('!') || line.starts_with('[') {
+                if line.is_empty() || line.starts_with('!') || line.starts_with('[')
+                    || (line.starts_with('#') && !line.starts_with("##") && !line.starts_with("#@#"))
+                {
                     continue;
                 }
                 if !block_popups && line.contains("$popup") {
@@ -443,8 +445,7 @@ impl AdblockEngine {
         let doms = self.blocked_domains.read().unwrap_or_else(|p| p.into_inner());
         let mut out: Vec<BlockedDomain> = doms
             .get(&h)
-            .map(|m| m.iter().map(|(d, c)| BlockedDomain { domain: d.clone(), count: *c as i64 }).collect())
-            .unwrap_or_default();
+            .map_or_default(|m| m.iter().map(|(d, c)| BlockedDomain { domain: d.clone(), count: *c as i64 }).collect());
         out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.domain.cmp(&b.domain)));
         out.truncate(50);
         out

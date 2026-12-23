@@ -130,7 +130,7 @@ fn concurrent_check_network_no_deadlock() {
 fn temp_file(name: &str, body: &str) -> String {
     let path = std::env::temp_dir().join(format!("aeron_test_{}_{}.txt", std::process::id(), name));
     std::fs::write(&path, body).expect("write temp list");
-    path.to_string_lossy().to_string()
+    path.to_string_lossy().into_owned()
 }
 
 #[test]
