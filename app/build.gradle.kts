@@ -13,7 +13,12 @@ spotless {
         targetExclude("src/main/kotlin/uniffi/**/*.kt")
         // function-naming fights @Composable idiom (AERONApp/AboutScreen/...);
         // no-wildcard-imports fights Compose layout/material3 wildcards.
-        ktlint("1.3.1") { disableRules("function-naming", "no-wildcard-imports") }
+        ktlint("1.3.1").editorConfigOverride(
+            mapOf(
+                "ktlint_standard_function-naming" to "disabled",
+                "ktlint_standard_no-wildcard-imports" to "disabled",
+            ),
+        )
     }
 }
 
