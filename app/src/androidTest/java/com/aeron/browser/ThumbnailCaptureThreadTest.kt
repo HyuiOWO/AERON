@@ -46,6 +46,7 @@ class ThumbnailCaptureThreadTest {
         override fun onPageScrolled(tabId: String, y: Int) {}
         override fun onThumbnailReady(tabId: String) {}
         override fun onRenderProcessGone(tabId: String) {}
+        override fun onPopupBlocked(tabId: String, url: String) {}
     }
 
     @Test

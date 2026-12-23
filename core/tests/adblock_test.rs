@@ -265,12 +265,17 @@ fn registry_and_presets() {
     assert_eq!(custom.url, "https://my.example/list.txt");
     let peter = lists.iter().find(|l| l.id == "peterlowe").unwrap();
     assert!(peter.hosts_format);
-    let balanced = uniffi_aeron_core::preset_list_ids("balanced".to_string());
-    assert!(balanced.contains(&"easylist".to_string()) && balanced.contains(&"abpvn".to_string()));
-    let strong = uniffi_aeron_core::preset_list_ids("strong".to_string());
-    assert!(strong.len() > balanced.len() && !strong.contains(&"custom".to_string()));
-    assert!(uniffi_aeron_core::preset_list_ids("bogus".to_string()) == balanced);
-    assert!(uniffi_aeron_core::preset_list_ids("custom".to_string()).is_empty());
+    // v0.6.3: balanced is language-aware — ABPVN only for Vietnamese locales.
+    let balanced_vi = uniffi_aeron_core::preset_list_ids("balanced".to_string(), "vi".to_string());
+    assert!(balanced_vi.contains(&"easylist".to_string()) && balanced_vi.contains(&"abpvn".to_string()));
+    let balanced_en = uniffi_aeron_core::preset_list_ids("balanced".to_string(), "en".to_string());
+    assert!(balanced_en.contains(&"easylist".to_string()) && !balanced_en.contains(&"abpvn".to_string()));
+    let balanced_vn = uniffi_aeron_core::preset_list_ids("balanced".to_string(), "vi-VN".to_string());
+    assert!(balanced_vn.contains(&"abpvn".to_string()));
+    let strong = uniffi_aeron_core::preset_list_ids("strong".to_string(), "en".to_string());
+    assert!(strong.len() > balanced_vi.len() && strong.contains(&"abpvn".to_string()) && !strong.contains(&"custom".to_string()));
+    assert!(uniffi_aeron_core::preset_list_ids("bogus".to_string(), "en".to_string()) == balanced_en);
+    assert!(uniffi_aeron_core::preset_list_ids("custom".to_string(), "vi".to_string()).is_empty());
 }
 
 #[test]
@@ -476,4 +481,152 @@ fn engine_cache_round_trip_and_invalidation() {
     ));
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ===== v0.6.3 PR2: generic cosmetic, stats, popup, offline samples =====
+
+#[test]
+fn cosmetic_generic_hides_present_class_and_id() {
+    let engine = AdblockEngine::new(vec![
+        "##.ad-banner".to_string(),
+        "##adpromo".to_string(),
+        "##.keep-me".to_string(),
+    ]);
+    let css = engine.cosmetic_generic_css(
+        "https://site.example/".to_string(),
+        vec!["ad-banner".to_string(), "content".to_string()],
+        vec!["adpromo".to_string(), "main".to_string()],
+    );
+    assert!(css.contains(".ad-banner"), "present class must hide: {css}");
+    assert!(css.contains("#adpromo"), "present id must hide: {css}");
+    assert!(!css.contains(".content"), "unruled class must stay: {css}");
+    assert!(!css.contains(".keep-me"), "absent class must not be emitted: {css}");
+    // Cosmetic master switch off -> no generic CSS either.
+    engine.set_cosmetic_enabled(false);
+    let css = engine.cosmetic_generic_css(
+        "https://site.example/".to_string(),
+        vec!["ad-banner".to_string()],
+        vec![],
+    );
+    assert!(css.is_empty(), "cosmetic off must yield empty CSS: {css}");
+}
+
+#[test]
+fn cosmetic_generic_respects_exceptions_and_generichide() {
+    // Generic exception: .ad-banner is un-hidden everywhere.
+    let engine = AdblockEngine::new(vec![
+        "##.ad-banner".to_string(),
+        "#@#.ad-banner".to_string(),
+    ]);
+    let css = engine.cosmetic_generic_css(
+        "https://site.example/".to_string(),
+        vec!["ad-banner".to_string()],
+        vec![],
+    );
+    assert!(!css.contains(".ad-banner"), "exception must win: {css}");
+
+    // $generichide for the host: no generic rules at all.
+    let engine = AdblockEngine::new(vec![
+        "##.ad-banner".to_string(),
+        "||site.example^$generichide".to_string(),
+    ]);
+    let css = engine.cosmetic_generic_css(
+        "https://site.example/page".to_string(),
+        vec!["ad-banner".to_string()],
+        vec![],
+    );
+    assert!(css.is_empty(), "generichide must suppress generic CSS: {css}");
+    // Other hosts are unaffected.
+    let css = engine.cosmetic_generic_css(
+        "https://other.example/".to_string(),
+        vec!["ad-banner".to_string()],
+        vec![],
+    );
+    assert!(css.contains(".ad-banner"), "generichide is host-scoped: {css}");
+}
+
+#[test]
+fn engine_stats_counts_inspected_and_blocked() {
+    let engine = AdblockEngine::new(sample_rules());
+    let s0 = engine.engine_stats();
+    assert_eq!(s0.inspected, 0);
+    assert_eq!(s0.blocked, 0);
+    let _ = engine.check_network(
+        "https://www.doubleclick.net/banner.js".into(),
+        "https://site.example/".into(),
+        "script".into(),
+    );
+    let _ = engine.check_network(
+        "https://site.example/app.js".into(),
+        "https://site.example/".into(),
+        "script".into(),
+    );
+    let s1 = engine.engine_stats();
+    assert_eq!(s1.inspected, 2, "both subresource checks are inspected");
+    assert!(s1.blocked >= 1, "the doubleclick request blocks: {s1:?}");
+    // Document requests never reach matching and are not inspected.
+    let _ = engine.check_network(
+        "https://www.doubleclick.net/".into(),
+        "https://site.example/".into(),
+        "document".into(),
+    );
+    assert_eq!(engine.engine_stats().inspected, 2);
+    engine.reset_stats();
+    assert_eq!(engine.engine_stats().inspected, 0);
+    assert_eq!(engine.engine_stats().blocked, 0);
+}
+
+#[test]
+fn popup_decision_gesture_and_toggle() {
+    let engine = AdblockEngine::new(vec!["||pop.example^$popup".to_string()]);
+    // Toggle on + no gesture -> blocked (popup rule or generic toggle).
+    assert!(engine.should_block_popup(
+        "https://pop.example/x".into(),
+        "https://site.example/".into(),
+        false,
+        true
+    ));
+    assert!(engine.should_block_popup(
+        "https://unrelated.example/landing".into(),
+        "https://site.example/".into(),
+        false,
+        true
+    ));
+    // User gesture -> allowed.
+    assert!(!engine.should_block_popup(
+        "https://pop.example/x".into(),
+        "https://site.example/".into(),
+        true,
+        true
+    ));
+    // Toggle off -> allowed.
+    assert!(!engine.should_block_popup(
+        "https://pop.example/x".into(),
+        "https://site.example/".into(),
+        false,
+        false
+    ));
+}
+
+#[test]
+fn offline_sample_rules_block_ads_not_content() {
+    // Trimmed sample mirroring real EasyList/ABPVN rule shapes (always runs,
+    // no network) — the live counterpart is core/tests/live_lists_test.rs.
+    let engine = AdblockEngine::new(vec![
+        "||pagead2.googlesyndication.com^".to_string(),
+        "||doubleclick.net^".to_string(),
+        "||listnhacai88.com^*.gif$image".to_string(),
+        "/ads/*.gif".to_string(),
+    ]);
+    let blocked = |url: &str, ty: &str| {
+        engine
+            .check_network(url.into(), "https://example.com/".into(), ty.into())
+            .matched
+    };
+    assert!(blocked("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", "script"));
+    assert!(blocked("https://www.doubleclick.net/doubleclick.js", "script"));
+    assert!(blocked("https://listnhacai88.com/banner.gif", "image"));
+    assert!(blocked("https://example.com/ads/promo.gif", "image"));
+    assert!(!blocked("https://developer.android.com/js/main.js", "script"));
+    assert!(!blocked("https://www.wikipedia.org/static/js/main.js", "script"));
 }

@@ -44,6 +44,9 @@ fun AdblockSettingsScreen(
     val trackers by adblockVm.trackersOn.collectAsStateWithLifecycle()
     val popups by adblockVm.popupsOn.collectAsStateWithLifecycle()
     val filterUrl by adblockVm.filterListUrl.collectAsStateWithLifecycle()
+    val engineStats by adblockVm.engineStats.collectAsStateWithLifecycle()
+    val engineDiag by adblockVm.engineDiag.collectAsStateWithLifecycle()
+    val filterTest by adblockVm.filterTest.collectAsStateWithLifecycle()
     var urlText by remember(filterUrl) { mutableStateOf(filterUrl) }
 
     Scaffold(
@@ -64,6 +67,14 @@ fun AdblockSettingsScreen(
         InfoRow("Trạng thái", if (isReady) "Đang hoạt động" else "Chưa sẵn sàng")
         InfoRow("Yêu cầu đã chặn", blocked.toString())
         TextButton(onClick = adblockVm::resetStats) { Text("Đặt lại thống kê") }
+        Spacer(Modifier.height(8.dp))
+        Text("Chẩn đoán", style = MaterialTheme.typography.titleMedium)
+        InfoRow("Yêu cầu đã kiểm tra", engineStats.inspected.toString())
+        InfoRow("Nguồn engine", engineDiag.ifEmpty { "—" })
+        Button(onClick = adblockVm::runFilterTest) { Text("Kiểm tra bộ lọc") }
+        for ((sampleUrl, sampleBlocked) in filterTest) {
+            Text(if (sampleBlocked) "Chặn: $sampleUrl" else "Không chặn: $sampleUrl", style = MaterialTheme.typography.bodySmall, color = if (sampleBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
 
         Spacer(Modifier.height(8.dp))
         Text("Mức độ chặn", style = MaterialTheme.typography.titleMedium)

@@ -33,7 +33,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     val currentTabId = mutableStateOf(session.selectedTabId()); private var suggestionJob: kotlinx.coroutines.Job? = null
     val canGoBack = mutableStateOf(false); val canGoForward = mutableStateOf(false)
     val progress = mutableStateOf(0); val isLoading = mutableStateOf(false)
-    val loadError = mutableStateOf<String?>(null); val webViewGeneration = mutableStateOf(0L)
+    val loadError = mutableStateOf<String?>(null); val webViewGeneration = mutableStateOf(0L); val popupBlockedUrl = mutableStateOf("")
     val addressCompact = mutableStateOf(false); val closedCount = mutableStateOf(0); val sortMode = mutableStateOf("recent"); val displayHost = mutableStateOf(""); val focusAddressBar = mutableStateOf(0)
     val isReady = mutableStateOf(false)
 
@@ -141,7 +141,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
 
     override fun onError(tabId: String) = applyUpdate(session.dispatch(Action.LoadError(tabId)))
 
-    override fun onRenderProcessGone(tabId: String) = applyUpdate(session.dispatch(Action.RenderGone(tabId)))
+    override fun onRenderProcessGone(tabId: String) = applyUpdate(session.dispatch(Action.RenderGone(tabId))); override fun onPopupBlocked(tabId: String, url: String) { if (tabId == currentTabId.value) popupBlockedUrl.value = url }; fun allowPopupOnce() { tabManager.allowPopupOnce(currentTabId.value) }; fun dismissPopup() { popupBlockedUrl.value = "" }
 
     override fun onPageScrolled(tabId: String, y: Int) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y))); override fun onThumbnailReady(tabId: String) { thumbTick.value += 1 }
 }
