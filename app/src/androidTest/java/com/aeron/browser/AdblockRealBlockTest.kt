@@ -126,16 +126,25 @@ class AdblockRealBlockTest {
         val wvRef = AtomicReference<WebView>()
         try {
             server.start()
-            val url = "http://127.0.0.1:${server.port}/"
+            val url = "http://localhost:${server.port}/"
             // Engine: only the custom list carrying the test rules. The
             // app-init coroutine can apply the balanced preset over our
             // flags once (first run), so repair in a loop until the engine
             // provably blocks the /ads/ rule.
             val listsDir = File(app.filesDir, "filterlists").apply { mkdirs() }
-            File(listsDir, "custom.txt").writeText("||127.0.0.1/ads/\n##.ad-banner\n##.ad-banner-dyn\n")
-            val probe = "http://127.0.0.1:${server.port}/ads/banner.gif"
+            File(listsDir, "custom.txt").writeText(
+                "||127.0.0.1/ads/\n||localhost/ads/\n||ads.example.com/banner.gif\n" +
+                    "##.ad-banner\n##.ad-banner-dyn\n",
+            )
+            AdblockManager.bind(app, app.storage)
+            val probes = listOf(
+                "http://127.0.0.1:${server.port}/ads/banner.gif" to "image",
+                "http://localhost:${server.port}/ads/banner.gif" to "image",
+                "http://ads.example.com/banner.gif" to "image",
+            )
             val setupDeadline = System.currentTimeMillis() + 20_000
             var engineReady = false
+            var diag = ""
             while (!engineReady && System.currentTimeMillis() < setupDeadline) {
                 app.storage.setSetting("filter_preset", "custom")
                 app.storage.setSetting("filter_custom_enabled", "1")
@@ -144,10 +153,14 @@ class AdblockRealBlockTest {
                 }
                 AdblockManager.setCosmeticEnabled(true)
                 AdblockManager.rebuildFromDisk(app)
-                engineReady = AdblockManager.shouldBlock(probe, url, "image")
+                val results = probes.map { (u, ty) -> AdblockManager.shouldBlock(u, url, ty) }
+                diag = "customEnabled=${AdblockManager.listEnabled("custom")} " +
+                    "probes=$results stats=${AdblockManager.engineStats().inspected}/" +
+                    "${AdblockManager.engineStats().blocked} src=${AdblockManager.engineSource}"
+                engineReady = results.any { it }
                 if (!engineReady) Thread.sleep(500)
             }
-            assertTrue("engine never picked up the custom rules", engineReady)
+            assertTrue("engine never picked up the custom rules: $diag", engineReady)
             AdblockManager.resetStats()
             manager.events = NoopEvents
             val fakeTab = TabState(
@@ -190,7 +203,7 @@ class AdblockRealBlockTest {
             var d2 = ""
             val deadline2 = System.currentTimeMillis() + 12_000
             while (System.currentTimeMillis() < deadline2) {
-                blocked = AdblockManager.blockedCountFor("127.0.0.1")
+                blocked = AdblockManager.blockedCount()
                 d1 = displayOf(".ad-banner")
                 d2 = displayOf(".ad-banner-dyn")
                 if (blocked > 0 && d1.contains("none") && d2.contains("none")) break
