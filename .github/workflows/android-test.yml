@@ -115,7 +115,7 @@ jobs:
       - name: TEMP-DIAGNOSTIC rust test dump
         if: failure()
         run: |
-          grep -nE "FAILED|panicked at|^failures:|assertion" /tmp/test.log | head -40 | while IFS= read -r l; do echo "::error title=RUSTTEST::$l"; done
+          grep -nE "panicked at" -A 3 /tmp/test.log | head -50 | while IFS= read -r l; do echo "::error title=RUSTTEST::$l"; done
 
   android-compile:
     name: Android compile check
