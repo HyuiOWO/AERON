@@ -200,34 +200,22 @@ jobs:
           set +e
           curl -sSLO https://github.com/ktlint/ktlint/releases/download/1.3.1/ktlint
           chmod +x ktlint
-          ./ktlint -F --relative "app/src/main/kotlin/**/*.kt" "app/src/test/**/*.kt" "app/src/androidTest/**/*.kt" > /tmp/ktlint.log 2>&1
-          echo "ktlint exit=$?"
-          grep -E "ktlint\(standard|lint error" /tmp/ktlint.log | head -30 | while IFS= read -r l; do echo "::error title=SPOT::$l"; done
-          python3 - <<'PYEOF'
-          import glob
-          for f in sorted(glob.glob('app/src/main/kotlin/**/*.kt', recursive=True) + glob.glob('app/src/androidTest/**/*.kt', recursive=True)):
-              for i, l in enumerate(open(f, encoding='utf-8').read().splitlines(), 1):
-                  if len(l) > 120:
-                      print(f"::error title=LONG::{f}:{i} ({len(l)}): {l.strip()[:130]}")
-          PYEOF
-          echo "::error title=GITSTAT::heartbeat before git steps"
+          ./ktlint -F --relative "app/src/main/kotlin/com/aeron/browser/**/*.kt" "app/src/androidTest/**/*.kt" > /tmp/ktlint.log 2>&1
+          echo "::error title=SPOT::ktlint exit=$?"
+          grep -E "ktlint\(standard|lint error" /tmp/ktlint.log | head -20 | while IFS= read -r l; do echo "::error title=SPOT::$l"; done
           rm -rf app/src/main/kotlin/uniffi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src .editorconfig
           echo "::error title=GITSTAT::git add exit=$?"
           git diff --cached --stat > /tmp/diffstat.log 2>&1
-          tail -3 /tmp/diffstat.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
-          if git diff --cached --quiet; then
-            echo "::error title=GITSTAT::no formatting changes"
-          else
-            git commit -m "style: ktlint formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
-            echo "::error title=GITSTAT::commit exit=$?"
-            tail -3 /tmp/commit.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
-            git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
-            echo "::error title=GITSTAT::push exit=$?"
-            cat /tmp/push.log | while IFS= read -r l; do echo "::error title=PUSH::$l"; done
-          fi
+          tail -2 /tmp/diffstat.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
+          git commit -m "style: ktlint formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
+          echo "::error title=GITSTAT::commit exit=$?"
+          tail -3 /tmp/commit.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
+          git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
+          echo "::error title=GITSTAT::push exit=$?"
+          cat /tmp/push.log | while IFS= read -r l; do echo "::error title=PUSH::$l"; done
 
       - name: Report gradle log to job summary
         if: always()
