@@ -56,7 +56,7 @@ class ThemeContrastTest {
     }
 
     private fun capture(
-        instrumentation: androidx.test.platform.app.Instrumentation,
+        instrumentation: android.app.Instrumentation,
         composeView: ComposeView,
         dark: Boolean,
         content: @Composable () -> Unit,
