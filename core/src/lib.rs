@@ -513,11 +513,14 @@ impl AdblockEngine {
             }
             exceptions = res.exceptions;
         }
-        let selectors = engine.hidden_class_id_selectors(
+        let mut selectors = engine.hidden_class_id_selectors(
             classes.iter().map(|s| s.as_str()),
             ids.iter().map(|s| s.as_str()),
             &exceptions,
         );
+        // Stable CSS across calls: identical text makes the Kotlin-side
+        // apply step a no-op (avoids style-mutation feedback loops).
+        selectors.sort();
         let mut css = String::new();
         for sel in &selectors {
             css.push_str(sel);

@@ -228,7 +228,7 @@ class AdblockRealBlockTest {
                 blocked > 0,
             )
             assertTrue(".ad-banner not hidden, display=$d1", d1.contains("none"))
-            assertTrue(".ad-banner-dyn (added later) not hidden, display=$d2", d2.contains("none"))
+            assertTrue(".ad-banner-dyn (added later) not hidden, display=$d2 style=${styleTxt.get()}", d2.contains("none"))
         } finally {
             manager.events = realEvents
             instrumentation.runOnMainSync {

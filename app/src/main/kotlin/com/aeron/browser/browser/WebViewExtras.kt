@@ -113,7 +113,7 @@ internal class CosmeticInjector(
                 "try{obs=new MutationObserver(schedule);" +
                 "if(document.documentElement)obs.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}" +
                 "document.addEventListener('DOMContentLoaded',function(){setTimeout(collect,50);});" +
-                "setTimeout(collect,300);})();"
+                "setTimeout(collect,300);setTimeout(collect,900);setTimeout(collect,2200);})();"
     }
 }
 
