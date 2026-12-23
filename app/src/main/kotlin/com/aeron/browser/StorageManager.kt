@@ -7,7 +7,7 @@ import uniffi.aeron_core.StorageException
 import java.io.File
 
 /**
- * Android-side façade over the Rust [Storage] object. Acts as a singleton
+ * Android-side facade over the Rust [Storage] object. Acts as a singleton
  * object factory, mirroring the pattern the old `storage` global used.
  *
  * The Rust [Storage] is built once from the app's databases directory — the

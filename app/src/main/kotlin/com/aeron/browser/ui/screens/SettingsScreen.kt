@@ -77,7 +77,7 @@ fun SettingsScreen(
                 .padding(innerPadding)
                 .padding(16.dp),
         ) {
-            SectionTitle("Chặn quảng cáo")
+            SectionTitle(stringResource(R.string.settings_adblock_section))
             SwitchRow(
                 label = stringResource(R.string.enable_adblock),
                 checked = adblockEnabled,
@@ -89,14 +89,14 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.appearance_search))
             ClickableRow(themeRowLabel(themeMode)) { showTheme = true }
-            ClickableRow("Công cụ tìm kiếm: ${searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId}") { showEngine = true }
+            ClickableRow(stringResource(R.string.settings_search_engine_row, searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId)) { showEngine = true }
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
             ClickableRow(stringResource(R.string.history)) { nav.safeNavigate(Screen.History.route) }
             ClickableRow(stringResource(R.string.bookmarks)) { nav.safeNavigate(Screen.Bookmarks.route) }
             ClickableRow(stringResource(R.string.downloads)) { nav.safeNavigate(Screen.Downloads.route) }
-            ClickableRow("Bộ nhớ đệm (Cache)") { nav.safeNavigate(Screen.Cache.route) }
+            ClickableRow(stringResource(R.string.cache_title)) { nav.safeNavigate(Screen.Cache.route) }
             Spacer8()
 
             SectionTitle(stringResource(R.string.about_aeron))
@@ -225,7 +225,7 @@ private fun SingleChoiceDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Đóng") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
 }
 

@@ -213,6 +213,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  i18n:
+    name: i18n parity & hardcoded-Vietnamese guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check EN/VI resource parity, placeholders, Kotlin diacritics
+        run: python3 scripts/check_i18n.py
+
   loc:
     name: LOC report & Kotlin-logic budget guard
     runs-on: ubuntu-latest

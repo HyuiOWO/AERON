@@ -69,27 +69,25 @@ fun AboutScreen(
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.size(96.dp),
             )
-            Text("AERON Browser", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
             Text(
-                "AERON là trình duyệt Android mã nguồn mở, nhẹ, nhanh và ưu tiên quyền riêng tư. " +
-                    "Cốt lõi chặn quảng cáo được viết bằng Rust (adblock-rust của Brave) và kết nối với " +
-                    "Android qua UniFFI. Giao diện sử dụng Jetpack Compose và Android System WebView.",
+                stringResource(R.string.about_body),
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            Text("Tính năng cốt lõi:", style = MaterialTheme.typography.titleMedium)
-            Text("• Chặn quảng cáo & tracker tích hợp sẵn")
-            Text("• Nhiều tab, lịch sử và dấu trang (SQLite)")
-            Text("• Giao diện Sáng / Tối / Tối (AMOLED)")
-            Text("• Không yêu cầu đăng nhập, không thu thập dữ liệu")
+            Text(stringResource(R.string.about_features_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.about_feature_adblock))
+            Text(stringResource(R.string.about_feature_tabs))
+            Text(stringResource(R.string.about_feature_theme))
+            Text(stringResource(R.string.about_feature_privacy))
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-            Text("Giấy phép: MPL-2.0", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodyMedium)
 
             Button(onClick = { browserVm.navigate("https://github.com/HyuiOWO/AERON") }) {
                 Text(stringResource(R.string.open_source))

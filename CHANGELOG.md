@@ -73,6 +73,34 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   cáo trong video YouTube và request Service Worker; quảng cáo cùng tên
   miền với trang chỉ ẩn được bằng lọc giao diện.
 
+### PR 3 — Đa ngôn ngữ: tiếng Anh mặc định, tiếng Việt theo hệ thống
+- **Tài nguyên tách theo ngôn ngữ:** `res/values/strings.xml` là tiếng Anh
+  (mặc định), `res/values-vi/strings.xml` là tiếng Việt; ứng dụng theo
+  ngôn ngữ hệ thống (ngôn ngữ khác rơi về tiếng Anh). Thêm
+  `res/xml/locales_config.xml` (en, vi) + `android:localeConfig` để
+  Android 13+ có lựa chọn ngôn ngữ riêng cho ứng dụng trong Cài đặt hệ
+  thống. Không có công tắc chuyển ngôn ngữ trong ứng dụng.
+- **Mọi chuỗi viết cứng trong Kotlin đều chuyển sang tài nguyên:** các màn
+  hình About, AdblockSettings, Browser (kể cả banner popup PR2), Cache,
+  Downloads, Home, Settings, Whitelist; Toast cảnh báo cơ sở dữ liệu dự
+  phòng ở AERONApplication; toàn bộ contentDescription. Số đếm quy tắc
+  danh sách lọc dùng `<plurals>` (rule/rules). Ngày tháng dùng
+  DateFormat theo Locale hệ thống, số dùng NumberFormat theo Locale,
+  cỡ cache đổi từ Locale.US sang Locale mặc định.
+- **Rust không còn trả chuỗi hiển thị:** tên danh sách lọc trong registry
+  đã bỏ dấu tiếng Việt; Kotlin hiển thị tên theo id qua
+  `list_name_<id>` (fallback tên gốc Rust). Lỗi tải danh sách lưu dưới
+  dạng mã (`NO_URL`, `EMPTY_BODY`, `HTTP_404`, `NETWORK_ERROR`, `missing`,
+  `empty`) và được dịch ở tầng hiển thị. Bộ máy tìm kiếm tiếng Việt và
+  tìm kiếm không dấu giữ nguyên cho mọi ngôn ngữ.
+- **CI kiểm tra i18n:** job mới chạy `scripts/check_i18n.py` — parity khóa
+  giữa values và values-vi (cả `strings` lẫn `plurals`), khớp placeholder
+  theo từng khóa, và cấm dấu tiếng Việt trong phần code của
+  `app/src/main/kotlin` (comment được miễn). Thêm instrumented test
+  `LocaleResourceTest` phân giải chuỗi thật dưới cấu hình en/vi.
+- README ghi chú ứng dụng có tiếng Anh + tiếng Việt theo hệ thống
+  (README chỉ giữ tiếng Anh).
+
 ## [0.6.2] — 2026-12-22 — Mở màn hình tab tức thì + bản release tối ưu (đang triển khai theo 3 PR)
 
 ### PR 1 — Sửa độ trễ khi mở màn hình tab

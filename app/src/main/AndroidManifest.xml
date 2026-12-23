@@ -16,6 +16,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AERON"
         android:usesCleartextTraffic="true"
+        android:localeConfig="@xml/locales_config"
         android:hardwareAccelerated="true"
         tools:targetApi="34">
 

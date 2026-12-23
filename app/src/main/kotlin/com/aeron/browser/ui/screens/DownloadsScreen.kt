@@ -53,8 +53,7 @@ fun DownloadsScreen(nav: NavHostController) {
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                "AERON sử dụng trình quản lý tải xuống của hệ thống Android. " +
-                    "Các tệp được lưu vào thư mục Tải xuống và hiển thị trong thông báo.",
+                stringResource(R.string.downloads_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -68,7 +67,7 @@ fun DownloadsScreen(nav: NavHostController) {
                     )
                 }
             }) {
-                Text("Mở thư mục Tải xuống")
+                Text(stringResource(R.string.downloads_open_folder))
             }
         }
     }

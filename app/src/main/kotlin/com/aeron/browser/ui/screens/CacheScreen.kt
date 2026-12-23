@@ -44,7 +44,7 @@ private fun fmtSize(bytes: Long): String {
     while (v >= 1024 && i < units.lastIndex) {
         v /= 1024; i++
     }
-    return String.format(Locale.US, "%.1f %s", v, units[i])
+    return String.format(Locale.getDefault(), "%.1f %s", v, units[i])
 }
 
 private data class CacheSizes(
@@ -89,7 +89,7 @@ fun CacheScreen(nav: NavHostController) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Bộ nhớ đệm (Cache)") },
+                title = { Text(stringResource(R.string.cache_title)) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -107,21 +107,22 @@ fun CacheScreen(nav: NavHostController) {
         ) {
             item {
                 Text(
-                    "Dung lượng: ${fmtSize(sizes.total)} " +
-                        "(ảnh xem trước ${fmtSize(sizes.previews)}, favicon ${fmtSize(sizes.favicons)}, " +
-                        "danh sách lọc ${fmtSize(sizes.filterLists)}, bộ lọc đã biên dịch ${fmtSize(sizes.engineCache)}, " +
-                        "cơ sở dữ liệu ${fmtSize(sizes.database)})",
+                    stringResource(
+                        R.string.cache_sizes,
+                        fmtSize(sizes.total), fmtSize(sizes.previews), fmtSize(sizes.favicons),
+                        fmtSize(sizes.filterLists), fmtSize(sizes.engineCache), fmtSize(sizes.database),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "Xóa bộ nhớ đệm không xóa lịch sử, dấu trang, cài đặt hay cookie.",
+                    stringResource(R.string.cache_clear_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cho phép mở trang đã lưu khi offline", Modifier.weight(1f))
+                    Text(stringResource(R.string.cache_allow_saved), Modifier.weight(1f))
                     Switch(
                         checked = allowSaved,
                         onCheckedChange = {
@@ -133,7 +134,7 @@ fun CacheScreen(nav: NavHostController) {
                 }
             }
             item {
-                Text("Giới hạn bộ nhớ đệm", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.cache_limit), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(100L, 250L, 500L).forEach { mb ->
                         FilterChip(
@@ -143,12 +144,12 @@ fun CacheScreen(nav: NavHostController) {
                                 CacheManager.setMaxCacheMb(app.storage, mb)
                                 refreshTick++
                             },
-                            label = { Text("$mb MB") },
+                            label = { Text(stringResource(R.string.cache_mb, mb)) },
                         )
                     }
                 }
                 Text(
-                    "Áp dụng cho ảnh xem trước tab (tối đa 30 MB); bộ nhớ đệm web do hệ thống quản lý.",
+                    stringResource(R.string.cache_limit_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -157,7 +158,7 @@ fun CacheScreen(nav: NavHostController) {
                 Button(onClick = {
                     app.tabManager.allWebViews().forEach { runCatching { it.clearCache(true) } }
                     refreshTick++
-                }) { Text("Xóa cache web") }
+                }) { Text(stringResource(R.string.cache_clear_web)) }
             }
             item {
                 Button(onClick = {
@@ -166,7 +167,7 @@ fun CacheScreen(nav: NavHostController) {
                         CacheManager.clearDir(CacheManager.faviconsDir(context))
                         refreshTick++
                     }.start()
-                }) { Text("Xóa ảnh xem trước & favicon") }
+                }) { Text(stringResource(R.string.cache_clear_previews)) }
             }
             item {
                 Button(onClick = {
@@ -177,7 +178,7 @@ fun CacheScreen(nav: NavHostController) {
                         runCatching { File(context.cacheDir, "engine.cache").delete() }
                         refreshTick++
                     }.start()
-                }) { Text("Xóa tất cả cache") }
+                }) { Text(stringResource(R.string.cache_clear_all)) }
             }
         }
     }
