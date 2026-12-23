@@ -115,8 +115,6 @@ jobs:
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -193,34 +191,8 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      - name: TEMP-DIAGNOSTIC spotlessApply + push formatted commit
-        if: always()
-        continue-on-error: true
-        run: |
-          set +e
-          gradle :app:spotlessApply --no-daemon > /tmp/spotapply.log 2>&1
-          echo "::error title=TEMPAPPLY::spotlessApply exit=$?"
-          grep -A 20 "What went wrong" /tmp/spotapply.log | head -25 | while IFS= read -r l; do echo "::error title=TEMPAPPLY::$l"; done
-          rm -rf app/src/main/kotlin/uniffi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src .editorconfig
-          git fetch origin "${{ github.head_ref }}"
-          git reset --soft "origin/${{ github.head_ref }}"
-          git commit -m "style: spotlessApply formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
-          echo "::error title=TEMPAPPLY::commit exit=$?"
-          tail -2 /tmp/commit.log | while IFS= read -r l; do echo "::error title=TEMPAPPLY::$l"; done
-          git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
-          echo "::error title=TEMPAPPLY::push exit=$?"
-          cat /tmp/push.log | while IFS= read -r l; do echo "::error title=TEMPAPPLY::$l"; done
-
       - name: Spotless check (ktlint, 120 cols)
-        run: |
-          set +e
-          gradle :app:spotlessCheck --no-daemon > /tmp/spotcheck.log 2>&1
-          rc=$?
-          grep -A 45 "What went wrong" /tmp/spotcheck.log | head -50 | while IFS= read -r l; do echo "::error title=SPOTCHECK::$l"; done
-          exit $rc
+        run: gradle :app:spotlessCheck --no-daemon
 
       - name: Report gradle log to job summary
         if: always()
