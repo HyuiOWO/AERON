@@ -195,17 +195,24 @@ jobs:
 
       - name: TEMP-DIAGNOSTIC spotlessApply + push formatted commit
         if: always()
+        continue-on-error: true
         run: |
-          gradle :app:spotlessApply --no-daemon 2>&1 | tail -5
+          set +e
+          gradle :app:spotlessApply --no-daemon > /tmp/spot.log 2>&1
+          echo "spotlessApply exit=$?"
+          tail -30 /tmp/spot.log | while IFS= read -r l; do echo "::error title=SPOT::$l"; done
           rm -rf app/src/main/kotlin/uniffi
           if git diff --quiet -- app/src build.gradle.kts app/build.gradle.kts .editorconfig; then
-            echo "sources already formatted"
+            echo "::error title=SPOT::sources already formatted (no diff)"
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add app/src build.gradle.kts app/build.gradle.kts .editorconfig
-            git commit -m "style: spotlessApply formatting (automated, v0.6.3 PR4)"
-            git push origin "HEAD:${{ github.head_ref }}"
+            git commit -m "style: spotlessApply formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
+            echo "commit exit=$?"; cat /tmp/commit.log
+            git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
+            echo "push exit=$?"; cat /tmp/push.log
+            cat /tmp/push.log | while IFS= read -r l; do echo "::error title=PUSH::$l"; done
           fi
 
       - name: Report gradle log to job summary
