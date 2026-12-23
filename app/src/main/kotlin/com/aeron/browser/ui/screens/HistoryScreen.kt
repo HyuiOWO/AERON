@@ -19,11 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
-import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.performSafePop
-import uniffi.aeron_core.prettyHost
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
+import uniffi.aeron_core.prettyHost
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,14 +85,22 @@ fun HistoryScreen(
                                 .clickable {
                                     browserVm.navigate(h.url)
                                     nav.performSafePop()
-                                }
-                                .padding(12.dp),
+                                }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(h.title.ifBlank { prettyHost(h.url) }, style = MaterialTheme.typography.bodyLarge)
-                                Text(h.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                Text(formatTime(h.visitTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    h.url,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    formatTime(h.visitTime),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             IconButton(onClick = { historyVm.delete(h.id) }) {
                                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
@@ -106,5 +113,4 @@ fun HistoryScreen(
     }
 }
 
-private fun formatTime(ts: Long): String =
-    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(ts))
+private fun formatTime(ts: Long): String = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(ts))

@@ -25,12 +25,12 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class StartupSmokeTest {
-
     @Test
     fun mainActivityColdStartsWithoutCrashing() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val activity = InstrumentationRegistry.getInstrumentation().startActivitySync(intent)
         val app = activity.application as AERONApplication
         assertNotNull("storage must be initialized", app.storage)

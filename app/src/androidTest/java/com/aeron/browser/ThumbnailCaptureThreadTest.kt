@@ -35,18 +35,47 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @RunWith(AndroidJUnit4::class)
 class ThumbnailCaptureThreadTest {
-
     private object NoopEvents : TabWebViewManager.BrowserEvents {
-        override fun onPageStarted(tabId: String, url: String) {}
-        override fun onUrlChanged(tabId: String, url: String) {}
-        override fun onTitleChanged(tabId: String, title: String) {}
-        override fun onProgress(tabId: String, progress: Int) {}
-        override fun onPageFinished(tabId: String, url: String) {}
+        override fun onPageStarted(
+            tabId: String,
+            url: String,
+        ) {}
+
+        override fun onUrlChanged(
+            tabId: String,
+            url: String,
+        ) {}
+
+        override fun onTitleChanged(
+            tabId: String,
+            title: String,
+        ) {}
+
+        override fun onProgress(
+            tabId: String,
+            progress: Int,
+        ) {}
+
+        override fun onPageFinished(
+            tabId: String,
+            url: String,
+        ) {}
+
         override fun onError(tabId: String) {}
-        override fun onPageScrolled(tabId: String, y: Int) {}
+
+        override fun onPageScrolled(
+            tabId: String,
+            y: Int,
+        ) {}
+
         override fun onThumbnailReady(tabId: String) {}
+
         override fun onRenderProcessGone(tabId: String) {}
-        override fun onPopupBlocked(tabId: String, url: String) {}
+
+        override fun onPopupBlocked(
+            tabId: String,
+            url: String,
+        ) {}
     }
 
     @Test
@@ -67,13 +96,23 @@ class ThumbnailCaptureThreadTest {
             Thread.sleep(1_000) // let first composition wire the real VM events
             // Keep the fake tab out of the ViewModel/Rust session entirely.
             manager.events = NoopEvents
-            val html = "<!doctype html><html><body style=\"margin:0;background:#145da0\">" +
-                "<h1 style=\"color:#ffffff\">hotfix</h1><p>thumbnail thread regression</p></body></html>"
-            val dataUrl = "data:text/html;base64," + Base64.encodeToString(html.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            val fakeTab = TabState(
-                id = tabId, url = "", title = "", isIncognito = false, onHome = false,
-                pinned = false, groupId = "", thumbKey = thumbKey, lastActiveMs = 0,
-            )
+            val html =
+                "<!doctype html><html><body style=\"margin:0;background:#145da0\">" +
+                    "<h1 style=\"color:#ffffff\">hotfix</h1><p>thumbnail thread regression</p></body></html>"
+            val dataUrl =
+                "data:text/html;base64," + Base64.encodeToString(html.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            val fakeTab =
+                TabState(
+                    id = tabId,
+                    url = "",
+                    title = "",
+                    isIncognito = false,
+                    onHome = false,
+                    pinned = false,
+                    groupId = "",
+                    thumbKey = thumbKey,
+                    lastActiveMs = 0,
+                )
             instrumentation.runOnMainSync {
                 val wv = manager.getOrCreate(fakeTab)
                 wvRef.set(wv)
@@ -85,7 +124,12 @@ class ThumbnailCaptureThreadTest {
             var ready = false
             while (!ready && System.currentTimeMillis() < deadline) {
                 val ok = AtomicBoolean(false)
-                instrumentation.runOnMainSync { val wv = wvRef.get(); ok.set(wv.isAttachedToWindow && wv.width > 0 && wv.progress >= 100) }
+                instrumentation.runOnMainSync {
+                    val wv = wvRef.get()
+                    ok.set(
+                        wv.isAttachedToWindow && wv.width > 0 && wv.progress >= 100,
+                    )
+                }
                 ready = ok.get()
                 if (!ready) Thread.sleep(200)
             }
@@ -97,7 +141,11 @@ class ThumbnailCaptureThreadTest {
             // touching the activity + WebView on the main thread.
             Thread.sleep(3_500)
             val alive = AtomicBoolean(false)
-            instrumentation.runOnMainSync { alive.set(!activity.isFinishing && !activity.isDestroyed && wvRef.get().progress >= 0) }
+            instrumentation.runOnMainSync {
+                alive.set(
+                    !activity.isFinishing && !activity.isDestroyed && wvRef.get().progress >= 0,
+                )
+            }
             assertTrue("process/activity died during debounced capture", alive.get())
             // Best-effort file landing: PixelCopy can fail transiently on
             // emulators (window not drawn yet), so re-issue the capture a
@@ -114,7 +162,10 @@ class ThumbnailCaptureThreadTest {
             if (thumb.exists()) {
                 assertTrue("thumbnail file is empty", thumb.length() > 0)
             } else {
-                Log.w("ThumbnailCaptureThreadTest", "PixelCopy did not land a thumbnail on this device; capture skipped without crashing (acceptable)")
+                Log.w(
+                    "ThumbnailCaptureThreadTest",
+                    "PixelCopy did not land a thumbnail on this device; capture skipped without crashing (acceptable)",
+                )
             }
         } finally {
             manager.events = realEvents

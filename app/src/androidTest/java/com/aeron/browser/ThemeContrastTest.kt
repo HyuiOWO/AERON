@@ -44,7 +44,6 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @RunWith(AndroidJUnit4::class)
 class ThemeContrastTest {
-
     private fun findComposeView(root: View): ComposeView? {
         if (root is ComposeView) return root
         if (root is ViewGroup) {
@@ -72,7 +71,10 @@ class ThemeContrastTest {
                     ) {
                         val contentColor = LocalContentColor.current
                         val bg = MaterialTheme.colorScheme.background
-                        SideEffect { captured.set(contentColor to bg); latch.countDown() }
+                        SideEffect {
+                            captured.set(contentColor to bg)
+                            latch.countDown()
+                        }
                         content()
                     }
                 }
@@ -82,7 +84,10 @@ class ThemeContrastTest {
         return captured.get() ?: throw AssertionError("no color captured")
     }
 
-    private fun ratio(a: Color, b: Color): Double {
+    private fun ratio(
+        a: Color,
+        b: Color,
+    ): Double {
         val l1 = a.luminance().toDouble()
         val l2 = b.luminance().toDouble()
         val hi = maxOf(l1, l2)
@@ -98,15 +103,17 @@ class ThemeContrastTest {
         val activity = instrumentation.startActivitySync(intent)
         try {
             Thread.sleep(1_500) // let first composition settle
-            val composeView = findComposeView(activity.window.decorView)
-                ?: throw AssertionError("ComposeView not found in MainActivity")
+            val composeView =
+                findComposeView(activity.window.decorView)
+                    ?: throw AssertionError("ComposeView not found in MainActivity")
             val app = activity.application as AERONApplication
             val storageVm = StorageViewModel(app)
-            val routes: List<Pair<String, @Composable () -> Unit>> = listOf(
-                "adblock" to { AdblockSettingsScreen(rememberNavController(), storageVm, true) {} },
-                "whitelist" to { WhitelistScreen(rememberNavController(), storageVm) },
-                "downloads" to { DownloadsScreen(rememberNavController()) },
-            )
+            val routes: List<Pair<String, @Composable () -> Unit>> =
+                listOf(
+                    "adblock" to { AdblockSettingsScreen(rememberNavController(), storageVm, true) {} },
+                    "whitelist" to { WhitelistScreen(rememberNavController(), storageVm) },
+                    "downloads" to { DownloadsScreen(rememberNavController()) },
+                )
             for (dark in listOf(false, true)) {
                 for ((name, route) in routes) {
                     val (content, bg) = capture(instrumentation, composeView, dark, route)

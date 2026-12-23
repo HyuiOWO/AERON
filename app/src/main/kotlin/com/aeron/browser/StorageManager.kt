@@ -21,7 +21,6 @@ import java.io.File
  * retries in a fallback directory so the app can still open.
  */
 object StorageManager {
-
     private const val TAG = "StorageManager"
 
     @Volatile private var instance: Storage? = null
@@ -45,15 +44,16 @@ object StorageManager {
      * create it here too so the path is guaranteed usable.
      */
     fun databaseDir(context: Context): File {
-        val dir = context.getDatabasePath("aeron.db").parentFile
-            ?: File(context.filesDir, "databases")
+        val dir =
+            context.getDatabasePath("aeron.db").parentFile
+                ?: File(context.filesDir, "databases")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
 
     /** Lazily build (once) the [Storage] backed by `dbDir/aeron.db`. */
-    fun get(dbDir: String): Storage {
-        return instance ?: synchronized(this) {
+    fun get(dbDir: String): Storage =
+        instance ?: synchronized(this) {
             instance ?: try {
                 Storage(dbDir).also { instance = it }
             } catch (e: StorageException) {
@@ -65,7 +65,6 @@ object StorageManager {
                 )
             }
         }
-    }
 
     /**
      * Open the primary database at [dbDir]; if that fails for ANY reason
@@ -74,7 +73,10 @@ object StorageManager {
      * database instead of crashing. Sets [usingFallback] when the fallback
      * path is taken. Throws only when the fallback also fails.
      */
-    fun getOrFallback(dbDir: String, fallbackDir: String): Storage {
+    fun getOrFallback(
+        dbDir: String,
+        fallbackDir: String,
+    ): Storage {
         instance?.let { return it }
         try {
             return get(dbDir)

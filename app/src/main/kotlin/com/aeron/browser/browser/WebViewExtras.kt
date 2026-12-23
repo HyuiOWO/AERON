@@ -36,9 +36,14 @@ internal class CosmeticInjector(
 ) {
     private val webViews = ConcurrentHashMap<String, WebView>()
 
-    private inner class Bridge(private val tabId: String) {
+    private inner class Bridge(
+        private val tabId: String,
+    ) {
         @JavascriptInterface
-        fun onClasses(classes: String, ids: String) {
+        fun onClasses(
+            classes: String,
+            ids: String,
+        ) {
             try {
                 onPageClasses(tabId, classes, ids)
             } catch (t: Throwable) {
@@ -50,7 +55,10 @@ internal class CosmeticInjector(
     fun bridge(tabId: String): Any = Bridge(tabId)
 
     /** Main-thread entry (WebViewClient.onPageStarted). */
-    fun attach(tabId: String, wv: WebView) {
+    fun attach(
+        tabId: String,
+        wv: WebView,
+    ) {
         try {
             webViews[tabId] = wv
             if (!AdblockManager.cosmeticEnabledNow()) return
@@ -66,7 +74,11 @@ internal class CosmeticInjector(
         webViews.remove(tabId)
     }
 
-    private fun onPageClasses(tabId: String, classes: String, ids: String) {
+    private fun onPageClasses(
+        tabId: String,
+        classes: String,
+        ids: String,
+    ) {
         // JavaBridge background thread: Rust + string work only; applying
         // the style is posted back to the main thread.
         try {
@@ -144,25 +156,31 @@ internal object PopupGuard {
         return try {
             val popup = WebView(context)
             popup.settings.javaScriptEnabled = true
-            popup.webViewClient = object : WebViewClient() {
-                override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
-                    val target = url ?: ""
-                    try {
-                        val allowedOnce = allowOnceTabs.remove(tabId)
-                        val blocked = !allowedOnce &&
-                            AdblockManager.shouldBlockPopup(target, parent.url ?: "", isUserGesture)
-                        runCatching { v.destroy() }
-                        if (blocked) {
-                            onBlocked(target)
-                        } else if (target.isNotBlank()) {
-                            parent.loadUrl(target)
+            popup.webViewClient =
+                object : WebViewClient() {
+                    override fun onPageStarted(
+                        v: WebView,
+                        url: String?,
+                        favicon: Bitmap?,
+                    ) {
+                        val target = url ?: ""
+                        try {
+                            val allowedOnce = allowOnceTabs.remove(tabId)
+                            val blocked =
+                                !allowedOnce &&
+                                    AdblockManager.shouldBlockPopup(target, parent.url ?: "", isUserGesture)
+                            runCatching { v.destroy() }
+                            if (blocked) {
+                                onBlocked(target)
+                            } else if (target.isNotBlank()) {
+                                parent.loadUrl(target)
+                            }
+                        } catch (t: Throwable) {
+                            Log.e(TAG, "popup start failed", t)
+                            runCatching { v.destroy() }
                         }
-                    } catch (t: Throwable) {
-                        Log.e(TAG, "popup start failed", t)
-                        runCatching { v.destroy() }
                     }
                 }
-            }
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
             transport.webView = popup
             resultMsg.sendToTarget()

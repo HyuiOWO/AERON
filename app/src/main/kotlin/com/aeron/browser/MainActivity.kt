@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -13,16 +12,17 @@ import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.ui.AERONApp
 
 class MainActivity : ComponentActivity() {
-
     // Storage permission is only needed on API < 29; the result resumes a
     // pending download via the DownloadCoordinator.
-    private val storagePermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted -> DownloadCoordinator.onStoragePermissionResult(granted) }
+    private val storagePermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted -> DownloadCoordinator.onStoragePermissionResult(granted) }
 
-    private val postNotificationsLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { /* notification permission is best-effort; ignore the outcome */ }
+    private val postNotificationsLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { /* notification permission is best-effort; ignore the outcome */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

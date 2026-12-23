@@ -17,19 +17,68 @@ object FilterListDownloader {
 
     internal var storage: Storage? = null
 
-    fun downloadInto(app: Context, id: String, url: String): String {
+    fun downloadInto(
+        app: Context,
+        id: String,
+        url: String,
+    ): String {
         val st = storage
-        if (url.isBlank()) { st?.setSetting("filter_${id}_error", "NO_URL"); return "error" }
-        val f = FilterListRegistry.file(app, id); var err: Throwable? = null
-        for (a in 0..2) { try {
-                val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 15_000; instanceFollowRedirects = true; st?.getSetting("filter_${id}_etag")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("If-None-Match", it) }; st?.getSetting("filter_${id}_lastmod")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("If-Modified-Since", it) } }
-                val code = c.responseCode; if (code == HttpURLConnection.HTTP_NOT_MODIFIED) { st?.setSetting("filter_${id}_updated", System.currentTimeMillis().toString()); return "not-modified" }
-                if (code != 200) { st?.setSetting("filter_${id}_error", "HTTP_$code"); return "error" }
-                val bytes = c.inputStream.readBytes(); if (bytes.isEmpty()) { st?.setSetting("filter_${id}_error", "EMPTY_BODY"); return "error" }
-                c.getHeaderField("ETag")?.let { st?.setSetting("filter_${id}_etag", it) }; c.getHeaderField("Last-Modified")?.let { st?.setSetting("filter_${id}_lastmod", it) }
-                val tmp = File(f.parentFile, "$id.txt.tmp"); tmp.writeBytes(bytes); if (!tmp.renameTo(f)) tmp.copyTo(f, overwrite = true)
-                st?.setSetting("filter_${id}_updated", System.currentTimeMillis().toString()); st?.setSetting("filter_${id}_error", ""); return "ok"
-            } catch (e: Throwable) { err = e; if (a < 2) Thread.sleep(1_000L shl a) } }
-        Log.e(TAG, "download $id failed", err); st?.setSetting("filter_${id}_error", "NETWORK_ERROR"); return "error"
+        if (url.isBlank()) {
+            st?.setSetting("filter_${id}_error", "NO_URL")
+            return "error"
+        }
+        val f = FilterListRegistry.file(app, id)
+        var err: Throwable? = null
+        for (a in 0..2) {
+            try {
+                val c =
+                    (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout =
+                            15_000
+                        instanceFollowRedirects = true
+                        st
+                            ?.getSetting(
+                                "filter_${id}_etag",
+                            )?.takeIf { it.isNotBlank() }
+                            ?.let { setRequestProperty("If-None-Match", it) }
+                        st
+                            ?.getSetting(
+                                "filter_${id}_lastmod",
+                            )?.takeIf { it.isNotBlank() }
+                            ?.let { setRequestProperty("If-Modified-Since", it) }
+                    }
+                val code = c.responseCode
+                if (code ==
+                    HttpURLConnection.HTTP_NOT_MODIFIED
+                ) {
+                    st?.setSetting("filter_${id}_updated", System.currentTimeMillis().toString())
+                    return "not-modified"
+                }
+                if (code != 200) {
+                    st?.setSetting("filter_${id}_error", "HTTP_$code")
+                    return "error"
+                }
+                val bytes = c.inputStream.readBytes()
+                if (bytes.isEmpty()) {
+                    st?.setSetting("filter_${id}_error", "EMPTY_BODY")
+                    return "error"
+                }
+                c.getHeaderField("ETag")?.let { st?.setSetting("filter_${id}_etag", it) }
+                c.getHeaderField("Last-Modified")?.let { st?.setSetting("filter_${id}_lastmod", it) }
+                val tmp = File(f.parentFile, "$id.txt.tmp")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(f)) tmp.copyTo(f, overwrite = true)
+                st?.setSetting("filter_${id}_updated", System.currentTimeMillis().toString())
+                st?.setSetting("filter_${id}_error", "")
+                return "ok"
+            } catch (e: Throwable) {
+                err = e
+                if (a < 2) Thread.sleep(1_000L shl a)
+            }
+        }
+        Log.e(TAG, "download $id failed", err)
+        st?.setSetting("filter_${id}_error", "NETWORK_ERROR")
+        return "error"
     }
 }

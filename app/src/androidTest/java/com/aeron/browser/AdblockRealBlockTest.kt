@@ -37,24 +37,54 @@ import kotlin.concurrent.thread
  */
 @RunWith(AndroidJUnit4::class)
 class AdblockRealBlockTest {
-
     private object NoopEvents : TabWebViewManager.BrowserEvents {
-        override fun onPageStarted(tabId: String, url: String) {}
-        override fun onUrlChanged(tabId: String, url: String) {}
-        override fun onTitleChanged(tabId: String, title: String) {}
-        override fun onProgress(tabId: String, progress: Int) {}
-        override fun onPageFinished(tabId: String, url: String) {}
+        override fun onPageStarted(
+            tabId: String,
+            url: String,
+        ) {}
+
+        override fun onUrlChanged(
+            tabId: String,
+            url: String,
+        ) {}
+
+        override fun onTitleChanged(
+            tabId: String,
+            title: String,
+        ) {}
+
+        override fun onProgress(
+            tabId: String,
+            progress: Int,
+        ) {}
+
+        override fun onPageFinished(
+            tabId: String,
+            url: String,
+        ) {}
+
         override fun onError(tabId: String) {}
-        override fun onPageScrolled(tabId: String, y: Int) {}
+
+        override fun onPageScrolled(
+            tabId: String,
+            y: Int,
+        ) {}
+
         override fun onThumbnailReady(tabId: String) {}
+
         override fun onRenderProcessGone(tabId: String) {}
-        override fun onPopupBlocked(tabId: String, url: String) {}
+
+        override fun onPopupBlocked(
+            tabId: String,
+            url: String,
+        ) {}
     }
 
     /** Minimal loopback HTTP server: canned page + /ads/ assets. */
     private class LocalServer {
         private val socket = ServerSocket(0)
         val port: Int get() = socket.localPort
+
         @Volatile var running = true
         private val gif = Base64.decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", Base64.DEFAULT)
 
@@ -81,15 +111,22 @@ class AdblockRealBlockTest {
                         if (line.isEmpty()) break
                     }
                     val path = requestLine.split(' ').getOrNull(1) ?: "/"
-                    val (type, body, code) = when {
-                        path.startsWith("/ads/banner.gif") -> Triple("image/gif", gif, 200)
-                        path.startsWith("/ads/ad.js") -> Triple("application/javascript", "window.__aeronAd=1;".toByteArray(), 200)
-                        path == "/" || path.startsWith("/index") -> Triple("text/html", pageHtml(port).toByteArray(), 200)
-                        else -> Triple("text/plain", "nf".toByteArray(), 404)
-                    }
-                    val head = (
-                        "HTTP/1.1 $code OK\r\nContent-Type: $type\r\n" +
-                            "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                    val (type, body, code) =
+                        when {
+                            path.startsWith("/ads/banner.gif") -> Triple("image/gif", gif, 200)
+                            path.startsWith(
+                                "/ads/ad.js",
+                            ) -> Triple("application/javascript", "window.__aeronAd=1;".toByteArray(), 200)
+                            path == "/" ||
+                                path.startsWith(
+                                    "/index",
+                                ) -> Triple("text/html", pageHtml(port).toByteArray(), 200)
+                            else -> Triple("text/plain", "nf".toByteArray(), 404)
+                        }
+                    val head =
+                        (
+                            "HTTP/1.1 $code OK\r\nContent-Type: $type\r\n" +
+                                "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
                         ).toByteArray()
                     s.getOutputStream().write(head + body)
                     s.getOutputStream().flush()
@@ -105,13 +142,14 @@ class AdblockRealBlockTest {
         }
 
         companion object {
-            fun pageHtml(port: Int) = "<!doctype html><html><head><title>t</title></head><body>" +
-                "<img src=\"http://127.0.0.1:$port/ads/banner.gif\" alt=\"ad\">" +
-                "<script src=\"http://127.0.0.1:$port/ads/ad.js\"></script>" +
-                "<div class=\"ad-banner\">ADBOX</div>" +
-                "<script>setTimeout(function(){var d=document.createElement('div');" +
-                "d.className='ad-banner-dyn';d.textContent='DYN';document.body.appendChild(d);},600);</script>" +
-                "</body></html>"
+            fun pageHtml(port: Int) =
+                "<!doctype html><html><head><title>t</title></head><body>" +
+                    "<img src=\"http://127.0.0.1:$port/ads/banner.gif\" alt=\"ad\">" +
+                    "<script src=\"http://127.0.0.1:$port/ads/ad.js\"></script>" +
+                    "<div class=\"ad-banner\">ADBOX</div>" +
+                    "<script>setTimeout(function(){var d=document.createElement('div');" +
+                    "d.className='ad-banner-dyn';d.textContent='DYN';document.body.appendChild(d);},600);</script>" +
+                    "</body></html>"
         }
     }
 
@@ -148,11 +186,12 @@ class AdblockRealBlockTest {
                 Thread.sleep(200)
             }
             Thread.sleep(1_500)
-            val probes = listOf(
-                "http://127.0.0.1:${server.port}/ads/banner.gif" to "image",
-                "http://localhost:${server.port}/ads/banner.gif" to "image",
-                "http://ads.example.com/banner.gif" to "image",
-            )
+            val probes =
+                listOf(
+                    "http://127.0.0.1:${server.port}/ads/banner.gif" to "image",
+                    "http://localhost:${server.port}/ads/banner.gif" to "image",
+                    "http://ads.example.com/banner.gif" to "image",
+                )
             val setupDeadline = System.currentTimeMillis() + 20_000
             var engineReady = false
             var diag = ""
@@ -174,10 +213,18 @@ class AdblockRealBlockTest {
             assertTrue("engine never picked up the custom rules: $diag", engineReady)
             AdblockManager.resetStats()
             manager.events = NoopEvents
-            val fakeTab = TabState(
-                id = tabId, url = "", title = "", isIncognito = false, onHome = false,
-                pinned = false, groupId = "", thumbKey = "", lastActiveMs = 0,
-            )
+            val fakeTab =
+                TabState(
+                    id = tabId,
+                    url = "",
+                    title = "",
+                    isIncognito = false,
+                    onHome = false,
+                    pinned = false,
+                    groupId = "",
+                    thumbKey = "",
+                    lastActiveMs = 0,
+                )
             instrumentation.runOnMainSync {
                 val wv = manager.getOrCreate(fakeTab)
                 wvRef.set(wv)
@@ -205,7 +252,10 @@ class AdblockRealBlockTest {
                 instrumentation.runOnMainSync {
                     wvRef.get().evaluateJavascript(
                         "var e=document.querySelector('$selector'); e ? getComputedStyle(e).display : 'missing'",
-                    ) { v -> out.set(v); latch.countDown() }
+                    ) { v ->
+                        out.set(v)
+                        latch.countDown()
+                    }
                 }
                 if (!latch.await(5, TimeUnit.SECONDS)) fail("evaluateJavascript timed out for $selector")
                 return out.get() ?: "null"
@@ -232,7 +282,10 @@ class AdblockRealBlockTest {
                 wvRef.get().evaluateJavascript(
                     "(function(){var s=document.getElementById('aeron-cosmetic-generic');" +
                         "return (window.__aeronCos||'noflag')+'|'+(s?s.textContent:'no-style');})()",
-                ) { v -> styleTxt.set(v); latch2.countDown() }
+                ) { v ->
+                    styleTxt.set(v)
+                    latch2.countDown()
+                }
             }
             latch2.await(5, TimeUnit.SECONDS)
             assertTrue(
@@ -242,7 +295,10 @@ class AdblockRealBlockTest {
                 blocked > 0,
             )
             assertTrue(".ad-banner not hidden, display=$d1", d1.contains("none"))
-            assertTrue(".ad-banner-dyn (added later) not hidden, display=$d2 style=${styleTxt.get()}", d2.contains("none"))
+            assertTrue(
+                ".ad-banner-dyn (added later) not hidden, display=$d2 style=${styleTxt.get()}",
+                d2.contains("none"),
+            )
         } finally {
             manager.events = realEvents
             instrumentation.runOnMainSync {

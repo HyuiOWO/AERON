@@ -18,7 +18,6 @@ import java.util.Locale
  */
 @RunWith(AndroidJUnit4::class)
 class LocaleResourceTest {
-
     private fun localized(locale: Locale): Context {
         val base = ApplicationProvider.getApplicationContext<Context>()
         val config = Configuration(base.resources.configuration)

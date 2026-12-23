@@ -21,76 +21,147 @@ import java.io.File
 // behind dispatch(Action); this class only forwards events, mirrors UiState
 // into Compose snapshot state, persists the session file on IO, and executes
 // the returned Effects on the WebView. Tab metadata is Rust TabState directly.
-class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewManager.BrowserEvents {
-
+class BrowserViewModel(
+    app: Application,
+) : AndroidViewModel(app),
+    TabWebViewManager.BrowserEvents {
     private val storage = (app as AERONApplication).storage
     private val session = BrowserSession()
     private val sessionFile = File(app.filesDir, "aeron_session.json")
 
     val tabs: SnapshotStateList<TabState> = mutableStateListOf()
-    val tabGroups: SnapshotStateList<TabGroup> = mutableStateListOf(); val suggestions: SnapshotStateList<SuggestionRow> = mutableStateListOf(); val tabSections: SnapshotStateList<TabSection> = mutableStateListOf(); val thumbTick = mutableStateOf(0)
+    val tabGroups: SnapshotStateList<TabGroup> = mutableStateListOf()
+    val suggestions: SnapshotStateList<SuggestionRow> = mutableStateListOf()
+    val tabSections: SnapshotStateList<TabSection> = mutableStateListOf()
+    val thumbTick = mutableStateOf(0)
     val uiState: MutableStateFlow<UiState> = MutableStateFlow(pullUiState())
-    val currentTabId = mutableStateOf(session.selectedTabId()); private var suggestionJob: kotlinx.coroutines.Job? = null
-    val canGoBack = mutableStateOf(false); val canGoForward = mutableStateOf(false)
-    val progress = mutableStateOf(0); val isLoading = mutableStateOf(false)
-    val loadError = mutableStateOf<String?>(null); val webViewGeneration = mutableStateOf(0L); val popupBlockedUrl = mutableStateOf("")
-    val addressCompact = mutableStateOf(false); val closedCount = mutableStateOf(0); val sortMode = mutableStateOf("recent"); val displayHost = mutableStateOf(""); val focusAddressBar = mutableStateOf(0)
+    val currentTabId = mutableStateOf(session.selectedTabId())
+    private var suggestionJob: kotlinx.coroutines.Job? = null
+    val canGoBack = mutableStateOf(false)
+    val canGoForward = mutableStateOf(false)
+    val progress = mutableStateOf(0)
+    val isLoading = mutableStateOf(false)
+    val loadError = mutableStateOf<String?>(null)
+    val webViewGeneration = mutableStateOf(0L)
+    val popupBlockedUrl = mutableStateOf("")
+    val addressCompact = mutableStateOf(false)
+    val closedCount = mutableStateOf(0)
+    val sortMode = mutableStateOf("recent")
+    val displayHost = mutableStateOf("")
+    val focusAddressBar = mutableStateOf(0)
     val isReady = mutableStateOf(false)
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
     private val tabManager get() = getApplication<AERONApplication>().tabManager
 
     init {
-        tabManager.events = this; tabManager.foregroundThumb = { currentTab?.takeIf { it.thumbKey.isNotEmpty() }?.let { it.id to it.thumbKey } }
+        tabManager.events = this
+        tabManager.foregroundThumb =
+            { currentTab?.takeIf { it.thumbKey.isNotEmpty() }?.let { it.id to it.thumbKey } }
         session.setStorage(storage) // Rust writes history on PageFinished.
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { if (sessionFile.exists()) session.restore(sessionFile.readText()) }
             withContext(Dispatchers.Main) {
-                uiState.value = pullUiState(); currentTabId.value = session.selectedTabId()
-                syncTabs(session.tabs()); canGoBack.value = session.canGoBackActive()
-                tabGroups.addAll(uiState.value.groups); tabSections.addAll(uiState.value.tabSections); closedCount.value = uiState.value.closedCount
-                sortMode.value = uiState.value.sortMode; displayHost.value = uiState.value.displayHost; isReady.value = true
+                uiState.value = pullUiState()
+                currentTabId.value = session.selectedTabId()
+                syncTabs(session.tabs())
+                canGoBack.value = session.canGoBackActive()
+                tabGroups.addAll(uiState.value.groups)
+                tabSections.addAll(uiState.value.tabSections)
+                closedCount.value =
+                    uiState.value.closedCount
+                sortMode.value = uiState.value.sortMode
+                displayHost.value = uiState.value.displayHost
+                isReady.value =
+                    true
             }
         }
     }
 
     // Snapshot for init/post-restore; load fields are Rust-side defaults at
     // both moments (live values arrive via dispatch Updates in applyUpdate).
-    private fun pullUiState(): UiState = UiState(
-        session.tabs(), session.selectedTabId(), session.onHome(), session.displayUrl(),
-        session.addressExpanded(), session.addressText(), session.canGoBackActive(), 0, false, "", false, 0,
-        session.closedCount(), session.sortMode(), session.groups(), session.addressCompact(), session.displayHost(), session.tabSections())
+    private fun pullUiState(): UiState =
+        UiState(
+            session.tabs(),
+            session.selectedTabId(),
+            session.onHome(),
+            session.displayUrl(),
+            session.addressExpanded(),
+            session.addressText(),
+            session.canGoBackActive(),
+            0,
+            false,
+            "",
+            false,
+            0,
+            session.closedCount(),
+            session.sortMode(),
+            session.groups(),
+            session.addressCompact(),
+            session.displayHost(),
+            session.tabSections(),
+        )
 
     private fun syncTabs(list: List<TabState>) {
         val map = list.associateBy { it.id }
         tabs.removeAll { it.id !in map }
         for (ts in map.values) {
             val i = tabs.indexOfFirst { it.id == ts.id }
-            if (i >= 0) { if (tabs[i] != ts) tabs[i] = ts } else tabs.add(ts) }
+            if (i >= 0) {
+                if (tabs[i] != ts) tabs[i] = ts
+            } else {
+                tabs.add(ts)
+            }
+        }
     }
 
     private fun applyUpdate(u: Update) {
         val s = u.state
         uiState.value = s
         currentTabId.value = s.selectedTabId
-        canGoBack.value = s.canGoBack; canGoForward.value = s.canGoForward; loadError.value = s.loadError.takeIf { it.isNotEmpty() }
-        progress.value = s.progress; isLoading.value = s.isLoading; webViewGeneration.value = s.generation
-        closedCount.value = s.closedCount; sortMode.value = s.sortMode; addressCompact.value = s.addressCompact; displayHost.value = s.displayHost
-        tabGroups.clear(); tabGroups.addAll(s.groups); tabSections.clear(); tabSections.addAll(s.tabSections); syncTabs(s.tabs)
-        for (e in u.effects) when (e) {
-            is Effect.LoadUrl -> currentTab?.let { tabManager.load(it, e.url) }
-            is Effect.GoBack -> tabManager.goBack(currentTabId.value)
-            is Effect.GoForward -> tabManager.goForward(currentTabId.value)
-            is Effect.Reload -> tabManager.reload(currentTabId.value)
-            is Effect.Stop -> tabManager.stopLoading(currentTabId.value)
-            is Effect.CaptureThumbnail -> tabManager.captureThumbnail(e.id, e.thumbKey)
-            is Effect.ScheduleCapture -> tabManager.scheduleCapture(e.id, e.thumbKey)
-            is Effect.FocusAddressBar -> focusAddressBar.value += 1
+        canGoBack.value = s.canGoBack
+        canGoForward.value = s.canGoForward
+        loadError.value =
+            s.loadError.takeIf { it.isNotEmpty() }
+        progress.value = s.progress
+        isLoading.value = s.isLoading
+        webViewGeneration.value = s.generation
+        closedCount.value = s.closedCount
+        sortMode.value = s.sortMode
+        addressCompact.value = s.addressCompact
+        displayHost.value =
+            s.displayHost
+        tabGroups.clear()
+        tabGroups.addAll(s.groups)
+        tabSections.clear()
+        tabSections.addAll(s.tabSections)
+        syncTabs(s.tabs)
+        for (e in u.effects) {
+            when (e) {
+                is Effect.LoadUrl -> currentTab?.let { tabManager.load(it, e.url) }
+                is Effect.GoBack -> tabManager.goBack(currentTabId.value)
+                is Effect.GoForward -> tabManager.goForward(currentTabId.value)
+                is Effect.Reload -> tabManager.reload(currentTabId.value)
+                is Effect.Stop -> tabManager.stopLoading(currentTabId.value)
+                is Effect.CaptureThumbnail -> tabManager.captureThumbnail(e.id, e.thumbKey)
+                is Effect.ScheduleCapture -> tabManager.scheduleCapture(e.id, e.thumbKey)
+                is Effect.FocusAddressBar -> focusAddressBar.value += 1
+            }
         }
     }
 
-    private fun persistSession() = viewModelScope.launch(Dispatchers.IO) {
-        runCatching { if (session.tabs().any { !it.isIncognito }) sessionFile.writeText(session.save()) else sessionFile.delete() } }
+    private fun persistSession() =
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (session.tabs().any { !it.isIncognito }) {
+                    sessionFile.writeText(
+                        session.save(),
+                    )
+                } else {
+                    sessionFile.delete()
+                }
+            }
+        }
 
     fun newTab(incognito: Boolean = false) =
         applyUpdate(session.dispatch(Action.NewTab(incognito))).also { persistSession() }
@@ -98,50 +169,194 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     fun selectTab(id: String) {
         if (currentTabId.value != id) tabManager.pause(currentTabId.value)
         applyUpdate(session.dispatch(Action.SwitchTab(id)))
-        tabManager.resume(id); persistSession()
+        tabManager.resume(id)
+        persistSession()
     }
 
     fun closeTab(id: String) =
-        applyUpdate(session.dispatch(Action.CloseTab(id))).also { tabManager.destroy(id); persistSession() }
+        applyUpdate(session.dispatch(Action.CloseTab(id))).also {
+            tabManager.destroy(id)
+            persistSession()
+        }
 
-    fun navigate(input: String) = applyUpdate(
-        session.dispatch(Action.Navigate(input, storage.getSetting("search_engine") ?: "google")),
-    ).also { persistSession() }
+    fun navigate(input: String) =
+        applyUpdate(
+            session.dispatch(Action.Navigate(input, storage.getSetting("search_engine") ?: "google")),
+        ).also { persistSession() }
 
     fun goHome() = applyUpdate(session.dispatch(Action.GoHome)).also { persistSession() }
+
     fun goBack() = applyUpdate(session.dispatch(Action.Back))
+
     fun goForward() = applyUpdate(session.dispatch(Action.Forward))
-    fun reload() = applyUpdate(session.dispatch(Action.Reload)); fun reloadWithoutBlocking() { currentTab?.url?.takeIf { it.isNotBlank() }?.let { AdblockManager.bypassPage(it) }; reload() }
-    private fun currentHost(): String? = currentTab?.url?.takeIf { it.isNotBlank() }?.let { it.substringAfter("://").substringBefore('/').substringBefore(':') }; fun blockedCountForCurrent(): Long = currentHost()?.let { AdblockManager.blockedCountFor(it) } ?: 0L; fun blockedDomainsForCurrent(): List<Pair<String, Long>> = currentHost()?.let { AdblockManager.blockedDomainsFor(it) } ?: emptyList()
-    fun disableSiteBlocking() { currentHost()?.let { AdblockManager.addWhitelist(it) }; reload() }
+
+    fun reload() = applyUpdate(session.dispatch(Action.Reload))
+
+    fun reloadWithoutBlocking() {
+        currentTab?.url?.takeIf { it.isNotBlank() }?.let { AdblockManager.bypassPage(it) }
+        reload()
+    }
+
+    private fun currentHost(): String? =
+        currentTab
+            ?.url
+            ?.takeIf {
+                it.isNotBlank()
+            }?.let { it.substringAfter("://").substringBefore('/').substringBefore(':') }
+
+    fun blockedCountForCurrent(): Long = currentHost()?.let { AdblockManager.blockedCountFor(it) } ?: 0L
+
+    fun blockedDomainsForCurrent(): List<Pair<String, Long>> =
+        currentHost()?.let { AdblockManager.blockedDomainsFor(it) } ?: emptyList()
+
+    fun disableSiteBlocking() {
+        currentHost()?.let { AdblockManager.addWhitelist(it) }
+        reload()
+    }
+
     fun stop() = applyUpdate(session.dispatch(Action.Stop))
+
     fun clearLoadError() = applyUpdate(session.dispatch(Action.ClearLoadError))
 
     // v0.6.0 tab organization: pure forwards; Rust decides order/pins/groups.
-    fun togglePin(id: String) = applyUpdate(session.dispatch(Action.TogglePin(id))).also { persistSession() }; fun closeOthers(id: String) = applyUpdate(session.dispatch(Action.CloseOthers(id))).also { persistSession() }
-    fun closeAllTabs() = applyUpdate(session.dispatch(Action.CloseAll)).also { persistSession() }; fun restoreClosedTab() = applyUpdate(session.dispatch(Action.RestoreClosedTab)).also { persistSession() }
-    fun sortTabs(mode: String) = applyUpdate(session.dispatch(Action.SortTabs(mode))).also { persistSession() }; fun moveTab(id: String, toIndex: Int) = applyUpdate(session.dispatch(Action.MoveTab(id, toIndex))).also { persistSession() }
-    fun assignTabGroup(id: String, groupId: String) = applyUpdate(session.dispatch(Action.AssignTabGroup(id, groupId))).also { persistSession() }; fun deleteTabGroup(groupId: String) = applyUpdate(session.dispatch(Action.DeleteTabGroup(groupId))).also { persistSession() }
-    fun newTabGroup(name: String): String = applyUpdate(session.dispatch(Action.NewTabGroup(name))).let { session.groups().lastOrNull()?.id ?: "" }
-    fun closeBlankTabs() { val before = tabs.map { it.id }.toSet(); applyUpdate(session.dispatch(Action.CloseBlankTabs)); before.forEach { id -> if (tabs.none { it.id == id }) tabManager.destroy(id) }; persistSession() }
-    fun addressQuery(query: String) { suggestionJob?.cancel(); suggestionJob = viewModelScope.launch { kotlinx.coroutines.delay(120); val r = withContext(Dispatchers.IO) { storage.suggestions(query) }; suggestions.clear(); suggestions.addAll(r) } }
+    fun togglePin(id: String) = applyUpdate(session.dispatch(Action.TogglePin(id))).also { persistSession() }
 
-    fun handleSystemBack(): Boolean { val tab = currentTab ?: return false; return when (session.decideBackAction(false)) { BackAction.GO_BACK -> { tabManager.goBack(tab.id); true }; BackAction.GO_HOME -> { goHome(); true }; else -> false } }
+    fun closeOthers(id: String) = applyUpdate(session.dispatch(Action.CloseOthers(id))).also { persistSession() }
+
+    fun closeAllTabs() = applyUpdate(session.dispatch(Action.CloseAll)).also { persistSession() }
+
+    fun restoreClosedTab() = applyUpdate(session.dispatch(Action.RestoreClosedTab)).also { persistSession() }
+
+    fun sortTabs(mode: String) = applyUpdate(session.dispatch(Action.SortTabs(mode))).also { persistSession() }
+
+    fun moveTab(
+        id: String,
+        toIndex: Int,
+    ) = applyUpdate(session.dispatch(Action.MoveTab(id, toIndex))).also {
+        persistSession()
+    }
+
+    fun assignTabGroup(
+        id: String,
+        groupId: String,
+    ) = applyUpdate(session.dispatch(Action.AssignTabGroup(id, groupId))).also {
+        persistSession()
+    }
+
+    fun deleteTabGroup(groupId: String) =
+        applyUpdate(session.dispatch(Action.DeleteTabGroup(groupId))).also {
+            persistSession()
+        }
+
+    fun newTabGroup(name: String): String =
+        applyUpdate(session.dispatch(Action.NewTabGroup(name))).let {
+            session.groups().lastOrNull()?.id
+                ?: ""
+        }
+
+    fun closeBlankTabs() {
+        val before = tabs.map { it.id }.toSet()
+        applyUpdate(session.dispatch(Action.CloseBlankTabs))
+        before.forEach { id ->
+            if (tabs.none {
+                    it.id ==
+                        id
+                }
+            ) {
+                tabManager.destroy(id)
+            }
+        }
+        persistSession()
+    }
+
+    fun addressQuery(query: String) {
+        suggestionJob?.cancel()
+        suggestionJob =
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(120)
+                val r = withContext(Dispatchers.IO) { storage.suggestions(query) }
+                suggestions.clear()
+                suggestions.addAll(r)
+            }
+    }
+
+    fun handleSystemBack(): Boolean {
+        val tab =
+            currentTab ?: return false
+        return when (session.decideBackAction(false)) {
+            BackAction.GO_BACK -> {
+                tabManager.goBack(tab.id)
+                true
+            }
+            BackAction.GO_HOME -> {
+                goHome()
+                true
+            }
+            else -> false
+        }
+    }
 
     // --- TabWebViewManager.BrowserEvents: forward only, Rust decides ---
-    override fun onPageStarted(tabId: String, url: String) = applyUpdate(session.dispatch(Action.PageStarted(tabId, url)))
+    override fun onPageStarted(
+        tabId: String,
+        url: String,
+    ) = applyUpdate(session.dispatch(Action.PageStarted(tabId, url)))
 
-    override fun onUrlChanged(tabId: String, url: String) = applyUpdate(session.dispatch(Action.UrlChanged(tabId, url, tabManager.canGoBack(tabId), tabManager.canGoForward(tabId))))
+    override fun onUrlChanged(
+        tabId: String,
+        url: String,
+    ) = applyUpdate(
+        session.dispatch(
+            Action.UrlChanged(tabId, url, tabManager.canGoBack(tabId), tabManager.canGoForward(tabId)),
+        ),
+    )
 
-    override fun onTitleChanged(tabId: String, title: String) = applyUpdate(session.dispatch(Action.TitleChanged(tabId, title)))
+    override fun onTitleChanged(
+        tabId: String,
+        title: String,
+    ) = applyUpdate(session.dispatch(Action.TitleChanged(tabId, title)))
 
-    override fun onProgress(tabId: String, value: Int) = applyUpdate(session.dispatch(Action.ProgressChanged(tabId, value)))
+    override fun onProgress(
+        tabId: String,
+        value: Int,
+    ) = applyUpdate(session.dispatch(Action.ProgressChanged(tabId, value)))
 
-    override fun onPageFinished(tabId: String, url: String) = applyUpdate(session.dispatch(Action.PageFinished(tabId, url)))
+    override fun onPageFinished(
+        tabId: String,
+        url: String,
+    ) = applyUpdate(session.dispatch(Action.PageFinished(tabId, url)))
 
     override fun onError(tabId: String) = applyUpdate(session.dispatch(Action.LoadError(tabId)))
 
-    override fun onRenderProcessGone(tabId: String) = applyUpdate(session.dispatch(Action.RenderGone(tabId))); override fun onPopupBlocked(tabId: String, url: String) { if (tabId == currentTabId.value) popupBlockedUrl.value = url }; fun allowPopupOnce() { tabManager.allowPopupOnce(currentTabId.value) }; fun dismissPopup() { popupBlockedUrl.value = "" }
+    override fun onRenderProcessGone(tabId: String) = applyUpdate(session.dispatch(Action.RenderGone(tabId)))
 
-    override fun onPageScrolled(tabId: String, y: Int) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y))); override fun onThumbnailReady(tabId: String) { thumbTick.value += 1 }
+    override fun onPopupBlocked(
+        tabId: String,
+        url: String,
+    ) {
+        if (tabId ==
+            currentTabId.value
+        ) {
+            popupBlockedUrl.value = url
+        }
+    }
+
+    fun allowPopupOnce() {
+        tabManager.allowPopupOnce(currentTabId.value)
+    }
+
+    fun dismissPopup() {
+        popupBlockedUrl.value =
+            ""
+    }
+
+    override fun onPageScrolled(
+        tabId: String,
+        y: Int,
+    ) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y)))
+
+    override fun onThumbnailReady(tabId: String) {
+        thumbTick.value +=
+            1
+    }
 }

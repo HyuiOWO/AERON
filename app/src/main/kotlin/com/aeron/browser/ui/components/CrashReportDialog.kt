@@ -22,7 +22,10 @@ import com.aeron.browser.R
  * crash text; `onDismiss` is called when the dialog is closed.
  */
 @Composable
-fun CrashReportDialog(log: String, onDismiss: () -> Unit) {
+fun CrashReportDialog(
+    log: String,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
@@ -34,9 +37,10 @@ fun CrashReportDialog(log: String, onDismiss: () -> Unit) {
                 Text(
                     log,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                 )
             }
         },
@@ -48,11 +52,12 @@ fun CrashReportDialog(log: String, onDismiss: () -> Unit) {
         dismissButton = {
             Row {
                 TextButton(onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, log)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
+                    val intent =
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, log)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
                     context.startActivity(Intent.createChooser(intent, null))
                 }) {
                     Text(stringResource(R.string.share_log))

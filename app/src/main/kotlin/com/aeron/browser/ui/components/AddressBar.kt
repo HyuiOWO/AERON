@@ -86,10 +86,11 @@ fun AddressBar(
                 Column {
                     suggestions.take(5).forEach { row ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onNavigate(row.url) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigate(row.url) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -127,10 +128,11 @@ fun AddressBar(
             color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 3.dp,
             shape = RoundedCornerShape(50),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .height(44.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .height(44.dp),
         ) {
             if (expanded) {
                 ExpandedAddressBar(
@@ -168,9 +170,10 @@ private fun CollapsedAddressBar(
     onReload: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (blockedCount > 0) {
@@ -190,7 +193,14 @@ private fun CollapsedAddressBar(
         } else {
             Icon(
                 if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                contentDescription = if (isSecure) stringResource(R.string.secure) else stringResource(R.string.insecure),
+                contentDescription =
+                    if (isSecure) {
+                        stringResource(
+                            R.string.secure,
+                        )
+                    } else {
+                        stringResource(R.string.insecure)
+                    },
                 tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
@@ -199,15 +209,17 @@ private fun CollapsedAddressBar(
         // Bare host when a page is loaded; a faint search hint on Home.
         Text(
             displayHost.ifBlank { stringResource(R.string.address_hint) },
-            modifier = Modifier
-                .weight(1f)
-                .clickable(onClick = onExpand),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .clickable(onClick = onExpand),
             style = MaterialTheme.typography.bodyMedium,
-            color = if (displayHost.isBlank()) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+            color =
+                if (displayHost.isBlank()) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -245,9 +257,10 @@ private fun ExpandedAddressBar(
     LaunchedEffect(field.text) { onQueryChange(field.text) }
 
     Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Minimize: collapse back to the domain-only view.
@@ -261,14 +274,16 @@ private fun ExpandedAddressBar(
         BasicTextField(
             value = field,
             onValueChange = { field = it },
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(focusRequester),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onNavigate(field.text) }),
-            textStyle = MaterialTheme.typography.bodyMedium
-                .copy(color = MaterialTheme.colorScheme.onSurface),
+            textStyle =
+                MaterialTheme.typography.bodyMedium
+                    .copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth()) {

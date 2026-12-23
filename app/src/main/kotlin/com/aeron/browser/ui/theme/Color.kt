@@ -13,15 +13,15 @@ import androidx.compose.ui.graphics.Color
  */
 
 // --- Accent (functional highlight, not from the logo) ---
-val AERONAccent = Color(0xFF19E3C2)        // mint / teal
+val AERONAccent = Color(0xFF19E3C2) // mint / teal
 val AERONAccentDark = Color(0xFF0FA890)
 val AERONAccentContainer = Color(0xFF103B36)
 val AERONDanger = Color(0xFFE5534B)
 val AERONWarning = Color(0xFFE5A53B)
 
 // --- Neutral dark / AMOLED scale (greys extracted from the logo) ---
-val AERONBlack = Color(0xFF000000)         // pure black — AMOLED background
-val AERONBackground = Color(0xFF0B0B0D)    // near-black — "Dark" background & surface
+val AERONBlack = Color(0xFF000000) // pure black — AMOLED background
+val AERONBackground = Color(0xFF0B0B0D) // near-black — "Dark" background & surface
 val AERONSurfaceVariant = Color(0xFF16181D)
 val AERONSurfaceElevated = Color(0xFF1F2228)
 val AERONOnSurface = Color(0xFFE6E8EC)
