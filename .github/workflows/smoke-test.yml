@@ -171,7 +171,7 @@ jobs:
           if [ -n "$TEST_APK" ]; then
             adb install -r "$TEST_APK"
             adb shell am instrument -w -r "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee instr.txt
-            grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; exit 1; }
+            grep -q "^OK" instr.txt || { echo "::error::instrumented tests failed"; exit 1; }
           fi
           adb logcat -c
           # Class FQN stays com.aeron.browser.MainActivity; only the package

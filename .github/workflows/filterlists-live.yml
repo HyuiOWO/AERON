@@ -1,0 +1,79 @@
+name: Filter lists (live)
+
+# v0.6.3 PR2 item 5: download every registry list with its real URL (the CI
+# runner has network + TLS, unlike the std-only Rust test), then build the
+# engine from those files and assert real ad endpoints block while ordinary
+# content does not (core/tests/live_lists_test.rs, #[ignore] by default).
+# A dead/changed URL (e.g. ABPVN) fails here loudly instead of silently.
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/filterlists-live.yml"
+      - "core/src/lib.rs"
+      - "core/tests/live_lists_test.rs"
+  schedule:
+    - cron: "0 6 * * 1" # weekly, Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  live:
+    name: Live filter lists block real ads
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
+          bash /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
+          source "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
+          cache-on-failure: true
+
+      - name: Download every registry list (real URLs from FILTER_LISTS)
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/lists"
+          python3 - <<'PYEOF'
+          import re, pathlib
+          src = pathlib.Path("src/lib.rs").read_text()
+          pairs = re.findall(r'\("([\w-]+)",\s*"[^"]*",\s*"([^"]*)",', src)
+          out = pathlib.Path("/tmp/list-urls.txt")
+          lines = []
+          for lid, url in pairs:
+              if url:
+                  lines.append(f"{lid} {url}")
+          if len(lines) < 8:
+              raise SystemExit(f"registry parse failed: only {len(lines)} urls")
+          out.write_text("\n".join(lines) + "\n")
+          print(f"extracted {len(lines)} list urls")
+          PYEOF
+          fail=0
+          while read -r id url; do
+            echo "downloading $id <- $url"
+            if ! curl -fsSL --retry 3 --retry-delay 5 --max-time 180 -o "$RUNNER_TEMP/lists/$id.txt" "$url"; then
+              echo "::error::download failed for list $id ($url)"
+              fail=1
+            fi
+          done < /tmp/list-urls.txt
+          ls -la "$RUNNER_TEMP/lists"
+          exit $fail
+
+      - name: Build engine from downloaded lists and check samples
+        env:
+          AERON_LIVE_LISTS_DIR: ${{ runner.temp }}/lists
+        run: cargo test --test live_lists_test -- --ignored --nocapture

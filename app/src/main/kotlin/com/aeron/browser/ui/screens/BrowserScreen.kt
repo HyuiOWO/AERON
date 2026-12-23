@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -156,6 +157,17 @@ fun BrowserScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, top = 2.dp),
                     )
+                }
+                val popupUrl by browserVm.popupBlockedUrl
+                if (popupUrl.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Đã chặn cửa sổ bật lên: $popupUrl", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { browserVm.allowPopupOnce(); browserVm.dismissPopup() }) { Text("Cho phép một lần") }
+                        TextButton(onClick = { browserVm.dismissPopup() }) { Text("Đóng") }
+                    }
                 }
 
                 val toolbarColor by animateColorAsState(

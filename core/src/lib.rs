@@ -118,6 +118,14 @@ pub struct CacheEntry {
     pub last_used_ms: i64,
 }
 
+/// Engine counters for the in-app diagnostics (v0.6.3 PR2): requests that
+/// reached matching (`inspected`) and requests blocked so far (`blocked`).
+#[derive(Debug, Clone)]
+pub struct EngineStats {
+    pub inspected: i64,
+    pub blocked: i64,
+}
+
 /// Serialized-engine cache format version (v0.6.2 PR3). Bump when the cache
 /// layout or the adblock engine version changes.
 const ENGINE_CACHE_VERSION: u32 = 1;
@@ -131,8 +139,8 @@ const FILTER_LISTS: &[(&str, &str, &str, bool)] = &[
     ("ublock-privacy", "uBlock filters (Privacy)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt", false),
     ("ublock-unbreak", "uBlock filters (Unbreak)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt", false),
     ("ublock-badware", "uBlock filters (Badware)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt", false),
-    ("abpvn", "ABPVN (tiếng Việt)", "https://raw.githubusercontent.com/abpvn/abpvn/master/data/abpvnlite.txt", false),
-    ("adguard-base", "AdGuard Base", "https://raw.githubusercontent.com/AdguardTeam/AdguardFilters/master/BaseFilter/sections/adguard_base.txt", false),
+    ("abpvn", "ABPVN (tiếng Việt)", "https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn.txt", false),
+    ("adguard-base", "AdGuard Base", "https://filters.adtidy.org/extension/ublock/filters/2.txt", false),
     ("peterlowe", "Peter Lowe's Ad servers", "http://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showdetail=false&mimetype=plaintext&useip=0", true),
     ("custom", "Danh sách tùy chỉnh", "", false),
 ];
@@ -150,11 +158,11 @@ pub fn filter_lists(custom_url: String) -> Vec<FilterListInfo> {
         .collect()
 }
 
-/// List ids enabled by a preset (v0.6.2). "balanced" (and unknown values)
-/// enable the defaults; "strong" adds every built-in list; "custom" enables
-/// nothing by itself (manual toggles are kept as-is).
-pub fn preset_list_ids(preset: String) -> Vec<String> {
-    let balanced: &[&str] = &["easylist", "easyprivacy", "ublock-ads", "abpvn"];
+/// List ids enabled by a preset (v0.6.2; lang-aware since v0.6.3).
+/// "balanced" (and unknown values) enable the defaults, with ABPVN only
+/// for Vietnamese locales (`lang` starting with "vi"); "strong" adds every
+/// built-in list; "custom" enables nothing by itself (manual toggles kept).
+pub fn preset_list_ids(preset: String, lang: String) -> Vec<String> {
     match preset.as_str() {
         "strong" => FILTER_LISTS
             .iter()
@@ -162,7 +170,16 @@ pub fn preset_list_ids(preset: String) -> Vec<String> {
             .map(|(id, _, _, _)| id.to_string())
             .collect(),
         "custom" => Vec::new(),
-        _ => balanced.iter().map(|s| s.to_string()).collect(),
+        _ => {
+            let mut v: Vec<String> = ["easylist", "easyprivacy", "ublock-ads"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            if lang.to_lowercase().starts_with("vi") {
+                v.push("abpvn".to_string());
+            }
+            v
+        }
     }
 }
 
@@ -198,6 +215,8 @@ pub struct AdblockEngine {
     blocked_domains: RwLock<HashMap<String, HashMap<String, u64>>>,
     // Cosmetic filtering master switch (v0.6.2); default on.
     cosmetic_enabled: RwLock<bool>,
+    // Requests that reached engine matching since the last reset (v0.6.3).
+    inspected: std::sync::atomic::AtomicU64,
 }
 
 impl AdblockEngine {
@@ -224,6 +243,7 @@ impl AdblockEngine {
             blocked: RwLock::new(HashMap::new()),
             blocked_domains: RwLock::new(HashMap::new()),
             cosmetic_enabled: RwLock::new(true),
+            inspected: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -281,6 +301,8 @@ impl AdblockEngine {
         if request_type == "document" {
             return BlockerResult { matched: false, important: false };
         }
+        self.inspected
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // Build a `Request`. If the URL cannot be parsed we allow the request
         // through rather than risk silently blocking legitimate traffic.
         let request = match adblock::request::Request::new(&url, &source_url, &request_type) {
@@ -351,6 +373,8 @@ impl AdblockEngine {
     }
 
     pub fn reset_stats(&self) {
+        self.inspected
+            .store(0, std::sync::atomic::Ordering::Relaxed);
         self.blocked_domains.write().unwrap_or_else(|p| p.into_inner()).clear();
         let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
         counts.clear();
@@ -448,6 +472,73 @@ impl AdblockEngine {
     }
 
     /// Toggle cosmetic filtering (v0.6.2). Persisted by the caller.
+    /// Generic cosmetic CSS for the classes/ids actually present on the
+    /// page (v0.6.3 PR2): `##.class` / `##id` rules only apply when the page
+    /// uses them, honouring `#@#` exceptions and `$generichide`; capped at
+    /// 32 KiB like `cosmetic_css`. Empty when cosmetic filtering is off.
+    pub fn cosmetic_generic_css(
+        &self,
+        url: String,
+        classes: Vec<String>,
+        ids: Vec<String>,
+    ) -> String {
+        let on = match self.cosmetic_enabled.read() {
+            Ok(g) => *g,
+            Err(p) => *p.into_inner(),
+        };
+        if !on {
+            return String::new();
+        }
+        let engine = self.engine();
+        // adblock-rust's get_host_domain slicing can panic on IP-literal
+        // hosts (observed via UniFFI); for IP pages skip host resources.
+        let host = url
+            .split("://")
+            .nth(1)
+            .unwrap_or("")
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("")
+            .rsplit('@')
+            .next()
+            .unwrap_or("");
+        let host = host.strip_prefix('[').and_then(|h| h.split(']').next()).unwrap_or(host);
+        let host = host.split(':').next().unwrap_or(host);
+        let is_ip = host.parse::<std::net::IpAddr>().is_ok();
+        let mut exceptions: std::collections::HashSet<String> = std::collections::HashSet::new();
+        if !is_ip {
+            let res = engine.url_cosmetic_resources(&url);
+            if res.generichide {
+                return String::new();
+            }
+            exceptions = res.exceptions;
+        }
+        let mut selectors = engine.hidden_class_id_selectors(
+            classes.iter().map(|s| s.as_str()),
+            ids.iter().map(|s| s.as_str()),
+            &exceptions,
+        );
+        // Stable CSS across calls: identical text makes the Kotlin-side
+        // apply step a no-op (avoids style-mutation feedback loops).
+        selectors.sort();
+        let mut css = String::new();
+        for sel in &selectors {
+            css.push_str(sel);
+            css.push_str("{display:none!important}\n");
+            if css.len() >= 32768 {
+                break;
+            }
+        }
+        if css.len() > 32768 {
+            let mut n = 32768;
+            while !css.is_char_boundary(n) {
+                n -= 1;
+            }
+            css.truncate(n);
+        }
+        css
+    }
+
     pub fn set_cosmetic_enabled(&self, enabled: bool) {
         *self.cosmetic_enabled.write().unwrap_or_else(|p| p.into_inner()) = enabled;
     }
@@ -478,6 +569,34 @@ impl AdblockEngine {
             Ok(age) => age.as_secs() as i64 > max_age_secs,
             Err(_) => true,
         }
+    }
+
+    /// Diagnostics counters (v0.6.3 PR2): inspected requests and blocked
+    /// total, for the in-app diagnostics section.
+    pub fn engine_stats(&self) -> EngineStats {
+        EngineStats {
+            inspected: self.inspected.load(std::sync::atomic::Ordering::Relaxed) as i64,
+            blocked: self.blocked_count(),
+        }
+    }
+
+    /// Popup-window decision (v0.6.3 PR2): block `window.open` when popup
+    /// blocking is on and the open was not triggered by a user gesture.
+    /// `$popup` rules are consulted (and counted) via `check_network`.
+    pub fn should_block_popup(
+        &self,
+        url: String,
+        source_url: String,
+        is_user_gesture: bool,
+        block_popups: bool,
+    ) -> bool {
+        if !block_popups || is_user_gesture {
+            return false;
+        }
+        let _popup_rule = self
+            .check_network(url, source_url, "popup".to_string())
+            .matched;
+        true
     }
 
     /// Serialize the current compiled engine to `path` (v0.6.2 PR3), tagged

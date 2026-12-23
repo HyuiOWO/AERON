@@ -320,9 +320,17 @@ thử máy thật; không TEMP vào main.
   ở AERONApp; test tương phản theme sáng/tối ≥ 4.5:1; AboutScreen lấy version
   từ BuildConfig; preset balanced được áp dụng thật lần đầu + mô tả từng mức.
   LOC: logic+platform giữ 796.
-- [ ] PR2: chặn quảng cáo chạy thật — chẩn đoán trong app (thống kê Rust),
-  test CI tải danh sách thật, instrumented test HTTP cục bộ → chặn + cosmetic
-  chung qua JS, ABPVN mặc định theo ngôn ngữ vi, chặn cửa sổ bật lên.
+- [x] PR2: chặn quảng cáo chạy thật — cosmetic chung
+  (`cosmetic_generic_css` + JS collector/MutationObserver), URL ABPVN
+  chính thức (file cũ đã chết), chẩn đoán trong app (EngineStats +
+  "Kiểm tra bộ lọc"), live-test CI tải danh sách thật + test ngoại tuyến
+  cố định, instrumented test HTTP cục bộ (chặn mạng + ẩn phần tử, kể cả
+  phần tử thêm động), popup `onCreateWindow` (Rust quyết định theo cử chỉ
+  + `$popup`, báo + cho phép một lần), mức Cân bằng bật ABPVN theo ngôn
+  ngữ `vi` (`preset_list_ids(preset, lang)`). Danh sách cờ bạc/lừa đảo
+  tiếng Việt độc lập: chưa có nguồn công khai đủ tin cậy (ABPVN đã chứa
+  các miền này) — không tự chế; xem lại khi có nguồn rõ ràng.
+  Chưa kiểm chứng trên máy thật (trang thật có banner, popup thật).
 - [ ] PR3: đa ngôn ngữ EN (mặc định) + VI (values-vi) theo hệ thống,
   locales_config, chuyển mọi chuỗi viết cứng sang tài nguyên, Rust trả id/mã
   lỗi thay vì chuỗi hiển thị, CI kiểm tra khóa + placeholder.

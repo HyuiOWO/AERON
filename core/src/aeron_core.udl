@@ -11,7 +11,7 @@ namespace aeron_core {
     // --- Filter-list management (v0.6.2): Rust owns the registry metadata
     // and presets; Kotlin only downloads files and applies them. ---
     sequence<FilterListInfo> filter_lists(string custom_url);
-    sequence<string> preset_list_ids(string preset);
+    sequence<string> preset_list_ids(string preset, string lang);
     // Resource-type guess for check_network (extension + Accept + XHR).
     string guess_request_type(string url, string accept, boolean is_main_frame, boolean is_xhr);
     // WebView cache policy (v0.6.2 PR3): "no_cache" | "cache_else_network" | "default".
@@ -69,6 +69,12 @@ dictionary CacheEntry {
     string name;
     i64 size;
     i64 last_used_ms;
+};
+
+// Engine counters for the in-app diagnostics (v0.6.3 PR2).
+dictionary EngineStats {
+    i64 inspected;
+    i64 blocked;
 };
 
 // Returned when the on-disk database cannot be opened (and even the in-memory
@@ -154,6 +160,12 @@ interface AdblockEngine {
     // Serialized-engine cache (v0.6.2 PR3): version + enabled-list hash tagged.
     boolean save_engine_cache(string path, sequence<FilterFile> files, boolean block_popups);
     boolean load_engine_cache(string path, sequence<FilterFile> files, boolean block_popups);
+    // Generic cosmetic CSS for classes/ids present on the page (v0.6.3 PR2).
+    string cosmetic_generic_css(string url, sequence<string> classes, sequence<string> ids);
+    // Diagnostics counters: inspected requests + blocked total (v0.6.3 PR2).
+    EngineStats engine_stats();
+    // Popup decision: block non-gesture window.open when enabled (v0.6.3 PR2).
+    boolean should_block_popup(string url, string source_url, boolean is_user_gesture, boolean block_popups);
     boolean needs_update(string cache_path, i64 max_age_secs);
     void reset_stats();
 };

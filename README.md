@@ -61,7 +61,9 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   update dates, cosmetic (element-hiding) filtering, a per-page shield
   panel showing blocked domains, and daily background updates. Note: since
   blocking happens inside Android WebView, in-stream video ads (e.g.
-  YouTube) and service-worker requests cannot be blocked.
+  YouTube) and service-worker requests cannot be blocked; same-origin
+  (first-party) ad banners can only be hidden by cosmetic filtering, not
+  by network rules. See AGENTS.md for the full list of WebView limits.
 - **Caching & fast startup**: the compiled filter engine is serialized to a
   versioned on-disk cache (warm load instead of a full rebuild), tab
   previews and favicons are size-capped with oldest-first eviction, and
