@@ -14,7 +14,8 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection};
@@ -47,14 +48,6 @@ pub struct SuggestionRow {
     pub is_bookmark: bool,
 }
 
-/// Accent-insensitive match (v0.6.1): both sides reduced to search keys
-/// (lowercase, Vietnamese diacritics stripped) before the contains check,
-/// so "tieng viet" matches "Tiếng Việt". An empty key matches everything.
-fn key_matches(key: &str, title: &str, url: &str) -> bool {
-    key.is_empty()
-        || crate::text::to_search_key(title).contains(key)
-        || crate::text::to_search_key(url).contains(key)
-}
 
 /// Error returned by [Storage::new] when the database cannot be opened (and even
 /// the in-memory fallback failed). Surfaced to Kotlin as a thrown exception so
@@ -72,6 +65,36 @@ pub enum StorageError {
 
 pub struct Storage {
     conn: Arc<Mutex<Connection>>,
+    // In-memory folded suggestion index (v0.6.2 PR3), rebuilt lazily when
+    // the generation counter moves (history/bookmark mutations bump it).
+    index_gen: AtomicU64,
+    index: RwLock<Option<(u64, Arc<Vec<SuggestionEntry>>)>>,
+}
+
+/// One pre-folded suggestion-index row (bookmarks first, then history).
+#[derive(Debug, Clone)]
+struct SuggestionEntry {
+    is_bookmark: bool,
+    title: String,
+    url: String,
+    host: String,
+    key_title: String,
+    key_url: String,
+}
+
+impl SuggestionEntry {
+    fn row(&self) -> SuggestionRow {
+        SuggestionRow {
+            title: if self.title.is_empty() {
+                self.url.clone()
+            } else {
+                self.title.clone()
+            },
+            host: self.host.clone(),
+            url: self.url.clone(),
+            is_bookmark: self.is_bookmark,
+        }
+    }
 }
 
 fn now_ms() -> i64 {
@@ -387,6 +410,8 @@ impl Storage {
 
         let storage = Storage {
             conn: Arc::new(Mutex::new(conn)),
+            index_gen: AtomicU64::new(0),
+            index: RwLock::new(None),
         };
         storage.init_schema();
         Ok(storage)
@@ -422,6 +447,7 @@ impl Storage {
             "INSERT INTO history (url, title, visit_time) VALUES (?1, ?2, ?3)",
             params![url, title, visit_time],
         );
+        self.bump_suggestion_index();
     }
 
     pub fn recent_history(&self) -> Vec<HistoryRow> {
@@ -465,6 +491,7 @@ impl Storage {
     pub fn delete_history(&self, id: i64) {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let _ = conn.execute("DELETE FROM history WHERE id = ?1", params![id]);
+        self.bump_suggestion_index();
     }
 
     /// Delete history. `older_than_ms <= 0` clears everything; otherwise only
@@ -479,6 +506,7 @@ impl Storage {
                 params![older_than_ms],
             );
         }
+        self.bump_suggestion_index();
     }
 
     pub fn add_bookmark(&self, url: String, title: String) {
@@ -487,11 +515,13 @@ impl Storage {
             "INSERT OR REPLACE INTO bookmarks (url, title, created_time) VALUES (?1, ?2, ?3)",
             params![url, title, now_ms()],
         );
+        self.bump_suggestion_index();
     }
 
     pub fn remove_bookmark(&self, url: String) {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let _ = conn.execute("DELETE FROM bookmarks WHERE url = ?1", params![url]);
+        self.bump_suggestion_index();
     }
 
     pub fn is_bookmarked(&self, url: String) -> bool {
@@ -516,65 +546,79 @@ impl Storage {
     /// first), then matching history visits, de-duplicated by URL and capped
     /// at 6. Matching is accent-insensitive; a blank query yields the most
     /// recent bookmarks + visits.
-    pub fn suggestions(&self, query: String) -> Vec<SuggestionRow> {
-        let key = crate::text::to_search_key(&query);
-        let mut out: Vec<SuggestionRow> = Vec::new();
-        for b in self.query_bookmarks("") {
-            if key_matches(&key, &b.title, &b.url) {
-                out.push(SuggestionRow {
-                    title: if b.title.is_empty() { b.url.clone() } else { b.title },
-                    host: crate::url::display_host(&b.url),
-                    url: b.url,
-                    is_bookmark: true,
-                });
+    /// Bump the suggestion-index generation (called by every history /
+    /// bookmark mutation; the index rebuilds lazily on next use).
+    fn bump_suggestion_index(&self) {
+        self.index_gen.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Folded in-memory index over all bookmarks + history rows, rebuilt
+    /// only when the generation moved. Queries then scan pre-folded keys:
+    /// no SQLite round-trip and no per-keystroke folding of every row.
+    fn suggestion_index(&self) -> Arc<Vec<SuggestionEntry>> {
+        let gen = self.index_gen.load(Ordering::SeqCst);
+        if let Ok(g) = self.index.read() {
+            if let Some((cached_gen, arc)) = &*g {
+                if *cached_gen == gen {
+                    return arc.clone();
+                }
             }
         }
+        let mut entries = Vec::new();
+        for b in self.query_bookmarks("") {
+            entries.push(SuggestionEntry {
+                is_bookmark: true,
+                key_title: crate::text::to_search_key(&b.title),
+                key_url: crate::text::to_search_key(&b.url),
+                host: crate::url::display_host(&b.url),
+                title: b.title,
+                url: b.url,
+            });
+        }
         for h in self.query_history("") {
+            entries.push(SuggestionEntry {
+                is_bookmark: false,
+                key_title: crate::text::to_search_key(&h.title),
+                key_url: crate::text::to_search_key(&h.url),
+                host: crate::url::display_host(&h.url),
+                title: h.title,
+                url: h.url,
+            });
+        }
+        let arc = Arc::new(entries);
+        if let Ok(mut g) = self.index.write() {
+            *g = Some((gen, arc.clone()));
+        }
+        arc
+    }
+
+    pub fn suggestions(&self, query: String) -> Vec<SuggestionRow> {
+        let key = crate::text::to_search_key(&query);
+        let idx = self.suggestion_index();
+        let hit = |e: &SuggestionEntry| {
+            key.is_empty() || e.key_title.contains(key.as_str()) || e.key_url.contains(key.as_str())
+        };
+        let mut out: Vec<SuggestionRow> = Vec::new();
+        for e in idx.iter() {
+            if e.is_bookmark && hit(e) {
+                out.push(e.row());
+            }
+        }
+        for e in idx.iter() {
+            if e.is_bookmark {
+                continue;
+            }
             if out.len() >= 6 {
                 break;
             }
-            if key_matches(&key, &h.title, &h.url) && !out.iter().any(|s| s.url == h.url) {
-                out.push(SuggestionRow {
-                    title: if h.title.is_empty() { h.url.clone() } else { h.title },
-                    host: crate::url::display_host(&h.url),
-                    url: h.url,
-                    is_bookmark: false,
-                });
+            if hit(e) && !out.iter().any(|s| s.url == e.url) {
+                out.push(e.row());
             }
         }
-        out.truncate(6);
         out
     }
 
-    fn query_bookmarks(&self, query: &str) -> Vec<BookmarkRow> {
-        // Same accent-insensitive Rust-side filter as [query_history] (v0.6.1).
-        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let rows: Vec<BookmarkRow> = match conn.prepare(
-            "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC",
-        ) {
-            Ok(mut stmt) => stmt
-                .query_map(params![], |row| {
-                    Ok(BookmarkRow {
-                        url: row.get(0)?,
-                        title: row.get(1)?,
-                        created_time: row.get(2)?,
-                    })
-                })
-                .ok()
-                .map(|r| r.filter_map(|x| x.ok()).collect())
-                .unwrap_or_default(),
-            Err(_) => Vec::new(),
-        };
-        if query.is_empty() {
-            return rows;
-        }
-        let key = crate::text::to_search_key(query);
-        rows.into_iter()
-            .filter(|r| key_matches(&key, &r.title, &r.url))
-            .collect()
-    }
 
-    /// Toggle a bookmark; returns the new bookmarked state (true = now saved).
     pub fn toggle_bookmark(&self, url: String, title: String) -> bool {
         if self.is_bookmarked(url.clone()) {
             self.remove_bookmark(url);
@@ -820,7 +864,9 @@ impl Storage {
                 }
             }
         }
-        tx.commit().is_ok()
+        let ok = tx.commit().is_ok();
+        self.bump_suggestion_index();
+        ok
     }
 
     /// One-time migration of the v0.5.3 Jetpack DataStore settings

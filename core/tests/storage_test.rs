@@ -298,3 +298,73 @@ fn migrate_settings_missing_old_file_is_noop() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+// ===== v0.6.2 PR3: in-memory suggestion index =====
+
+#[test]
+fn suggestions_bookmarks_first_and_mutations_reflected() {
+    let dir = temp_dir("suggestion-index");
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+    storage.add_visit("https://news.example.com/a".to_string(), "Daily News".to_string(), 100);
+    storage.add_visit("https://blog.example.com/b".to_string(), "Tech Blog".to_string(), 200);
+    storage.add_bookmark("https://news.example.com/a".to_string(), "My News Bookmark".to_string());
+
+    let rows = storage.suggestions("news".to_string());
+    assert!(!rows.is_empty(), "index must find the news rows");
+    assert!(rows[0].is_bookmark, "bookmarks come first");
+    // dedupe: history row with the bookmark's URL must not repeat it.
+    let news_urls: Vec<&str> = rows.iter().map(|r| r.url.as_str()).collect();
+    assert_eq!(news_urls.iter().filter(|u| **u == "https://news.example.com/a").count(), 1);
+
+    // Diacritic-folded match (search key strips accents + case).
+    storage.add_visit("https://tiengviet.example/x".to_string(), "Tin Tức Việt".to_string(), 300);
+    let rows = storage.suggestions("tin tuc".to_string());
+    assert!(rows.iter().any(|r| r.url.contains("tiengviet")), "folded search must hit: {rows:?}");
+
+    // Mutations are reflected after the generation bump.
+    storage.remove_bookmark("https://news.example.com/a".to_string());
+    let rows = storage.suggestions("my news bookmark".to_string());
+    assert!(rows.is_empty(), "removed bookmark must leave the index: {rows:?}");
+
+    storage.clear_history(0);
+    let rows = storage.suggestions("".to_string());
+    assert!(rows.is_empty(), "cleared history must leave the index: {rows:?}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn suggestions_index_perf_10k() {
+    use std::time::Instant;
+    let dir = temp_dir("suggestion-perf");
+    let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+    for i in 0..10_000i64 {
+        storage.add_visit(
+            format!("https://site{i}.example.com/page{i}"),
+            format!("Page Title {i} about topic {}", i % 97),
+            i,
+        );
+    }
+    storage.add_bookmark(
+        "https://site4242.example.com/page4242".to_string(),
+        "Pinned Answer".to_string(),
+    );
+    // Warm the index, then measure keystrokes.
+    assert!(!storage.suggestions("topic 42".to_string()).is_empty());
+    let mut runs = Vec::new();
+    for _ in 0..20 {
+        let t = Instant::now();
+        let rows = storage.suggestions("topic 42".to_string());
+        runs.push(t.elapsed());
+        assert!(!rows.is_empty());
+    }
+    runs.sort();
+    let median = runs[runs.len() / 2];
+    println!("suggestion index @10k rows: median {:?}", median);
+    assert!(
+        median.as_millis() < 5,
+        "suggestion query over 10k rows must stay ≤5ms (median {:?})",
+        median
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

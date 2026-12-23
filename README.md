@@ -62,6 +62,14 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   panel showing blocked domains, and daily background updates. Note: since
   blocking happens inside Android WebView, in-stream video ads (e.g.
   YouTube) and service-worker requests cannot be blocked.
+- **Caching & fast startup**: the compiled filter engine is serialized to a
+  versioned on-disk cache (warm load instead of a full rebuild), tab
+  previews and favicons are size-capped with oldest-first eviction, and
+  the WebView cache policy is decided in Rust (online: default; offline:
+  serve saved pages with a "saved copy" label; incognito: no cache, wiped
+  on tab close). Settings → Cache shows sizes per type and can clear the
+  web cache / previews / everything without touching history, bookmarks,
+  settings or cookies.
 - History: browse, search (works for Vietnamese without diacritics), delete.
   Bookmarks: add, rename, search.
 - JSON backup and restore; bookmark import from Chrome's HTML export.

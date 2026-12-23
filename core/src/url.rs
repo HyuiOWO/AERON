@@ -297,6 +297,21 @@ pub fn guess_request_type(url: &str, accept: &str, is_main_frame: bool, is_xhr: 
     "other".to_string()
 }
 
+/// WebView cache policy (v0.6.2 PR3): returns "no_cache" for incognito,
+/// "cache_else_network" while offline when saved pages are allowed (serve
+/// the stored copy), and "default" otherwise (online, or saved pages
+/// disabled). Pure decision; Kotlin applies it to `WebSettings.cacheMode`.
+pub fn cache_mode_for(_url: &str, online: bool, incognito: bool, allow_saved: bool) -> String {
+    if incognito {
+        return "no_cache".to_string();
+    }
+    if online || !allow_saved {
+        "default".to_string()
+    } else {
+        "cache_else_network".to_string()
+    }
+}
+
 pub fn display_host(url: &str) -> String {
     match host_of(url) {
         Some(h) => h.strip_prefix("www.").map(str::to_string).unwrap_or(h),

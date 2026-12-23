@@ -54,6 +54,37 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   service worker không chặn được ở tầng này — xem README.
 - Ngân sách hiệu năng cho `check_network` và nạp engine: `docs/PERF.md`.
 
+### PR 3 — Cache: khởi động ấm, trang đã lưu offline, ẩn danh sạch (bản release cuối)
+- **Cache engine đã biên dịch:** engine quảng cáo được serialize vào
+  `cacheDir/engine.cache` kèm version + hash của tập danh sách đang bật
+  (`save_engine_cache`/`load_engine_cache` trong Rust). Khởi động sau match
+  hash sẽ nạp thẳng engine đã biên dịch, không phải build lại từ hàng nghìn
+  rule; khác version/hash thì tự build lại ở nền và ghi đè cache. Mục tiêu
+  warm load ≤ 300 ms (`docs/PERF.md`).
+- **Chính sách cache WebView do Rust quyết định** (`cache_mode_for`):
+  trực tuyến dùng `LOAD_DEFAULT`; mất mạng và cho phép trang đã lưu thì
+  `LOAD_CACHE_ELSE_NETWORK` (hiển thị nhãn "Bản đã lưu (offline)"); ẩn danh
+  luôn `LOAD_NO_CACHE`, tắt DOM storage/database và xóa cache + lịch sử của
+  WebView khi đóng tab. Connectivity thay đổi được lắng nghe để áp dụng lại
+  cho mọi tab.
+- **Ảnh xem trước + favicon có ngân sách:** evict cũ nhất theo quyết định
+  của Rust (`cache_evictions`/`cache_total_size` trên dữ liệu
+  `{name,size,last_used}` Kotlin báo lên); ảnh xem trước tối đa ~30 MB,
+  favicon theo tên miền trong `cacheDir/favicons`.
+- **Chỉ mục gợi ý trong bộ nhớ (Rust):** lịch sử + bookmark được gấp sẵn
+  (bỏ dấu, thường hoá) một lần, dựng lại lười khi dữ liệu thay đổi
+  (generation counter); mỗi lần gõ phím chỉ quét chỉ mục đã gấp, không truy
+  vấn SQLite. Benchmark 10k mục trong test (cổng ≤ 5 ms).
+- **ETag/Last-Modified** cho tải danh sách lọc (304 = không tải lại) và
+  `needs_update` theo tuổi file — đã có từ PR2, giữ nguyên.
+- **Settings → "Bộ nhớ đệm (Cache)":** dung lượng theo loại (Rust tính từ
+  danh sách file Kotlin báo), các nút xóa cache web / ảnh xem trước / tất
+  cả, công tắc "Cho phép mở trang đã lưu khi offline" và giới hạn
+  100/250/500 MB (mặc định 250 MB, áp dụng cho ngân sách ảnh xem trước).
+  Xóa cache không bao giờ đụng lịch sử/bookmark/cài đặt/cookie.
+- versionName lên **0.6.2** / versionCode 18 — release cuối của đợt 3 PR,
+  kèm cả `app-debug.apk` và `app-release.apk` (R8).
+
 ### Fixed — hotfix sau PR2 (trước PR3, không bump version)
 - **Sập app khi tải xong bất kỳ trang nào:** chụp thumbnail hẹn giờ debounce
   600 ms trên luồng nền "aeron-thumb" rồi đọc trạng thái WebView (`progress`,

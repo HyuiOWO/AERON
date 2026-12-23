@@ -108,6 +108,20 @@ pub struct BlockedDomain {
     pub count: i64,
 }
 
+/// One cache entry as reported by Kotlin (v0.6.2 PR3): the Rust core only
+/// ever receives `{name, size, last_used_ms}` triples and decides totals /
+/// evictions; all directory walking stays on the platform side.
+#[derive(Debug, Clone)]
+pub struct CacheEntry {
+    pub name: String,
+    pub size: i64,
+    pub last_used_ms: i64,
+}
+
+/// Serialized-engine cache format version (v0.6.2 PR3). Bump when the cache
+/// layout or the adblock engine version changes.
+const ENGINE_CACHE_VERSION: u32 = 1;
+
 /// Static filter-list registry (v0.6.2): (id, display name, URL, hosts-format).
 /// The "custom" entry's URL is filled from the user setting at call time.
 const FILTER_LISTS: &[(&str, &str, &str, bool)] = &[
@@ -465,6 +479,81 @@ impl AdblockEngine {
             Err(_) => true,
         }
     }
+
+    /// Serialize the current compiled engine to `path` (v0.6.2 PR3), tagged
+    /// with [ENGINE_CACHE_VERSION] and a hash of the enabled-list file set,
+    /// so a later load can tell whether the cache still matches.
+    pub fn save_engine_cache(&self, path: String, files: Vec<FilterFile>, block_popups: bool) -> bool {
+        let payload = {
+            let g = self.engine();
+            match g.serialize_raw() {
+                Ok(b) => b,
+                Err(_) => return false,
+            }
+        };
+        let mut buf = Vec::with_capacity(12 + payload.len());
+        buf.extend_from_slice(&ENGINE_CACHE_VERSION.to_le_bytes());
+        buf.extend_from_slice(&Self::cache_key(&files, block_popups).to_le_bytes());
+        buf.extend_from_slice(&payload);
+        std::fs::write(&path, buf).is_ok()
+    }
+
+    /// Load a previously serialized engine from `path` if its version and
+    /// enabled-list hash still match `files` (v0.6.2 PR3). Returns false
+    /// (engine untouched) on any mismatch/corruption; Kotlin then rebuilds
+    /// from the list files and re-saves. Counters reset on a successful load.
+    pub fn load_engine_cache(&self, path: String, files: Vec<FilterFile>, block_popups: bool) -> bool {
+        let data = match std::fs::read(&path) {
+            Ok(d) => d,
+            Err(_) => return false,
+        };
+        if data.len() < 12 {
+            return false;
+        }
+        let version = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+        let key = u64::from_le_bytes([
+            data[4], data[5], data[6], data[7], data[8], data[9], data[10], data[11],
+        ]);
+        if version != ENGINE_CACHE_VERSION || key != Self::cache_key(&files, block_popups) {
+            return false;
+        }
+        {
+            let mut g = self.inner.write().unwrap_or_else(|p| p.into_inner());
+            if g.deserialize(&data[12..]).is_err() {
+                return false;
+            }
+        }
+        self.blocked.write().unwrap_or_else(|p| p.into_inner()).clear();
+        self.blocked_domains.write().unwrap_or_else(|p| p.into_inner()).clear();
+        true
+    }
+
+    /// FNV-1a hash of the enabled-list set (id + file length + mtime) and
+    /// the popups flag: any list-file change yields a different cache key.
+    fn cache_key(files: &[FilterFile], block_popups: bool) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |bytes: &[u8]| {
+            for &b in bytes {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        mix(if block_popups { b"popups=1" } else { b"popups=0" });
+        for f in files {
+            mix(f.id.as_bytes());
+            let meta = std::fs::metadata(&f.path);
+            let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            mix(&len.to_le_bytes());
+            let nanos: u128 = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            mix(&nanos.to_le_bytes());
+        }
+        h
+    }
 }
 
 /// Lower-case and strip a leading `www.` for stable host comparison.
@@ -525,6 +614,32 @@ pub fn display_host(input: String) -> String {
 
 pub fn guess_request_type(url: String, accept: String, is_main_frame: bool, is_xhr: bool) -> String {
     crate::url::guess_request_type(&url, &accept, is_main_frame, is_xhr)
+}
+
+pub fn cache_mode_for(url: String, online: bool, incognito: bool, allow_saved: bool) -> String {
+    crate::url::cache_mode_for(&url, online, incognito, allow_saved)
+}
+
+/// Total bytes of Kotlin-reported cache entries (v0.6.2 PR3).
+pub fn cache_total_size(entries: Vec<CacheEntry>) -> i64 {
+    entries.iter().map(|e| e.size).sum()
+}
+
+/// Names to delete so the remaining entries fit `cap_bytes`, oldest first
+/// (v0.6.2 PR3). Empty when already under the cap.
+pub fn cache_evictions(entries: Vec<CacheEntry>, cap_bytes: i64) -> Vec<String> {
+    let mut sorted: Vec<&CacheEntry> = entries.iter().collect();
+    sorted.sort_by_key(|e| e.last_used_ms);
+    let mut total: i64 = entries.iter().map(|e| e.size).sum();
+    let mut out = Vec::new();
+    for e in sorted {
+        if total <= cap_bytes {
+            break;
+        }
+        total -= e.size;
+        out.push(e.name.clone());
+    }
+    out
 }
 
 pub fn strip_tracking_params(input: String) -> String {

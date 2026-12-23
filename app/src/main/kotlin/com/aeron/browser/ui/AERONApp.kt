@@ -102,6 +102,7 @@ fun AERONApp() {
                 composable(Screen.Whitelist.route) { WhitelistScreen(storageVm) }
                 composable(Screen.Downloads.route) { DownloadsScreen() }
                 composable(Screen.About.route) { AboutScreen(nav, browserVm) }
+                composable(Screen.Cache.route) { CacheScreen(nav) }
             }
         }
     }
