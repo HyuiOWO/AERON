@@ -1,6 +1,25 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.diffplug.spotless")
+}
+
+// Code formatting (v0.6.3 PR4): ktlint via Spotless, 120-column limit from
+// .editorconfig. Generated UniFFI bindings are excluded (regenerated every
+// build by core/build.rs).
+spotless {
+    kotlin {
+        target("src/main/kotlin/**/*.kt", "src/test/**/*.kt", "src/androidTest/**/*.kt")
+        targetExclude("src/main/kotlin/uniffi/**/*.kt")
+        // function-naming fights @Composable idiom (AERONApp/AboutScreen/...);
+        // no-wildcard-imports fights Compose layout/material3 wildcards.
+        ktlint("1.3.1").editorConfigOverride(
+            mapOf(
+                "ktlint_standard_function-naming" to "disabled",
+                "ktlint_standard_no-wildcard-imports" to "disabled",
+            ),
+        )
+    }
 }
 
 android {
@@ -14,8 +33,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "0.6.2"
+        versionCode = 19
+        versionName = "0.6.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

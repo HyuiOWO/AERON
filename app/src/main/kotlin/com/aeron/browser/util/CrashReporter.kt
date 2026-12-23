@@ -14,7 +14,6 @@ import java.util.Locale
 // to the crash log in the private files dir. On the NEXT launch the UI reads
 // that file and offers to copy/share it (Settings / crash dialog).
 object CrashReporter {
-
     private const val FILE = "aeron_crash.log"
     private var cached: String? = null
 
@@ -47,15 +46,16 @@ object CrashReporter {
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))
             val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-            val body = buildString {
-                append("AERON crash report\n")
-                append("Time: $ts\n")
-                append("Thread: ${thread.name}\n")
-                append("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})\n")
-                append("App version: ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})\n")
-                append("-----\n")
-                append(sw.toString())
-            }
+            val body =
+                buildString {
+                    append("AERON crash report\n")
+                    append("Time: $ts\n")
+                    append("Thread: ${thread.name}\n")
+                    append("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})\n")
+                    append("App version: ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})\n")
+                    append("-----\n")
+                    append(sw.toString())
+                }
             File(app.filesDir, FILE).writeText(body)
         }
     }

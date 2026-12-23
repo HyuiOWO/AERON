@@ -1,14 +1,13 @@
 package com.aeron.browser.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,31 +34,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
-import com.aeron.browser.ui.theme.AERONBackground
-import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.theme.AERONSpace
-import com.aeron.browser.viewmodel.StorageViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
+import androidx.compose.foundation.lazy.grid.items as gridItems
 
 private data class Shortcut(val name: String, val url: String, val icon: ImageVector)
 
-private val SHORTCUTS = listOf(
-    Shortcut("Google", "google.com", Icons.Filled.Search),
-    Shortcut("YouTube", "youtube.com", Icons.Filled.PlayCircle),
-    Shortcut("Wikipedia", "wikipedia.org", Icons.Filled.MenuBook),
-    Shortcut("GitHub", "github.com", Icons.Filled.Code),
-)
+private val SHORTCUTS =
+    listOf(
+        Shortcut("Google", "google.com", Icons.Filled.Search),
+        Shortcut("YouTube", "youtube.com", Icons.Filled.PlayCircle),
+        Shortcut("Wikipedia", "wikipedia.org", Icons.Filled.MenuBook),
+        Shortcut("GitHub", "github.com", Icons.Filled.Code),
+    )
 
 @Composable
-fun HomeScreen(
-    nav: NavHostController,
-    browserVm: BrowserViewModel,
-    bookmarkVm: StorageViewModel,
-) {
+fun HomeScreen(nav: NavHostController, browserVm: BrowserViewModel, bookmarkVm: StorageViewModel) {
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
     Column(
-        modifier = Modifier
+        modifier =
+        Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
@@ -69,8 +65,9 @@ fun HomeScreen(
         // Transparent-background wordmark: light artwork in dark themes,
         // dark artwork in light themes, with no backdrop box around it.
         Image(
-            painter = painterResource(
-                if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light
+            painter =
+            painterResource(
+                if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light,
             ),
             contentDescription = stringResource(R.string.app_name),
             modifier = Modifier.size(96.dp),
@@ -88,20 +85,23 @@ fun HomeScreen(
         Text(
             stringResource(R.string.shortcuts),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .height(112.dp),
             userScrollEnabled = false,
         ) {
             gridItems(SHORTCUTS) { s ->
                 Column(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxSize()
                         .clickable { browserVm.navigate(s.url) }
                         .padding(4.dp),
@@ -139,7 +139,8 @@ fun HomeScreen(
             Text(
                 stringResource(R.string.bookmarks),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
             )

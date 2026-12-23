@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.6.1** (the Latest release). Most logic has moved to Rust and CI
+> Status: **version 0.6.3** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -34,8 +34,10 @@ Kotlin (Compose + WebView)  ──Action──▶  Rust core  ──▶  Update 
 - **Kotlin** (`app/`): Compose UI, animation, WebView bridge, downloads, Android
   permissions. No business logic lives here.
 - Android System WebView and Compose require Kotlin, so a 100% Rust app is not
-  possible. The practical goal is logic in Rust with a thin Kotlin layer. Code size
-  is measured with `bash scripts/loc.sh`.
+  possible. The practical goal is logic in Rust with a thin Kotlin layer. Kotlin
+  is formatted with Spotless/ktlint (120 columns, enforced in CI), and code size
+  is measured on the formatted sources with `bash scripts/loc.sh`: the Rust core
+  must stay at least 3x the size of the Kotlin logic layer.
 
 Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

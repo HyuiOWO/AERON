@@ -14,9 +14,9 @@ import androidx.navigation.NavOptionsBuilder
  * leave an empty NavHost and a black screen, so [safePop] only pops when there
  * is somewhere to go back to. [safeNavigate] always uses [launchSingleTop] so
  * rapid taps never stack duplicate screens on top of each other.
+ *
+ * @return true when the back stack actually had a previous entry to pop.
  */
-
-/** @return true when the back stack actually had a previous entry to pop. */
 fun NavHostController.performSafePop(): Boolean {
     if (previousBackStackEntry == null) return false
     return popBackStack()

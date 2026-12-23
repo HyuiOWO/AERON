@@ -191,6 +191,9 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
+      - name: Spotless check (ktlint, 120 cols)
+        run: gradle :app:spotlessCheck --no-daemon
+
       - name: Report gradle log to job summary
         if: always()
         run: |
@@ -232,11 +235,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fetch base branch for comparison
-        if: github.event_name == 'pull_request'
-        run: git fetch origin main --depth=1
-
-      - name: Measure LOC (report + warn on Kotlin-logic increase)
+      - name: Measure LOC on formatted sources (ratio budget guard)
         run: bash scripts/loc.sh | tee /tmp/loc.txt
 
       - name: Report LOC to job summary

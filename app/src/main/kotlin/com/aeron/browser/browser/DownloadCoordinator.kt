@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat
 // WebView download vs storage permission: on API < 29 stash the request and
 // ask the foreground activity, then resume on grant; API >= 29 needs none.
 object DownloadCoordinator {
-
     var activity: ComponentActivity? = null
     var storageLauncher: ActivityResultLauncher<String>? = null
     private var pending: Pending? = null

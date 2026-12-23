@@ -19,9 +19,11 @@ object CacheManager {
     const val THUMB_CAP_BYTES = 30L * 1024 * 1024
 
     @Volatile var allowSavedPages = true
+
     @Volatile var maxCacheMb = 250L
 
     fun thumbsDir(ctx: Context): File = File(ctx.cacheDir, "thumbs")
+
     fun faviconsDir(ctx: Context): File = File(ctx.cacheDir, "favicons")
 
     fun bind(storage: Storage) {
@@ -44,13 +46,15 @@ object CacheManager {
     fun entries(dir: File): List<CacheEntry> = try {
         dir.listFiles()?.map { CacheEntry(it.name, it.length(), it.lastModified()) } ?: emptyList()
     } catch (t: Throwable) {
-        Log.e(TAG, "entries ${dir.name}", t); emptyList()
+        Log.e(TAG, "entries ${dir.name}", t)
+        emptyList()
     }
 
     fun totalSize(dir: File): Long = try {
         cacheTotalSize(entries(dir))
     } catch (t: Throwable) {
-        Log.e(TAG, "totalSize ${dir.name}", t); 0L
+        Log.e(TAG, "totalSize ${dir.name}", t)
+        0L
     }
 
     fun dirSize(f: File): Long = try {

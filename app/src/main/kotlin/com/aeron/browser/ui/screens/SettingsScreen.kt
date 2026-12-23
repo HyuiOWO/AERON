@@ -32,20 +32,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
-import uniffi.aeron_core.searchEngines
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.StorageViewModel
+import uniffi.aeron_core.searchEngines
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
-    nav: NavHostController,
-    settingsVm: StorageViewModel,
-) {
+fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
     val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
     val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
     val searchEngineId by settingsVm.searchEngineId.collectAsStateWithLifecycle()
@@ -89,7 +86,12 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.appearance_search))
             ClickableRow(themeRowLabel(themeMode)) { showTheme = true }
-            ClickableRow(stringResource(R.string.settings_search_engine_row, searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId)) { showEngine = true }
+            ClickableRow(
+                stringResource(
+                    R.string.settings_search_engine_row,
+                    searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId,
+                ),
+            ) { showEngine = true }
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
@@ -136,14 +138,18 @@ fun SettingsScreen(
     if (showTheme) {
         SingleChoiceDialog(
             title = stringResource(R.string.theme),
-            options = listOf(
+            options =
+            listOf(
                 "SYSTEM" to stringResource(R.string.theme_system),
                 "LIGHT" to stringResource(R.string.theme_light),
                 "DARK" to stringResource(R.string.theme_dark),
                 "AMOLED" to stringResource(R.string.theme_amoled),
             ),
             current = themeMode,
-            onChoose = { settingsVm.setThemeMode(it); showTheme = false },
+            onChoose = {
+                settingsVm.setThemeMode(it)
+                showTheme = false
+            },
             onDismiss = { showTheme = false },
         )
     }
@@ -152,7 +158,10 @@ fun SettingsScreen(
             title = stringResource(R.string.search_engine),
             options = searchEngines().map { it.id to it.name },
             current = searchEngineId,
-            onChoose = { settingsVm.setSearchEngine(it); showEngine = false },
+            onChoose = {
+                settingsVm.setSearchEngine(it)
+                showEngine = false
+            },
             onDismiss = { showEngine = false },
         )
     }
@@ -169,7 +178,8 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Spacer8() = androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
+private fun Spacer8() = androidx.compose.foundation.layout
+    .Spacer(Modifier.padding(4.dp))
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
@@ -231,11 +241,12 @@ private fun SingleChoiceDialog(
 
 @Composable
 private fun themeRowLabel(mode: String): String {
-    val label = when (mode) {
-        "LIGHT" -> stringResource(R.string.theme_light)
-        "DARK" -> stringResource(R.string.theme_dark)
-        "AMOLED" -> stringResource(R.string.theme_amoled)
-        else -> stringResource(R.string.theme_system)
-    }
+    val label =
+        when (mode) {
+            "LIGHT" -> stringResource(R.string.theme_light)
+            "DARK" -> stringResource(R.string.theme_dark)
+            "AMOLED" -> stringResource(R.string.theme_amoled)
+            else -> stringResource(R.string.theme_system)
+        }
     return stringResource(R.string.theme) + ": " + label
 }

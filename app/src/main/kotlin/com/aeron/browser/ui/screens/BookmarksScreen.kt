@@ -22,18 +22,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
-import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.performSafePop
-import com.aeron.browser.viewmodel.StorageViewModel
 import com.aeron.browser.viewmodel.BrowserViewModel
+import com.aeron.browser.viewmodel.StorageViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookmarksScreen(
-    nav: NavHostController,
-    bookmarkVm: StorageViewModel,
-    browserVm: BrowserViewModel,
-) {
+fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browserVm: BrowserViewModel) {
     val items by bookmarkVm.filtered.collectAsStateWithLifecycle()
     val query by bookmarkVm.query.collectAsStateWithLifecycle()
     var editingUrl by remember { mutableStateOf<String?>(null) }
@@ -84,13 +79,17 @@ fun BookmarksScreen(
                                 .clickable {
                                     browserVm.navigate(b.url)
                                     nav.performSafePop()
-                                }
-                                .padding(12.dp),
+                                }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(b.title.ifBlank { b.url }, style = MaterialTheme.typography.bodyLarge)
-                                Text(b.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(
+                                    b.url,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                             }
                             IconButton(onClick = {
                                 editingUrl = b.url

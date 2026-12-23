@@ -1,26 +1,25 @@
 package com.aeron.browser.browser
 
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.*
-import android.net.Uri
+import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import java.util.Locale
 import com.aeron.browser.AERONApplication
 import uniffi.aeron_core.TabState
-import java.io.ByteArrayInputStream
 import java.io.*
-import java.util.concurrent.Executors
+import java.io.ByteArrayInputStream
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 // Chromium net error codes returned by WebResourceError.errorCode. These are not
 // exposed as named constants on android.webkit.WebViewClient.
@@ -34,31 +33,41 @@ private const val ERR_USER_CANCELLED = -2
 // preserves its back/forward history and scroll position. The active WebView
 // attaches via getOrCreate; others stay until their tab is closed.
 class TabWebViewManager(private val context: android.content.Context) {
-
     // Callbacks used to push WebView events back into the UI state.
     interface BrowserEvents {
         fun onPageStarted(tabId: String, url: String)
+
         fun onUrlChanged(tabId: String, url: String)
+
         fun onTitleChanged(tabId: String, title: String)
+
         fun onProgress(tabId: String, progress: Int)
+
         fun onPageFinished(tabId: String, url: String)
+
         fun onError(tabId: String)
+
         fun onPageScrolled(tabId: String, y: Int)
+
         // A fresh preview file landed for [tabId] (background capture done).
         fun onThumbnailReady(tabId: String)
+
         // The renderer for [tabId] died; the UI should recreate its WebView.
         fun onRenderProcessGone(tabId: String)
+
         // A non-gesture window.open was blocked as a popup (v0.6.3 PR2).
         fun onPopupBlocked(tabId: String, url: String)
     }
 
     private val webViews = ConcurrentHashMap<String, WebView>()
+
     // Current page URL per tab, maintained on the main thread (load() and
     // onPageStarted) and READ from the background thread that runs
     // shouldInterceptRequest. This is the thread-safe replacement for calling
     // WebView.getUrl() from that background thread, which is what crashed the
     // app whenever a page was opened.
     private val pageUrls = ConcurrentHashMap<String, String>()
+
     @Volatile var events: BrowserEvents? = null
 
     fun getOrCreate(tab: TabState): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
@@ -70,7 +79,8 @@ class TabWebViewManager(private val context: android.content.Context) {
         if (existing == null) {
             webViews[tab.id] = createWebView(tab.copy(url = url))
         } else {
-            applyCacheMode(tab.id, existing); existing.loadUrl(url)
+            applyCacheMode(tab.id, existing)
+            existing.loadUrl(url)
         }
     }
 
@@ -82,18 +92,43 @@ class TabWebViewManager(private val context: android.content.Context) {
         webViews[id]?.takeIf { it.canGoForward() }?.goForward()
     }
 
-    fun reload(id: String) = webViews[id]?.reload(); fun stopLoading(id: String) = webViews[id]?.stopLoading(); fun canGoBack(id: String): Boolean = webViews[id]?.canGoBack() ?: false
+    fun reload(id: String) = webViews[id]?.reload()
+
+    fun stopLoading(id: String) = webViews[id]?.stopLoading()
+
+    fun canGoBack(id: String): Boolean = webViews[id]?.canGoBack() ?: false
+
     fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
 
     fun destroy(tabId: String) {
-        pendingCaptures.remove(tabId)?.let { mainHandler.removeCallbacks(it) }; val dead = webViews.remove(tabId); cosmeticInjector.detach(tabId); val wasIncognito = incognitoTabs.remove(tabId) == true; mainHandler.post { runCatching { if (wasIncognito) { dead?.clearCache(true); dead?.clearHistory() }; dead?.destroy() } }
+        pendingCaptures.remove(tabId)?.let { mainHandler.removeCallbacks(it) }
+        val dead = webViews.remove(tabId)
+        cosmeticInjector.detach(tabId)
+        val wasIncognito =
+            incognitoTabs.remove(tabId) == true
+        mainHandler.post {
+            runCatching {
+                if (wasIncognito) {
+                    dead?.clearCache(true)
+                    dead?.clearHistory()
+                }
+                dead?.destroy()
+            }
+        }
         pageUrls.remove(tabId)
         thumbIo.execute {
-            try { thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "thumb cleanup failed", t) }
+            try {
+                thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() }
+            } catch (
+                t: Throwable,
+            ) {
+                android.util.Log.e("TabWebViewManager", "thumb cleanup failed", t)
+            }
         }
     }
 
     private val thumbIo = Executors.newSingleThreadExecutor()
+
     private fun thumbsDir(): File = File(context.cacheDir, "thumbs")
 
     // Preview file for a Rust-issued thumbnail key (tab grid). The file may
@@ -116,64 +151,290 @@ class TabWebViewManager(private val context: android.content.Context) {
     // looper); switching away and app background capture immediately.
 
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     // Per-tab incognito flags + WebView cache policy (v0.6.2 PR3): the mode
     // string comes from Rust cache_mode_for(url, online, incognito,
     // allow_saved); Kotlin only maps it to WebSettings constants, on main.
     private val incognitoTabs = ConcurrentHashMap<String, Boolean>()
-    private fun isOnline(): Boolean = try { val cm = context.getSystemService(android.net.ConnectivityManager::class.java); val net = cm?.activeNetwork; val caps = if (net != null) cm.getNetworkCapabilities(net) else null; caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true } catch (t: Throwable) { true }
-    fun isSavedCopy(tabId: String): Boolean = !isOnline() && incognitoTabs[tabId] != true && CacheManager.allowSavedPages
-    fun refreshCacheModes() { mainHandler.post { try { webViews.forEach { (id, wv) -> applyCacheMode(id, wv) } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "refreshCacheModes failed", t) } } }
-    fun allWebViews(): List<WebView> = webViews.values.toList(); fun allowPopupOnce(tabId: String) = PopupGuard.allowOnce(tabId)
-    private fun applyCacheMode(id: String, wv: WebView) { try { val mode = try { uniffi.aeron_core.cacheModeFor(wv.url ?: "", isOnline(), incognitoTabs[id] == true, CacheManager.allowSavedPages) } catch (t: Throwable) { "default" }; wv.settings.cacheMode = when (mode) { "no_cache" -> WebSettings.LOAD_NO_CACHE; "cache_else_network" -> WebSettings.LOAD_CACHE_ELSE_NETWORK; else -> WebSettings.LOAD_DEFAULT } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "applyCacheMode failed", t) } }
-    init { try { context.getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { refreshCacheModes() }; override fun onLost(n: android.net.Network) { refreshCacheModes() } }) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "network callback failed", t) } }
+
+    private fun isOnline(): Boolean = try {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val net = cm?.activeNetwork
+        val caps =
+            if (net !=
+                null
+            ) {
+                cm.getNetworkCapabilities(net)
+            } else {
+                null
+            }
+        ; caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ==
+            true
+    } catch (t: Throwable) {
+        true
+    }
+
+    fun isSavedCopy(tabId: String): Boolean =
+        !isOnline() && incognitoTabs[tabId] != true && CacheManager.allowSavedPages
+
+    fun refreshCacheModes() {
+        mainHandler.post {
+            try {
+                webViews.forEach { (id, wv) -> applyCacheMode(id, wv) }
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "refreshCacheModes failed", t)
+            }
+        }
+    }
+
+    fun allWebViews(): List<WebView> = webViews.values.toList()
+
+    fun allowPopupOnce(tabId: String) = PopupGuard.allowOnce(tabId)
+
+    private fun applyCacheMode(id: String, wv: WebView) {
+        try {
+            val mode =
+                try {
+                    uniffi.aeron_core.cacheModeFor(
+                        wv.url ?: "",
+                        isOnline(),
+                        incognitoTabs[id] == true,
+                        CacheManager.allowSavedPages,
+                    )
+                } catch (
+                    t: Throwable,
+                ) {
+                    "default"
+                }
+            ; wv.settings.cacheMode =
+                when (mode) {
+                    "no_cache" -> WebSettings.LOAD_NO_CACHE
+                    "cache_else_network" -> WebSettings.LOAD_CACHE_ELSE_NETWORK
+                    else -> WebSettings.LOAD_DEFAULT
+                }
+        } catch (
+            t: Throwable,
+        ) {
+            android.util.Log.e("TabWebViewManager", "applyCacheMode failed", t)
+        }
+    }
+
+    init {
+        try {
+            context.getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(n: android.net.Network) {
+                        refreshCacheModes()
+                    }
+
+                    override fun onLost(n: android.net.Network) {
+                        refreshCacheModes()
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "network callback failed", t)
+        }
+    }
+
     private val captureThread = android.os.HandlerThread("aeron-thumb").apply { start() }
     private val captureHandler = android.os.Handler(captureThread.looper)
-    private data class CaptureSnap(val window: android.view.Window, val decorW: Int, val decorH: Int, val viewW: Int, val locX: Int, val locY: Int, val id: String, val key: String)
+
+    private data class CaptureSnap(
+        val window: android.view.Window,
+        val decorW: Int,
+        val decorH: Int,
+        val viewW: Int,
+        val locX: Int,
+        val locY: Int,
+        val id: String,
+        val key: String,
+    )
+
     private val pendingCaptures = ConcurrentHashMap<String, Runnable>()
     private val bitmapPool = ArrayDeque<Bitmap>()
+
     // Set by the ViewModel: (tabId, thumbKey) of the foreground tab, captured
     // when the app backgrounds (see pauseAll). Null before VM init.
-    var foregroundThumb: (() -> Pair<String, String>?)? = null; private val cosmeticInjector = CosmeticInjector({ id -> pageUrls[id] }, mainHandler)
+    var foregroundThumb: (() -> Pair<String, String>?)? = null
+    private val cosmeticInjector = CosmeticInjector({ id -> pageUrls[id] }, mainHandler)
 
-    private fun obtainBitmap(w: Int, h: Int): Bitmap = synchronized(bitmapPool) { bitmapPool.firstOrNull { it.width == w && it.height == h }?.also { bitmapPool.remove(it) } } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    private fun recycleBitmap(b: Bitmap) { synchronized(bitmapPool) { if (bitmapPool.size < 3) bitmapPool.add(b) else b.recycle() } }
+    private fun obtainBitmap(w: Int, h: Int): Bitmap = synchronized(bitmapPool) {
+        bitmapPool.firstOrNull { it.width == w && it.height == h }?.also { bitmapPool.remove(it) }
+    } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+
+    private fun recycleBitmap(b: Bitmap) {
+        synchronized(bitmapPool) {
+            if (bitmapPool.size <
+                3
+            ) {
+                bitmapPool.add(b)
+            } else {
+                b.recycle()
+            }
+        }
+    }
 
     /** Debounced idle-time capture (600ms after the request, per tab). */
-    fun scheduleCapture(id: String, thumbKey: String) { try { pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }; val r = Runnable { pendingCaptures.remove(id); captureThumbnail(id, thumbKey) }; pendingCaptures[id] = r; mainHandler.postDelayed(r, 600) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "scheduleCapture failed", t) } }
+    fun scheduleCapture(id: String, thumbKey: String) {
+        try {
+            pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }
+            val r =
+                Runnable {
+                    pendingCaptures.remove(id)
+                    captureThumbnail(id, thumbKey)
+                }
+            pendingCaptures[id] =
+                r
+            mainHandler.postDelayed(r, 600)
+        } catch (
+            t: Throwable,
+        ) {
+            android.util.Log.e("TabWebViewManager", "scheduleCapture failed", t)
+        }
+    }
 
     /** Capture now: WebView state snapshotted on main, PixelCopy on the capture thread; failures skip, never crash. */
-    fun captureThumbnail(id: String, thumbKey: String) { try { mainHandler.post { captureOnMain(id, thumbKey) } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureThumbnail failed", t) } }
+    fun captureThumbnail(id: String, thumbKey: String) {
+        try {
+            mainHandler.post { captureOnMain(id, thumbKey) }
+        } catch (
+            t: Throwable,
+        ) {
+            android.util.Log.e("TabWebViewManager", "captureThumbnail failed", t)
+        }
+    }
 
-    private fun captureOnMain(id: String, thumbKey: String) { try {
-        val wv = webViews[id] ?: return; if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || pageUrls[id].orEmpty().let { it.isBlank() || it == "about:blank" } || wv.progress < 100 || !wv.isAttachedToWindow) return
-        val window = generateSequence(wv.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.window ?: return; val decor = window.decorView; if (decor.width <= 0 || decor.height <= 0) return
-        val loc = IntArray(2); wv.getLocationOnScreen(loc); captureHandler.post { captureInBackground(CaptureSnap(window, decor.width, decor.height, wv.width, loc[0], loc[1], id, thumbKey)) }
-    } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureOnMain failed", t) } }
+    private fun captureOnMain(id: String, thumbKey: String) {
+        try {
+            val wv =
+                webViews[id] ?: return
+            if (thumbKey.isEmpty() ||
+                wv.width <= 0 ||
+                wv.height <= 0 ||
+                pageUrls[id].orEmpty().let { it.isBlank() || it == "about:blank" } ||
+                wv.progress < 100 ||
+                !wv.isAttachedToWindow
+            ) {
+                return
+            }
+            val window =
+                generateSequence(wv.context) {
+                    (it as? android.content.ContextWrapper)?.baseContext
+                }.filterIsInstance<android.app.Activity>().firstOrNull()?.window
+                    ?: return
+            val decor = window.decorView
+            if (decor.width <= 0 || decor.height <= 0) return
+            val loc = IntArray(2)
+            wv.getLocationOnScreen(loc)
+            captureHandler.post {
+                captureInBackground(
+                    CaptureSnap(window, decor.width, decor.height, wv.width, loc[0], loc[1], id, thumbKey),
+                )
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "captureOnMain failed", t)
+        }
+    }
 
-    private fun captureInBackground(s: CaptureSnap) { try { val src = Bitmap.createBitmap(s.decorW, s.decorH, Bitmap.Config.ARGB_8888)
-        try { android.view.PixelCopy.request(s.window, src, object : android.view.PixelCopy.OnPixelCopyFinishedListener {
-            override fun onPixelCopyFinished(result: Int) { try { if (result != android.view.PixelCopy.SUCCESS) { src.recycle(); return }
-                val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / s.viewW; canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.translate(-s.locX.toFloat(), -s.locY.toFloat()); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
-                val file = thumbnailFile(s.key); thumbIo.execute {
-                    try { thumbsDir().mkdirs(); FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }; thumbsDir().listFiles()?.forEach { if (it.name.startsWith("${s.id}-") && it != file) it.delete() } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "thumbnail write failed", t) }
-                    recycleBitmap(out); thumbIo.execute { runCatching { CacheManager.evictThumbs(context) } }; mainHandler.post { try { events?.onThumbnailReady(s.id) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "onThumbnailReady failed", t) } }
-                }
-            } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "PixelCopy callback failed", t); runCatching { src.recycle() } } }
-        }, captureHandler) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "PixelCopy.request failed", t); src.recycle() }
-    } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureInBackground failed", t) } }
-
+    private fun captureInBackground(s: CaptureSnap) {
+        try {
+            val src = Bitmap.createBitmap(s.decorW, s.decorH, Bitmap.Config.ARGB_8888)
+            try {
+                android.view.PixelCopy.request(
+                    s.window,
+                    src,
+                    object : android.view.PixelCopy.OnPixelCopyFinishedListener {
+                        override fun onPixelCopyFinished(result: Int) {
+                            try {
+                                if (result !=
+                                    android.view.PixelCopy.SUCCESS
+                                ) {
+                                    src.recycle()
+                                    return
+                                }
+                                val out = obtainBitmap(360, 270)
+                                val canvas = Canvas(out)
+                                val sc =
+                                    360f / s.viewW
+                                canvas.drawColor(Color.WHITE)
+                                canvas.scale(sc, sc)
+                                canvas.translate(-s.locX.toFloat(), -s.locY.toFloat())
+                                canvas.drawBitmap(src, 0f, 0f, null)
+                                src.recycle()
+                                val file = thumbnailFile(s.key)
+                                thumbIo.execute {
+                                    try {
+                                        thumbsDir().mkdirs()
+                                        FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }
+                                        thumbsDir().listFiles()?.forEach {
+                                            if (it.name.startsWith("${s.id}-") &&
+                                                it != file
+                                            ) {
+                                                it.delete()
+                                            }
+                                        }
+                                    } catch (
+                                        t: Throwable,
+                                    ) {
+                                        android.util.Log.e("TabWebViewManager", "thumbnail write failed", t)
+                                    }
+                                    recycleBitmap(out)
+                                    thumbIo.execute { runCatching { CacheManager.evictThumbs(context) } }
+                                    mainHandler.post {
+                                        try {
+                                            events?.onThumbnailReady(s.id)
+                                        } catch (
+                                            t: Throwable,
+                                        ) {
+                                            android.util.Log.e("TabWebViewManager", "onThumbnailReady failed", t)
+                                        }
+                                    }
+                                }
+                            } catch (
+                                t: Throwable,
+                            ) {
+                                android.util.Log.e("TabWebViewManager", "PixelCopy callback failed", t)
+                                runCatching { src.recycle() }
+                            }
+                        }
+                    },
+                    captureHandler,
+                )
+            } catch (
+                t: Throwable,
+            ) {
+                android.util.Log.e("TabWebViewManager", "PixelCopy.request failed", t)
+                src.recycle()
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "captureInBackground failed", t)
+        }
+    }
 
     /** Pause a single tab's WebView (stops JS timers / media). */
-    fun pause(id: String) { webViews[id]?.onPause() }
+    fun pause(id: String) {
+        webViews[id]?.onPause()
+    }
 
     /** Resume a single tab's WebView. */
-    fun resume(id: String) { webViews[id]?.onResume() }
+    fun resume(id: String) {
+        webViews[id]?.onResume()
+    }
 
     /** Pause every WebView (Activity moved to the background). */
-    fun pauseAll() { foregroundThumb?.invoke()?.let { (id, key) -> pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }; captureThumbnail(id, key) }; webViews.values.forEach { runCatching { it.onPause() } } }
+    fun pauseAll() {
+        foregroundThumb?.invoke()?.let { (id, key) ->
+            pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }
+            captureThumbnail(id, key)
+        }
+        webViews.values.forEach { runCatching { it.onPause() } }
+    }
 
     /** Resume every WebView (Activity returned to the foreground). */
-    fun resumeAll() { webViews.values.forEach { runCatching { it.onResume() } } }
+    fun resumeAll() {
+        webViews.values.forEach { runCatching { it.onResume() } }
+    }
 
     private fun createWebView(tab: TabState): WebView {
         val wv = WebView(context)
@@ -181,36 +442,56 @@ class TabWebViewManager(private val context: android.content.Context) {
         // LayoutParams the WebView can be measured at the wrong size when it is
         // (re)attached to the Compose AndroidView host — pages that rely on the
         // full viewport (e.g. Speedometer) then render shifted / clipped.
-        wv.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        wv.layoutParams =
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         wv.settings.apply {
-            javaScriptEnabled = true; domStorageEnabled = !tab.isIncognito; databaseEnabled = !tab.isIncognito
-            useWideViewPort = true; loadWithOverviewMode = true
-            setSupportZoom(true); builtInZoomControls = true; displayZoomControls = false
+            javaScriptEnabled = true
+            domStorageEnabled = !tab.isIncognito
+            databaseEnabled = !tab.isIncognito
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
             // Privacy: don't let pages autoplay media, don't save form data.
-            mediaPlaybackRequiresUserGesture = true; saveFormData = false; setSupportMultipleWindows(true)
+            mediaPlaybackRequiresUserGesture = true
+            saveFormData = false
+            setSupportMultipleWindows(true)
             // Allow HTTPS pages to load mixed insecure content only in
             // compatibility mode (warns, but does not silently upgrade).
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             // Keep the system UA for maximum site compatibility.
         }
-        wv.webViewClient = makeClient(tab.id); incognitoTabs[tab.id] = tab.isIncognito; applyCacheMode(tab.id, wv); wv.addJavascriptInterface(cosmeticInjector.bridge(tab.id), "AERONCosmeticBridge")
+        wv.webViewClient = makeClient(tab.id)
+        incognitoTabs[tab.id] = tab.isIncognito
+        applyCacheMode(tab.id, wv)
+        wv.addJavascriptInterface(cosmeticInjector.bridge(tab.id), "AERONCosmeticBridge")
         wv.webChromeClient = makeChromeClient(tab.id)
         var lastScrollSent = -1_000_000
         // Platform-side throttle only; the compact/expand decision is Rust's.
         wv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            if (Math.abs(scrollY - lastScrollSent) > 16) { lastScrollSent = scrollY; events?.onPageScrolled(tab.id, scrollY) }
+            if (Math.abs(scrollY - lastScrollSent) >
+                16
+            ) {
+                lastScrollSent = scrollY
+                events?.onPageScrolled(tab.id, scrollY)
+            }
         }
-        wv.setDownloadListener { url, ua, cd, mime, _ -> (context.applicationContext as? AERONApplication)?.onDownloadRequested(url, ua, cd, mime) }
+        wv.setDownloadListener {
+                url,
+                ua,
+                cd,
+                mime,
+                _,
+            ->
+            (context.applicationContext as? AERONApplication)?.onDownloadRequested(url, ua, cd, mime)
+        }
         if (tab.url.isNotBlank()) wv.loadUrl(tab.url)
         return wv
     }
 
     private fun makeClient(tabId: String) = object : WebViewClient() {
-
-        override fun shouldInterceptRequest(
-            view: WebView,
-            request: WebResourceRequest,
-        ): WebResourceResponse? {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             // NOTE: WebView does not reliably expose the initiator/source URL or
             // resource type for sub-resource requests. We use the page's current
             // URL as the source and "other" as the type — this catches the vast
@@ -228,7 +509,17 @@ class TabWebViewManager(private val context: android.content.Context) {
             // CalledFromWrongThreadException / crash the app). Use the
             // thread-safe page URL captured on the main thread instead.
             val source = pageUrls[tabId] ?: url
-            val headers = request.requestHeaders; val type = AdblockManager.guessType(url, headers.entries.firstOrNull { it.key.equals("Accept", true) }?.value ?: "", request.isForMainFrame, headers.keys.any { it.equals("X-Requested-With", true) })
+            val headers = request.requestHeaders
+            val type =
+                AdblockManager.guessType(
+                    url,
+                    headers.entries
+                        .firstOrNull {
+                            it.key.equals("Accept", true)
+                        }?.value ?: "",
+                    request.isForMainFrame,
+                    headers.keys.any { it.equals("X-Requested-With", true) },
+                )
             return if (AdblockManager.shouldBlock(url, source, type)) {
                 WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             } else {
@@ -238,13 +529,38 @@ class TabWebViewManager(private val context: android.content.Context) {
 
         // Cosmetic filtering (v0.6.2): Rust returns the hide-selector CSS for
         // the page; inject it as a managed <style> (idempotent per document).
-        private fun injectCosmetic(view: WebView, url: String?) {             val css = if (url.isNullOrBlank() || !url.startsWith("http") || !AdblockManager.adblockEnabled) "" else AdblockManager.cosmeticCss(url); if (css.isEmpty()) return
-            val esc = css.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", ""); view.evaluateJavascript("(function(){var s=document.getElementById('aeron-cosmetic');if(!s){s=document.createElement('style');s.id='aeron-cosmetic';(document.head||document.documentElement).appendChild(s);}s.textContent='$esc';})()", null) }
+        private fun injectCosmetic(view: WebView, url: String?) {
+            val css =
+                if (url.isNullOrBlank() ||
+                    !url.startsWith("http") ||
+                    !AdblockManager.adblockEnabled
+                ) {
+                    ""
+                } else {
+                    AdblockManager.cosmeticCss(url)
+                }
+            ; if (css.isEmpty()) return
+            val esc =
+                css
+                    .replace("\\", "\\\\")
+                    .replace("'", "\\'")
+                    .replace("\n", "\\n")
+                    .replace("\r", "")
+            view.evaluateJavascript(
+                "(function(){var s=document.getElementById('aeron-cosmetic');" +
+                    "if(!s){s=document.createElement('style');s.id='aeron-cosmetic';" +
+                    "(document.head||document.documentElement).appendChild(s);}" +
+                    "s.textContent='$esc';})()",
+                null,
+            )
+        }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             url?.let {
                 pageUrls[tabId] = it
-                events?.onPageStarted(tabId, it); injectCosmetic(view, it); cosmeticInjector.attach(tabId, view)
+                events?.onPageStarted(tabId, it)
+                injectCosmetic(view, it)
+                cosmeticInjector.attach(tabId, view)
             }
         }
 
@@ -253,7 +569,8 @@ class TabWebViewManager(private val context: android.content.Context) {
             // pushes, fragment changes, etc.). Keep the address bar in sync.
             url?.let {
                 pageUrls[tabId] = it
-                events?.onUrlChanged(tabId, it); injectCosmetic(view, it)
+                events?.onUrlChanged(tabId, it)
+                injectCosmetic(view, it)
             }
         }
 
@@ -269,14 +586,13 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            url?.let { events?.onPageFinished(tabId, it); injectCosmetic(view, it) }
+            url?.let {
+                events?.onPageFinished(tabId, it)
+                injectCosmetic(view, it)
+            }
         }
 
-        override fun onReceivedError(
-            view: WebView,
-            request: WebResourceRequest,
-            error: WebResourceError,
-        ) {
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             val code = error.errorCode
             // ERR_ABORTED (-3) / ERR_USER_CANCELLED (-2) are not real failures
@@ -293,21 +609,19 @@ class TabWebViewManager(private val context: android.content.Context) {
         // SDK used here, so overriding the method (which references SslError)
         // would fail to compile.
 
-        override fun shouldOverrideUrlLoading(
-            view: WebView,
-            request: WebResourceRequest,
-        ): Boolean {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             val scheme = uri.scheme?.lowercase(Locale.ROOT)
             // http(s) navigations are handled by the WebView itself.
             if (scheme == "http" || scheme == "https") return false
             // External / app schemes (tel:, mailto:, sms:, intent:, market:, …):
             // hand the URL to another app if one can handle it.
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                // The manager only holds the application Context, so launching an
-                // activity from here requires this flag.
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val intent =
+                Intent(Intent.ACTION_VIEW, uri).apply {
+                    // The manager only holds the application Context, so launching an
+                    // activity from here requires this flag.
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             return try {
                 if (intent.resolveActivity(context.packageManager) != null) {
                     context.startActivity(intent)
@@ -324,8 +638,48 @@ class TabWebViewManager(private val context: android.content.Context) {
     private fun makeChromeClient(tabId: String) = object : WebChromeClient() {
         // Favicon cache by domain (v0.6.2 PR3): PNG encode runs on thumbIo,
         // never on main; eviction is CacheManager's job (30 MB cap).
-        override fun onReceivedIcon(view: WebView, icon: Bitmap?) { try { val host = uniffi.aeron_core.displayHost(view.url ?: ""); if (icon != null && host.isNotBlank()) { val bmp = icon; thumbIo.execute { runCatching { val dir = CacheManager.faviconsDir(context); dir.mkdirs(); File(dir, host.replace("/", "_") + ".png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }; CacheManager.evictFavicons(context) } } } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "favicon save failed", t) } }
-        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean = PopupGuard.handle(context, tabId, view, isUserGesture, resultMsg) { url -> events?.onPopupBlocked(tabId, url) }
+        override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+            try {
+                val host =
+                    uniffi.aeron_core.displayHost(
+                        view.url ?: "",
+                    )
+                ; if (icon != null &&
+                    host.isNotBlank()
+                ) {
+                    val bmp = icon
+                    thumbIo.execute {
+                        runCatching {
+                            val dir = CacheManager.faviconsDir(context)
+                            dir.mkdirs()
+                            File(
+                                dir,
+                                host.replace("/", "_") + ".png",
+                            ).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+                            CacheManager.evictFavicons(context)
+                        }
+                    }
+                }
+            } catch (
+                t: Throwable,
+            ) {
+                android.util.Log.e("TabWebViewManager", "favicon save failed", t)
+            }
+        }
+
+        override fun onCreateWindow(
+            view: WebView,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: android.os.Message,
+        ): Boolean = PopupGuard.handle(
+            context,
+            tabId,
+            view,
+            isUserGesture,
+            resultMsg,
+        ) { url -> events?.onPopupBlocked(tabId, url) }
+
         override fun onProgressChanged(view: WebView, newProgress: Int) {
             events?.onProgress(tabId, newProgress)
         }
@@ -347,4 +701,3 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
     }
 }
-

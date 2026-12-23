@@ -12,6 +12,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -74,7 +75,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
 import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
@@ -110,14 +110,15 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
     val sortMode by browserVm.sortMode
     val selectedId = browserVm.currentTabId.value
     val reduceMotion = rememberReducedMotion()
-    val placeSpec: FiniteAnimationSpec<IntOffset> = if (reduceMotion) {
-        snap<IntOffset>()
-    } else {
-        spring<IntOffset>(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        )
-    }
+    val placeSpec: FiniteAnimationSpec<IntOffset> =
+        if (reduceMotion) {
+            snap<IntOffset>()
+        } else {
+            spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        }
 
     var showSortDialog by remember { mutableStateOf(false) }
     var groupTargetId by remember { mutableStateOf<String?>(null) }
@@ -223,7 +224,8 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
             contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
@@ -235,14 +237,22 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                     item(span = { GridItemSpan(2) }, key = "hdr-" + section.kind + "-" + section.groupId) {
                         // Resolved inside item{}: stringResource needs a
                         // @Composable context (the grid DSL lambda has none).
-                        val header = when (section.kind) {
-                            "pinned" -> stringResource(R.string.pinned_tabs)
-                            "group" -> section.title
-                            else -> stringResource(R.string.ungrouped_tabs)
-                        }
+                        val header =
+                            when (section.kind) {
+                                "pinned" -> stringResource(R.string.pinned_tabs)
+                                "group" -> section.title
+                                else -> stringResource(R.string.ungrouped_tabs)
+                            }
                         SectionHeader(
                             title = header,
-                            onDelete = if (section.kind == "group") ({ browserVm.deleteTabGroup(section.groupId) }) else null,
+                            onDelete =
+                            if (section.kind ==
+                                "group"
+                            ) {
+                                ({ browserVm.deleteTabGroup(section.groupId) })
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -276,11 +286,12 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
             title = { Text(stringResource(R.string.sort_tabs)) },
             text = {
                 Column {
-                    val modes = listOf(
-                        "recent" to R.string.sort_recent,
-                        "title" to R.string.sort_title,
-                        "url" to R.string.sort_url,
-                    )
+                    val modes =
+                        listOf(
+                            "recent" to R.string.sort_recent,
+                            "title" to R.string.sort_title,
+                            "url" to R.string.sort_url,
+                        )
                     modes.forEach { (mode, labelRes) ->
                         Row(
                             Modifier
@@ -288,8 +299,7 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                                 .clickable {
                                     browserVm.sortTabs(mode)
                                     showSortDialog = false
-                                }
-                                .padding(vertical = 4.dp),
+                                }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
@@ -324,8 +334,7 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                                 .clickable {
                                     browserVm.assignTabGroup(targetId, g.id)
                                     groupTargetId = null
-                                }
-                                .padding(vertical = 10.dp),
+                                }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(g.name)
@@ -337,8 +346,7 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                             .clickable {
                                 browserVm.assignTabGroup(targetId, "")
                                 groupTargetId = null
-                            }
-                            .padding(vertical = 10.dp),
+                            }.padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(stringResource(R.string.no_group))
@@ -408,24 +416,26 @@ private fun TabCard(
 ) {
     var menuExpanded by remember(tab.id) { mutableStateOf(false) }
     var dragY by remember(tab.id) { mutableFloatStateOf(0f) }
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onClose()
-                true
-            } else {
-                false
-            }
-        },
-    )
+    val dismissState =
+        rememberSwipeToDismissBoxState(
+            confirmValueChange = { value ->
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    onClose()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
 
     // Memory cache first (keyed by thumbKey); decode on IO on a miss. A new
     // thumbTick (background capture finished) re-checks the file in place.
     val bitmap by produceState<Bitmap?>(initialValue = thumbCache.get(tab.thumbKey), tab.thumbKey, thumbTick) {
         if (value == null && tab.thumbKey.isNotEmpty()) {
-            value = withContext(Dispatchers.IO) {
-                if (thumbnailFile.exists()) BitmapFactory.decodeFile(thumbnailFile.absolutePath) else null
-            }?.also { thumbCache.put(tab.thumbKey, it) }
+            value =
+                withContext(Dispatchers.IO) {
+                    if (thumbnailFile.exists()) BitmapFactory.decodeFile(thumbnailFile.absolutePath) else null
+                }?.also { thumbCache.put(tab.thumbKey, it) }
         }
     }
 
@@ -452,7 +462,8 @@ private fun TabCard(
         Card(
             shape = RoundedCornerShape(16.dp),
             border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .graphicsLayer { translationY = dragY }
                 .pointerInput(tab.id) {
@@ -476,8 +487,7 @@ private fun TabCard(
                             }
                         },
                     )
-                }
-                .clickable { onSelect() },
+                }.clickable { onSelect() },
         ) {
             Column {
                 Box(
@@ -517,7 +527,9 @@ private fun TabCard(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            prettyHost(tab.url).trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                            prettyHost(
+                                                tab.url,
+                                            ).trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
                                             style = MaterialTheme.typography.titleLarge,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         )
@@ -541,10 +553,12 @@ private fun TabCard(
                     }
                     IconButton(
                         onClick = onClose,
-                        colors = IconButtonDefaults.iconButtonColors(
+                        colors =
+                        IconButtonDefaults.iconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surface,
                         ),
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp)
                             .size(32.dp),
@@ -565,7 +579,8 @@ private fun TabCard(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = when {
+                            text =
+                            when {
                                 tab.isIncognito -> stringResource(R.string.incognito_label)
                                 tab.url.isNotBlank() -> prettyHost(tab.url).ifBlank { tab.url }
                                 else -> ""
@@ -605,7 +620,11 @@ private fun TabCard(
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(if (tab.pinned) R.string.unpin_tab else R.string.pin_tab)) },
+                                    text = {
+                                        Text(
+                                            stringResource(if (tab.pinned) R.string.unpin_tab else R.string.pin_tab),
+                                        )
+                                    },
                                     onClick = {
                                         menuExpanded = false
                                         onTogglePin()

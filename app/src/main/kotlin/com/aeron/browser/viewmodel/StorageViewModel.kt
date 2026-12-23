@@ -62,11 +62,41 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
     val isReady = _isReady.asStateFlow()
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError = _lastError.asStateFlow()
-    private val _filterLists = MutableStateFlow<List<FilterListUi>>(emptyList()); val filterLists = _filterLists.asStateFlow(); private val _filterPreset = MutableStateFlow(storage.getSetting("filter_preset") ?: "balanced"); val filterPreset = _filterPreset.asStateFlow(); private val _cosmeticOn = MutableStateFlow(storage.getSetting("cosmetic_enabled")?.toBooleanStrictOrNull() ?: true); val cosmeticOn = _cosmeticOn.asStateFlow(); private val _trackersOn = MutableStateFlow(storage.getSetting("trackers_enabled")?.toBooleanStrictOrNull() ?: true); val trackersOn = _trackersOn.asStateFlow(); private val _popupsOn = MutableStateFlow(storage.getSetting("popups_enabled")?.toBooleanStrictOrNull() ?: true); val popupsOn = _popupsOn.asStateFlow(); private val _engineStats = MutableStateFlow(uniffi.aeron_core.EngineStats(0, 0)); val engineStats = _engineStats.asStateFlow(); private val _engineDiag = MutableStateFlow(""); val engineDiag = _engineDiag.asStateFlow(); private val _engineLoadMs = MutableStateFlow(0L); val engineLoadMs = _engineLoadMs.asStateFlow(); private val _filterTest = MutableStateFlow<List<Pair<String, Boolean>>>(emptyList()); val filterTest = _filterTest.asStateFlow()
+    private val _filterLists = MutableStateFlow<List<FilterListUi>>(emptyList())
+    val filterLists = _filterLists.asStateFlow()
+    private val _filterPreset =
+        MutableStateFlow(
+            storage.getSetting("filter_preset") ?: "balanced",
+        )
+        ; val filterPreset = _filterPreset.asStateFlow()
+    private val _cosmeticOn =
+        MutableStateFlow(
+            storage.getSetting("cosmetic_enabled")?.toBooleanStrictOrNull() ?: true,
+        )
+        ; val cosmeticOn = _cosmeticOn.asStateFlow()
+    private val _trackersOn =
+        MutableStateFlow(
+            storage.getSetting("trackers_enabled")?.toBooleanStrictOrNull() ?: true,
+        )
+        ; val trackersOn = _trackersOn.asStateFlow()
+    private val _popupsOn =
+        MutableStateFlow(
+            storage.getSetting("popups_enabled")?.toBooleanStrictOrNull() ?: true,
+        )
+        ; val popupsOn = _popupsOn.asStateFlow()
+    private val _engineStats = MutableStateFlow(uniffi.aeron_core.EngineStats(0, 0))
+    val engineStats = _engineStats.asStateFlow()
+    private val _engineDiag = MutableStateFlow("")
+    val engineDiag = _engineDiag.asStateFlow()
+    private val _engineLoadMs = MutableStateFlow(0L)
+    val engineLoadMs = _engineLoadMs.asStateFlow()
+    private val _filterTest = MutableStateFlow<List<Pair<String, Boolean>>>(emptyList())
+    val filterTest = _filterTest.asStateFlow()
 
     init {
         refreshBookmarks()
-        refreshHistory(); refreshFilterLists()
+        refreshHistory()
+        refreshFilterLists()
         viewModelScope.launch(Dispatchers.IO) { _whitelist.value = storage.listWhitelist().toSet() }
         viewModelScope.launch {
             while (isActive) {
@@ -83,18 +113,24 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         _filtered.value = storage.searchBookmarks(_query.value)
     }
 
-    fun setQuery(q: String) { _query.value = q; refreshBookmarks() }
+    fun setQuery(q: String) {
+        _query.value = q
+        refreshBookmarks()
+    }
 
     fun add(url: String, title: String) = viewModelScope.launch(Dispatchers.IO) {
-        storage.addBookmark(url, title.ifBlank { url }); refreshBookmarks()
+        storage.addBookmark(url, title.ifBlank { url })
+        refreshBookmarks()
     }
 
     fun remove(url: String) = viewModelScope.launch(Dispatchers.IO) {
-        storage.removeBookmark(url); refreshBookmarks()
+        storage.removeBookmark(url)
+        refreshBookmarks()
     }
 
     fun updateTitle(url: String, title: String) = viewModelScope.launch(Dispatchers.IO) {
-        storage.addBookmark(url, title); refreshBookmarks()
+        storage.addBookmark(url, title)
+        refreshBookmarks()
     }
 
     // --- history ---
@@ -103,14 +139,19 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         _filteredHistory.value = storage.searchHistory(_historyQuery.value)
     }
 
-    fun setHistoryQuery(q: String) { _historyQuery.value = q; refreshHistory() }
+    fun setHistoryQuery(q: String) {
+        _historyQuery.value = q
+        refreshHistory()
+    }
 
     fun delete(id: Long) = viewModelScope.launch(Dispatchers.IO) {
-        storage.deleteHistory(id); refreshHistory()
+        storage.deleteHistory(id)
+        refreshHistory()
     }
 
     fun clear() = viewModelScope.launch(Dispatchers.IO) {
-        storage.clearHistory(0); refreshHistory()
+        storage.clearHistory(0)
+        refreshHistory()
     }
 
     // --- settings ---
@@ -151,18 +192,82 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // --- v0.6.2 multi-list management (Rust owns registry/presets) ---
-    fun refreshFilterLists() = viewModelScope.launch(Dispatchers.IO) { _filterLists.value = AdblockManager.listStates(); _filterPreset.value = storage.getSetting("filter_preset") ?: "balanced"; _engineStats.value = AdblockManager.engineStats(); _engineDiag.value = AdblockManager.engineSource; _engineLoadMs.value = AdblockManager.engineLoadMs }
-    fun setFilterEnabled(id: String, on: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setListEnabled(aeronApp, id, on); refreshFilterLists() }; fun setFilterPreset(preset: String) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.applyPreset(aeronApp, preset); _filterPreset.value = preset; refreshFilterLists() }; fun runFilterTest() = viewModelScope.launch(Dispatchers.IO) { _filterTest.value = AdblockManager.testSamples() }
-    fun updateFilterList(id: String) = viewModelScope.launch(Dispatchers.IO) { _filterLists.value = _filterLists.value.map { if (it.id == id) it.copy(busy = true) else it }; AdblockManager.updateList(aeronApp, id); _filterLists.value = _filterLists.value.map { if (it.id == id) it.copy(busy = false) else it }; refreshFilterLists() }
-    fun updateAllFilterLists() = viewModelScope.launch(Dispatchers.IO) { _filterLists.value = _filterLists.value.map { it.copy(busy = it.enabled) }; AdblockManager.updateAllBlocking(aeronApp); refreshFilterLists() }
-    fun setCosmeticOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setCosmeticEnabled(v); _cosmeticOn.value = v }
-    fun setTrackersOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setTrackersEnabled(aeronApp, v); _trackersOn.value = v; refreshFilterLists() }
-    fun setPopupsOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setPopupsEnabled(aeronApp, v); _popupsOn.value = v }
+    fun refreshFilterLists() = viewModelScope.launch(Dispatchers.IO) {
+        _filterLists.value = AdblockManager.listStates()
+        _filterPreset.value =
+            storage.getSetting("filter_preset") ?: "balanced"
+        _engineStats.value = AdblockManager.engineStats()
+        _engineDiag.value =
+            AdblockManager.engineSource
+        _engineLoadMs.value = AdblockManager.engineLoadMs
+    }
+
+    fun setFilterEnabled(id: String, on: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setListEnabled(aeronApp, id, on)
+        refreshFilterLists()
+    }
+
+    fun setFilterPreset(preset: String) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.applyPreset(aeronApp, preset)
+        _filterPreset.value =
+            preset
+        refreshFilterLists()
+    }
+
+    fun runFilterTest() = viewModelScope.launch(Dispatchers.IO) {
+        _filterTest.value =
+            AdblockManager.testSamples()
+    }
+
+    fun updateFilterList(id: String) = viewModelScope.launch(Dispatchers.IO) {
+        _filterLists.value =
+            _filterLists.value.map {
+                if (it.id ==
+                    id
+                ) {
+                    it.copy(busy = true)
+                } else {
+                    it
+                }
+            }
+        ; AdblockManager.updateList(aeronApp, id)
+        _filterLists.value =
+            _filterLists.value.map { if (it.id == id) it.copy(busy = false) else it }
+        refreshFilterLists()
+    }
+
+    fun updateAllFilterLists() = viewModelScope.launch(Dispatchers.IO) {
+        _filterLists.value =
+            _filterLists.value.map { it.copy(busy = it.enabled) }
+        ; AdblockManager.updateAllBlocking(aeronApp)
+        refreshFilterLists()
+    }
+
+    fun setCosmeticOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setCosmeticEnabled(v)
+        _cosmeticOn.value =
+            v
+    }
+
+    fun setTrackersOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setTrackersEnabled(aeronApp, v)
+        _trackersOn.value =
+            v
+        refreshFilterLists()
+    }
+
+    fun setPopupsOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setPopupsEnabled(aeronApp, v)
+        _popupsOn.value =
+            v
+    }
 
     fun resetStats() {
         AdblockManager.resetStats()
         _blockedCount.value = 0
     }
 
-    fun clearError() { _lastError.value = null }
+    fun clearError() {
+        _lastError.value = null
+    }
 }

@@ -42,7 +42,8 @@ private fun fmtSize(bytes: Long): String {
     var v = bytes.toDouble()
     var i = -1
     while (v >= 1024 && i < units.lastIndex) {
-        v /= 1024; i++
+        v /= 1024
+        i++
     }
     return String.format(Locale.getDefault(), "%.1f %s", v, units[i])
 }
@@ -73,17 +74,18 @@ fun CacheScreen(nav: NavHostController) {
     var refreshTick by remember { mutableStateOf(0) }
 
     val sizes by produceState(initialValue = CacheSizes(), refreshTick) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                CacheSizes(
-                    previews = CacheManager.totalSize(CacheManager.thumbsDir(context)),
-                    favicons = CacheManager.totalSize(CacheManager.faviconsDir(context)),
-                    filterLists = CacheManager.dirSize(File(context.filesDir, "filterlists")),
-                    engineCache = CacheManager.dirSize(File(context.cacheDir, "engine.cache")),
-                    database = CacheManager.dirSize(StorageManager.databaseDir(context)),
-                )
-            }.getOrDefault(CacheSizes())
-        }
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    CacheSizes(
+                        previews = CacheManager.totalSize(CacheManager.thumbsDir(context)),
+                        favicons = CacheManager.totalSize(CacheManager.faviconsDir(context)),
+                        filterLists = CacheManager.dirSize(File(context.filesDir, "filterlists")),
+                        engineCache = CacheManager.dirSize(File(context.cacheDir, "engine.cache")),
+                        database = CacheManager.dirSize(StorageManager.databaseDir(context)),
+                    )
+                }.getOrDefault(CacheSizes())
+            }
     }
 
     Scaffold(
@@ -109,8 +111,12 @@ fun CacheScreen(nav: NavHostController) {
                 Text(
                     stringResource(
                         R.string.cache_sizes,
-                        fmtSize(sizes.total), fmtSize(sizes.previews), fmtSize(sizes.favicons),
-                        fmtSize(sizes.filterLists), fmtSize(sizes.engineCache), fmtSize(sizes.database),
+                        fmtSize(sizes.total),
+                        fmtSize(sizes.previews),
+                        fmtSize(sizes.favicons),
+                        fmtSize(sizes.filterLists),
+                        fmtSize(sizes.engineCache),
+                        fmtSize(sizes.database),
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )

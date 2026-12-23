@@ -34,7 +34,8 @@ fun CrashReportDialog(log: String, onDismiss: () -> Unit) {
                 Text(
                     log,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
                 )
@@ -48,11 +49,12 @@ fun CrashReportDialog(log: String, onDismiss: () -> Unit) {
         dismissButton = {
             Row {
                 TextButton(onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, log)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
+                    val intent =
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, log)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
                     context.startActivity(Intent.createChooser(intent, null))
                 }) {
                     Text(stringResource(R.string.share_log))

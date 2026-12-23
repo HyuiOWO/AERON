@@ -30,10 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 //    rules). Blocked popups are destroyed and reported to the UI; allowed
 //    ones navigate the parent tab (a deliberate simplification: popups do
 //    not open separate tabs).
-internal class CosmeticInjector(
-    private val pageUrlOf: (String) -> String?,
-    private val mainHandler: Handler,
-) {
+internal class CosmeticInjector(private val pageUrlOf: (String) -> String?, private val mainHandler: Handler) {
     private val webViews = ConcurrentHashMap<String, WebView>()
 
     private inner class Bridge(private val tabId: String) {
@@ -107,11 +104,13 @@ internal class CosmeticInjector(
                 "for(var i=0;i<els.length&&i<4000;i++){var e=els[i];if(e.id)is[e.id]=1;" +
                 "var c=e.className;if(typeof c==='string'){var p=c.split(/\\s+/);" +
                 "for(var j=0;j<p.length;j++){if(p[j])cs[p[j]]=1;}}}" +
-                "var b=window.AERONCosmeticBridge;if(b){b.onClasses(Object.keys(cs).slice(0,800).join(' '),Object.keys(is).slice(0,800).join(' '));}}catch(e){}}" +
+                "var b=window.AERONCosmeticBridge;if(b){b.onClasses(Object.keys(cs).slice(0,800).join(' ')," +
+                "Object.keys(is).slice(0,800).join(' '));}}catch(e){}}" +
                 "function schedule(){if(n>=24){if(obs)obs.disconnect();return;}clearTimeout(t);" +
                 "t=setTimeout(function(){n++;collect();},250);}" +
                 "try{obs=new MutationObserver(schedule);" +
-                "if(document.documentElement)obs.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}" +
+                "if(document.documentElement)obs.observe(document.documentElement," +
+                "{childList:true,subtree:true});}catch(e){}" +
                 "document.addEventListener('DOMContentLoaded',function(){setTimeout(collect,50);});" +
                 "setTimeout(collect,300);setTimeout(collect,900);setTimeout(collect,2200);})();"
     }
@@ -142,25 +141,27 @@ internal object PopupGuard {
         return try {
             val popup = WebView(context)
             popup.settings.javaScriptEnabled = true
-            popup.webViewClient = object : WebViewClient() {
-                override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
-                    val target = url ?: ""
-                    try {
-                        val allowedOnce = allowOnceTabs.remove(tabId)
-                        val blocked = !allowedOnce &&
-                            AdblockManager.shouldBlockPopup(target, parent.url ?: "", isUserGesture)
-                        runCatching { v.destroy() }
-                        if (blocked) {
-                            onBlocked(target)
-                        } else if (target.isNotBlank()) {
-                            parent.loadUrl(target)
+            popup.webViewClient =
+                object : WebViewClient() {
+                    override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
+                        val target = url ?: ""
+                        try {
+                            val allowedOnce = allowOnceTabs.remove(tabId)
+                            val blocked =
+                                !allowedOnce &&
+                                    AdblockManager.shouldBlockPopup(target, parent.url ?: "", isUserGesture)
+                            runCatching { v.destroy() }
+                            if (blocked) {
+                                onBlocked(target)
+                            } else if (target.isNotBlank()) {
+                                parent.loadUrl(target)
+                            }
+                        } catch (t: Throwable) {
+                            Log.e(TAG, "popup start failed", t)
+                            runCatching { v.destroy() }
                         }
-                    } catch (t: Throwable) {
-                        Log.e(TAG, "popup start failed", t)
-                        runCatching { v.destroy() }
                     }
                 }
-            }
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
             transport.webView = popup
             resultMsg.sendToTarget()

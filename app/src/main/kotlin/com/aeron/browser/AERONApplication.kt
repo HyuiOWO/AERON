@@ -3,7 +3,6 @@ package com.aeron.browser
 import android.app.Application
 import android.util.Log
 import android.widget.Toast
-import com.aeron.browser.R
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.browser.TabWebViewManager
@@ -23,7 +22,6 @@ import java.io.File
 // disk/network IO on the main thread. The DB lives in
 // StorageManager.databaseDir — never `getDatabasePath("")`.
 class AERONApplication : Application() {
-
     private val tag = "AERONApplication"
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -33,10 +31,24 @@ class AERONApplication : Application() {
     lateinit var storage: Storage
         private set
 
-
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) { android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build()); android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build()) }
+        if (BuildConfig.DEBUG) {
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy
+                    .Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build(),
+            )
+            android.os.StrictMode.setVmPolicy(
+                android.os.StrictMode.VmPolicy
+                    .Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build(),
+            )
+        }
         // FIRST, before anything that can fail: arm crash reporting so any
         // startup failure below is captured for the next launch.
         CrashReporter.install(this)
@@ -55,29 +67,54 @@ class AERONApplication : Application() {
 
         // Filter-list load/download happens entirely on Dispatchers.IO inside
         // AdblockManager; this call returns immediately (v0.5.7).
-        runStep("AdblockManager.initFilterList") { AdblockManager.bind(this, storage); AdblockManager.initFilterList(this) }; runStep("CacheManager.bind") { com.aeron.browser.browser.CacheManager.bind(storage) }
+        runStep("AdblockManager.initFilterList") {
+            AdblockManager.bind(this, storage)
+            AdblockManager.initFilterList(this)
+        }
+        runStep("CacheManager.bind") {
+            com.aeron.browser.browser.CacheManager
+                .bind(storage)
+        }
         // Daily background filter-list refresh (needs network; see worker).
-        runCatching { val req = androidx.work.PeriodicWorkRequestBuilder<com.aeron.browser.browser.FilterUpdateWorker>(1, java.util.concurrent.TimeUnit.DAYS).setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build(); androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork("filterlists", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req) }
+        runCatching {
+            val req =
+                androidx.work
+                    .PeriodicWorkRequestBuilder<com.aeron.browser.browser.FilterUpdateWorker>(
+                        1,
+                        java.util.concurrent.TimeUnit.DAYS,
+                    ).setConstraints(
+                        androidx.work.Constraints
+                            .Builder()
+                            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                            .build(),
+                    ).build()
+            androidx.work.WorkManager
+                .getInstance(
+                    this,
+                ).enqueueUniquePeriodicWork("filterlists", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+        }
     }
 
     // Open the Rust database with fallback dir + user notice; rethrows only
     // when even the fallback fails (CrashReporter is already armed by then).
     private fun openStorage(): Storage {
-        val opened = try {
-            StorageManager.getOrFallback(
-                StorageManager.databaseDir(this).absolutePath,
-                fallbackDbDir(),
-            )
-        } catch (t: Throwable) {
-            Log.e(tag, "storage open failed (primary + fallback)", t)
-            CrashReporter.record(this, "Storage.open", t)
-            throw t
-        }
+        val opened =
+            try {
+                StorageManager.getOrFallback(
+                    StorageManager.databaseDir(this).absolutePath,
+                    fallbackDbDir(),
+                )
+            } catch (t: Throwable) {
+                Log.e(tag, "storage open failed (primary + fallback)", t)
+                CrashReporter.record(this, "Storage.open", t)
+                throw t
+            }
         if (StorageManager.usingFallback) {
             val msg = getString(R.string.db_fallback_notice)
             Log.w(tag, msg)
             CrashReporter.record(
-                this, "Storage.fallback",
+                this,
+                "Storage.fallback",
                 IllegalStateException("primary DB open failed; using fallback dir"),
             )
             runCatching { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
@@ -85,8 +122,7 @@ class AERONApplication : Application() {
         return opened
     }
 
-    private fun fallbackDbDir(): String =
-        File(filesDir, "db_fallback").apply { mkdirs() }.absolutePath
+    private fun fallbackDbDir(): String = File(filesDir, "db_fallback").apply { mkdirs() }.absolutePath
 
     private fun migrateSettingsAsync() {
         val oldSettingsPb =
@@ -112,12 +148,7 @@ class AERONApplication : Application() {
     }
 
     /** Called by a WebView's DownloadListener. */
-    fun onDownloadRequested(
-        url: String,
-        userAgent: String?,
-        contentDisposition: String?,
-        mimeType: String?,
-    ) {
+    fun onDownloadRequested(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
         DownloadCoordinator.onDownloadRequested(this, url, userAgent, contentDisposition, mimeType)
     }
 }
