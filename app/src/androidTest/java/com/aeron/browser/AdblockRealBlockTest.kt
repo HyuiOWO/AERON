@@ -84,7 +84,7 @@ class AdblockRealBlockTest {
                     val (type, body, code) = when {
                         path.startsWith("/ads/banner.gif") -> Triple("image/gif", gif, 200)
                         path.startsWith("/ads/ad.js") -> Triple("application/javascript", "window.__aeronAd=1;".toByteArray(), 200)
-                        path == "/" || path.startsWith("/index") -> Triple("text/html", PAGE.toByteArray(), 200)
+                        path == "/" || path.startsWith("/index") -> Triple("text/html", pageHtml(port).toByteArray(), 200)
                         else -> Triple("text/plain", "nf".toByteArray(), 404)
                     }
                     val head = "HTTP/1.1 $code OK\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray()
@@ -102,9 +102,9 @@ class AdblockRealBlockTest {
         }
 
         companion object {
-            const val PAGE = "<!doctype html><html><head><title>t</title></head><body>" +
-                "<img src=\"/ads/banner.gif\" alt=\"ad\">" +
-                "<script src=\"/ads/ad.js\"></script>" +
+            fun pageHtml(port: Int) = "<!doctype html><html><head><title>t</title></head><body>" +
+                "<img src=\"http://localhost:$port/ads/banner.gif\" alt=\"ad\">" +
+                "<script src=\"http://localhost:$port/ads/ad.js\"></script>" +
                 "<div class=\"ad-banner\">ADBOX</div>" +
                 "<script>setTimeout(function(){var d=document.createElement('div');" +
                 "d.className='ad-banner-dyn';d.textContent='DYN';document.body.appendChild(d);},600);</script>" +
@@ -126,7 +126,7 @@ class AdblockRealBlockTest {
         val wvRef = AtomicReference<WebView>()
         try {
             server.start()
-            val url = "http://localhost:${server.port}/"
+            val url = "http://127.0.0.1:${server.port}/"
             // Engine: only the custom list carrying the test rules. The
             // app-init coroutine can apply the balanced preset over our
             // flags once (first run), so repair in a loop until the engine
@@ -181,7 +181,7 @@ class AdblockRealBlockTest {
                 val ok = AtomicBoolean(false)
                 instrumentation.runOnMainSync {
                     val wv = wvRef.get()
-                    ok.set(wv.isAttachedToWindow && wv.progress >= 100 && (wv.url ?: "").startsWith("http://localhost"))
+                    ok.set(wv.isAttachedToWindow && wv.progress >= 100 && (wv.url ?: "").startsWith("http://127.0.0.1"))
                 }
                 ready = ok.get()
                 if (!ready) Thread.sleep(200)
@@ -215,8 +215,16 @@ class AdblockRealBlockTest {
             }
             val wvUrl = AtomicReference<String?>()
             instrumentation.runOnMainSync { wvUrl.set(wvRef.get().url) }
+            val styleTxt = AtomicReference<String?>()
+            val latch2 = CountDownLatch(1)
+            instrumentation.runOnMainSync {
+                wvRef.get().evaluateJavascript(
+                    "(function(){var s=document.getElementById('aeron-cosmetic-generic');return (window.__aeronCos||'noflag')+'|'+(s?s.textContent:'no-style');})()",
+                ) { v -> styleTxt.set(v); latch2.countDown() }
+            }
+            latch2.await(5, TimeUnit.SECONDS)
             assertTrue(
-                "no request was blocked (total=${AdblockManager.blockedCount()} inspected=${AdblockManager.engineStats().inspected} wvUrl=${wvUrl.get()} d1=$d1 d2=$d2)",
+                "no request was blocked (total=${AdblockManager.blockedCount()} inspected=${AdblockManager.engineStats().inspected} wvUrl=${wvUrl.get()} d1=$d1 d2=$d2 style=${styleTxt.get()})",
                 blocked > 0,
             )
             assertTrue(".ad-banner not hidden, display=$d1", d1.contains("none"))
