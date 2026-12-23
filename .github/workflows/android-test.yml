@@ -193,26 +193,35 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      - name: TEMP-DIAGNOSTIC spotlessApply + push formatted commit
+      - name: TEMP-DIAGNOSTIC ktlint format + push formatted commit
         if: always()
         continue-on-error: true
         run: |
           set +e
-          gradle :app:spotlessApply --no-daemon > /tmp/spot.log 2>&1
-          echo "spotlessApply exit=$?"
-          grep -E "ktlint\(standard|lint error" /tmp/spot.log | head -60 | while IFS= read -r l; do echo "::error title=SPOT::$l"; done
+          curl -sSLO https://github.com/ktlint/ktlint/releases/download/1.3.1/ktlint
+          chmod +x ktlint
+          ./ktlint -F --relative "app/src/main/kotlin/**/*.kt" "app/src/test/**/*.kt" "app/src/androidTest/**/*.kt" > /tmp/ktlint.log 2>&1
+          echo "ktlint exit=$?"
+          grep -E "ktlint\(standard|lint error" /tmp/ktlint.log | head -30 | while IFS= read -r l; do echo "::error title=SPOT::$l"; done
+          python3 - <<'PYEOF'
+          import glob
+          for f in sorted(glob.glob('app/src/main/kotlin/**/*.kt', recursive=True) + glob.glob('app/src/androidTest/**/*.kt', recursive=True)):
+              for i, l in enumerate(open(f, encoding='utf-8').read().splitlines(), 1):
+                  if len(l) > 120:
+                      print(f"::error title=LONG::{f}:{i} ({len(l)}): {l.strip()[:130]}")
+          PYEOF
           rm -rf app/src/main/kotlin/uniffi
-          if git diff --quiet -- app/src build.gradle.kts app/build.gradle.kts .editorconfig; then
-            echo "::error title=SPOT::sources already formatted (no diff)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src .editorconfig
+          if git diff --cached --quiet; then
+            echo "::error title=GITSTAT::no formatting changes"
           else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app/src build.gradle.kts app/build.gradle.kts .editorconfig
-            git status --porcelain | head -5 | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
-            git commit -m "style: spotlessApply formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
-            echo "::error title=GITSTAT::commit exit=$?"; cat /tmp/commit.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
+            git commit -m "style: ktlint formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
+            echo "::error title=GITSTAT::commit exit=$?"
             git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
-            echo "::error title=GITSTAT::push exit=$?"; cat /tmp/push.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
+            echo "::error title=GITSTAT::push exit=$?"
+            cat /tmp/push.log | while IFS= read -r l; do echo "::error title=PUSH::$l"; done
           fi
 
       - name: Report gradle log to job summary
