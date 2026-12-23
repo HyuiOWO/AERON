@@ -83,6 +83,13 @@ jobs:
       - name: Compile tests (cached even if tests fail)
         run: cargo test --no-run --timings
 
+      - name: TEMP-DIAGNOSTIC rust
+        if: failure()
+        run: |
+          cargo test --no-run 2>&1 | tee /tmp/diag.log || true
+          grep -E "^error" -A 4 /tmp/diag.log | head -90 | while IFS= read -r l; do echo "::error title=RUSTDIAG::$l"; done
+          grep -E "^warning|^error" /tmp/clippy.log 2>/dev/null | head -25 | while IFS= read -r l; do echo "::error title=CLIPPYDIAG::$l"; done || true
+          grep -E "FAILED|panicked|failures:" -A 3 /tmp/test.log 2>/dev/null | head -40 | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done || true
       - name: Upload build timings
         if: always()
         uses: actions/upload-artifact@v4
@@ -181,6 +188,12 @@ jobs:
       # downloaded set is safe; the next run restores it and needs to fetch far
       # fewer artifacts, so the build converges across runs instead of 429-ing
       # forever on a never-saved (always cold) cache.
+      - name: TEMP-DIAGNOSTIC android
+        if: failure()
+        run: |
+          grep -E "^error" -A 4 /tmp/hostbuild.log 2>/dev/null | head -60 | while IFS= read -r l; do echo "::error title=HOSTDIAG::$l"; done || true
+          ./gradlew :app:compileDebugKotlin 2>&1 | tee /tmp/kdiag.log || true
+          grep -E "^e: " -A 6 /tmp/kdiag.log | head -90 | while IFS= read -r l; do echo "::error title=KOTDIAG::$l"; done || true
       - name: Save Gradle dependencies cache
         uses: actions/cache/save@v4
         if: always()
