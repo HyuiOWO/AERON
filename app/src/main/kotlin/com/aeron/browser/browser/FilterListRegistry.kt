@@ -29,54 +29,48 @@ object FilterListRegistry {
 
     internal var storage: Storage? = null
 
-    fun file(
-        app: Context,
-        id: String,
-    ) = File(File(app.filesDir, "filterlists").apply { mkdirs() }, "$id.txt")
+    fun file(app: Context, id: String) = File(File(app.filesDir, "filterlists").apply { mkdirs() }, "$id.txt")
 
-    fun registry() =
-        try {
-            filterLists(storage?.getSetting("filter_list_url") ?: "")
-        } catch (e: Throwable) {
-            Log.e(TAG, "registry", e)
-            emptyList()
-        }
+    fun registry() = try {
+        filterLists(storage?.getSetting("filter_list_url") ?: "")
+    } catch (e: Throwable) {
+        Log.e(TAG, "registry", e)
+        emptyList()
+    }
 
-    fun presetIds(preset: String): Set<String> =
-        try {
-            presetListIds(
-                preset,
-                java.util.Locale
-                    .getDefault()
-                    .language,
-            ).toSet()
-        } catch (t: Throwable) {
-            emptySet()
-        }
+    fun presetIds(preset: String): Set<String> = try {
+        presetListIds(
+            preset,
+            java.util.Locale
+                .getDefault()
+                .language,
+        ).toSet()
+    } catch (t: Throwable) {
+        emptySet()
+    }
 
-    private fun balancedIds(): Set<String> =
-        try {
-            presetListIds(
-                "balanced",
-                java.util.Locale
-                    .getDefault()
-                    .language,
-            ).toSet()
-        } catch (e: Throwable) {
-            if (java.util.Locale.getDefault().language.startsWith(
-                    "vi",
-                )
-            ) {
-                setOf(
-                    "easylist",
-                    "easyprivacy",
-                    "ublock-ads",
-                    "abpvn",
-                )
-            } else {
-                setOf("easylist", "easyprivacy", "ublock-ads")
-            }
+    private fun balancedIds(): Set<String> = try {
+        presetListIds(
+            "balanced",
+            java.util.Locale
+                .getDefault()
+                .language,
+        ).toSet()
+    } catch (e: Throwable) {
+        if (java.util.Locale.getDefault().language.startsWith(
+                "vi",
+            )
+        ) {
+            setOf(
+                "easylist",
+                "easyprivacy",
+                "ublock-ads",
+                "abpvn",
+            )
+        } else {
+            setOf("easylist", "easyprivacy", "ublock-ads")
         }
+    }
 
     fun listEnabled(id: String): Boolean {
         var on =

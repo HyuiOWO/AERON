@@ -91,10 +91,7 @@ import uniffi.aeron_core.prettyHost
 // Rust; this screen only draws UiState and forwards gestures as Actions.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun TabsScreen(
-    nav: NavHostController,
-    browserVm: BrowserViewModel,
-) {
+fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
     // Enter-cost probe (v0.6.2): first composition -> effect == content-ready
     // time. The click path itself does no heavy work (captures run in the
     // background; sections arrive pre-segmented from Rust).
@@ -228,9 +225,9 @@ fun TabsScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
             // Sections arrive pre-segmented from Rust (pinned / groups /
             // ungrouped, display order); this screen only draws them.
@@ -249,13 +246,13 @@ fun TabsScreen(
                         SectionHeader(
                             title = header,
                             onDelete =
-                                if (section.kind ==
-                                    "group"
-                                ) {
-                                    ({ browserVm.deleteTabGroup(section.groupId) })
-                                } else {
-                                    null
-                                },
+                            if (section.kind ==
+                                "group"
+                            ) {
+                                ({ browserVm.deleteTabGroup(section.groupId) })
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -381,10 +378,7 @@ fun TabsScreen(
 }
 
 @Composable
-private fun SectionHeader(
-    title: String,
-    onDelete: (() -> Unit)? = null,
-) {
+private fun SectionHeader(title: String, onDelete: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -469,31 +463,31 @@ private fun TabCard(
             shape = RoundedCornerShape(16.dp),
             border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { translationY = dragY }
-                    .pointerInput(tab.id) {
-                        // Long-press drag: step the card by whole rows; Rust
-                        // re-orders (and keeps pinned tabs first) per step.
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { dragY = 0f },
-                            onDragEnd = { dragY = 0f },
-                            onDragCancel = { dragY = 0f },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragY += amount.y
-                                val stepPx = 110.dp.toPx()
-                                while (dragY > stepPx) {
-                                    onMoveStep(2)
-                                    dragY -= stepPx
-                                }
-                                while (dragY < -stepPx) {
-                                    onMoveStep(-2)
-                                    dragY += stepPx
-                                }
-                            },
-                        )
-                    }.clickable { onSelect() },
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationY = dragY }
+                .pointerInput(tab.id) {
+                    // Long-press drag: step the card by whole rows; Rust
+                    // re-orders (and keeps pinned tabs first) per step.
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { dragY = 0f },
+                        onDragEnd = { dragY = 0f },
+                        onDragCancel = { dragY = 0f },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragY += amount.y
+                            val stepPx = 110.dp.toPx()
+                            while (dragY > stepPx) {
+                                onMoveStep(2)
+                                dragY -= stepPx
+                            }
+                            while (dragY < -stepPx) {
+                                onMoveStep(-2)
+                                dragY += stepPx
+                            }
+                        },
+                    )
+                }.clickable { onSelect() },
         ) {
             Column {
                 Box(
@@ -560,14 +554,14 @@ private fun TabCard(
                     IconButton(
                         onClick = onClose,
                         colors =
-                            IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ),
+                        IconButtonDefaults.iconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
                         modifier =
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(32.dp),
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(32.dp),
                     ) {
                         Icon(
                             Icons.Filled.Close,
@@ -586,11 +580,11 @@ private fun TabCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text =
-                                when {
-                                    tab.isIncognito -> stringResource(R.string.incognito_label)
-                                    tab.url.isNotBlank() -> prettyHost(tab.url).ifBlank { tab.url }
-                                    else -> ""
-                                },
+                            when {
+                                tab.isIncognito -> stringResource(R.string.incognito_label)
+                                tab.url.isNotBlank() -> prettyHost(tab.url).ifBlank { tab.url }
+                                else -> ""
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

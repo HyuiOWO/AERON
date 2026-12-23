@@ -111,10 +111,10 @@ fun BrowserScreen(
             // nothing is hidden behind gesture/home indicators.
             Column(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(bottom = 4.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 4.dp),
             ) {
                 if (isLoading) {
                     val animatedProgress by animateFloatAsState(
@@ -125,9 +125,9 @@ fun BrowserScreen(
                     LinearProgressIndicator(
                         progress = { animatedProgress },
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(2.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
                     )
                 }
 
@@ -136,17 +136,17 @@ fun BrowserScreen(
                 AnimatedVisibility(
                     visible = !addressCompact || addressExpanded,
                     enter =
-                        expandVertically(
-                            expandFrom = Alignment.Bottom,
-                            animationSpec = tween(durationMillis = animMillis),
-                        ) +
-                            fadeIn(animationSpec = tween(durationMillis = animMillis)),
+                    expandVertically(
+                        expandFrom = Alignment.Bottom,
+                        animationSpec = tween(durationMillis = animMillis),
+                    ) +
+                        fadeIn(animationSpec = tween(durationMillis = animMillis)),
                     exit =
-                        shrinkVertically(
-                            shrinkTowards = Alignment.Bottom,
-                            animationSpec = tween(durationMillis = animMillis),
-                        ) +
-                            fadeOut(animationSpec = tween(durationMillis = animMillis)),
+                    shrinkVertically(
+                        shrinkTowards = Alignment.Bottom,
+                        animationSpec = tween(durationMillis = animMillis),
+                    ) +
+                        fadeOut(animationSpec = tween(durationMillis = animMillis)),
                 ) {
                     Column {
                         AddressBar(
@@ -196,11 +196,11 @@ fun BrowserScreen(
 
                         val toolbarColor by animateColorAsState(
                             targetValue =
-                                if (tab?.isIncognito == true) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
+                            if (tab?.isIncognito == true) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
                             animationSpec = tween(durationMillis = if (reduceMotion) 0 else 300),
                             label = "incognitoTint",
                         )
@@ -356,12 +356,12 @@ fun BrowserScreen(
                     }
                     AndroidView(
                         modifier =
-                            Modifier.fillMaxSize().graphicsLayer {
-                                alpha = enterAnim.value
-                                val s = 0.97f + 0.03f * enterAnim.value
-                                scaleX = s
-                                scaleY = s
-                            },
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = enterAnim.value
+                            val s = 0.97f + 0.03f * enterAnim.value
+                            scaleX = s
+                            scaleY = s
+                        },
                         factory = { ctx ->
                             val wv = app.tabManager.getOrCreate(tab)
                             // Detach from any previous AndroidView host before

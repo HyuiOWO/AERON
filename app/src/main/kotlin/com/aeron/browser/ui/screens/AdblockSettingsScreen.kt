@@ -189,10 +189,10 @@ fun AdblockSettingsScreen(
                         Icon(
                             Icons.Filled.Refresh,
                             contentDescription =
-                                stringResource(
-                                    R.string.adblock_update_list_cd,
-                                    filterListName(l.id, l.name),
-                                ),
+                            stringResource(
+                                R.string.adblock_update_list_cd,
+                                filterListName(l.id, l.name),
+                            ),
                         )
                     }
                     Switch(checked = l.enabled, onCheckedChange = { adblockVm.setFilterEnabled(l.id, it) })
@@ -246,18 +246,14 @@ fun AdblockSettingsScreen(
 private fun fmtDate(ms: Long): String =
     DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(Date(ms))
 
-private fun fmtNum(n: Long): String =
-    java.text.NumberFormat
-        .getInstance(Locale.getDefault())
-        .format(n)
+private fun fmtNum(n: Long): String = java.text.NumberFormat
+    .getInstance(Locale.getDefault())
+    .format(n)
 
 /** Localized display name for a filter list: Rust supplies the id, the
  *  name itself comes from list_name_<id> resources (fallback: Rust name). */
 @Composable
-private fun filterListName(
-    id: String,
-    fallback: String,
-): String {
+private fun filterListName(id: String, fallback: String): String {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resId =
         remember(
@@ -268,25 +264,20 @@ private fun filterListName(
 
 /** Maps a stored filter-error code (Rust/Kotlin, language-neutral) to text. */
 @Composable
-private fun filterErrorText(code: String): String =
-    when {
-        code == "NO_URL" -> stringResource(R.string.filter_error_no_url)
-        code == "EMPTY_BODY" -> stringResource(R.string.filter_error_empty_body)
-        code == "NETWORK_ERROR" -> stringResource(R.string.filter_error_network)
-        code == "missing" -> stringResource(R.string.filter_error_missing)
-        code == "empty" -> stringResource(R.string.filter_error_empty)
-        code.startsWith(
-            "HTTP_",
-        ) -> stringResource(R.string.filter_error_http, code.removePrefix("HTTP_").toIntOrNull() ?: 0)
-        else -> stringResource(R.string.filter_error_generic)
-    }
+private fun filterErrorText(code: String): String = when {
+    code == "NO_URL" -> stringResource(R.string.filter_error_no_url)
+    code == "EMPTY_BODY" -> stringResource(R.string.filter_error_empty_body)
+    code == "NETWORK_ERROR" -> stringResource(R.string.filter_error_network)
+    code == "missing" -> stringResource(R.string.filter_error_missing)
+    code == "empty" -> stringResource(R.string.filter_error_empty)
+    code.startsWith(
+        "HTTP_",
+    ) -> stringResource(R.string.filter_error_http, code.removePrefix("HTTP_").toIntOrNull() ?: 0)
+    else -> stringResource(R.string.filter_error_generic)
+}
 
 @Composable
-private fun ToggleRow(
-    label: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
@@ -294,11 +285,7 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun PresetButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun PresetButton(label: String, selected: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
         Text(
             label,
@@ -309,10 +296,7 @@ private fun PresetButton(
 }
 
 @Composable
-private fun InfoRow(
-    label: String,
-    value: String,
-) {
+private fun InfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)

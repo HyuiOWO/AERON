@@ -38,46 +38,25 @@ import kotlin.concurrent.thread
 @RunWith(AndroidJUnit4::class)
 class AdblockRealBlockTest {
     private object NoopEvents : TabWebViewManager.BrowserEvents {
-        override fun onPageStarted(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onPageStarted(tabId: String, url: String) {}
 
-        override fun onUrlChanged(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onUrlChanged(tabId: String, url: String) {}
 
-        override fun onTitleChanged(
-            tabId: String,
-            title: String,
-        ) {}
+        override fun onTitleChanged(tabId: String, title: String) {}
 
-        override fun onProgress(
-            tabId: String,
-            progress: Int,
-        ) {}
+        override fun onProgress(tabId: String, progress: Int) {}
 
-        override fun onPageFinished(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onPageFinished(tabId: String, url: String) {}
 
         override fun onError(tabId: String) {}
 
-        override fun onPageScrolled(
-            tabId: String,
-            y: Int,
-        ) {}
+        override fun onPageScrolled(tabId: String, y: Int) {}
 
         override fun onThumbnailReady(tabId: String) {}
 
         override fun onRenderProcessGone(tabId: String) {}
 
-        override fun onPopupBlocked(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onPopupBlocked(tabId: String, url: String) {}
     }
 
     /** Minimal loopback HTTP server: canned page + /ads/ assets. */
@@ -127,7 +106,7 @@ class AdblockRealBlockTest {
                         (
                             "HTTP/1.1 $code OK\r\nContent-Type: $type\r\n" +
                                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
-                        ).toByteArray()
+                            ).toByteArray()
                     s.getOutputStream().write(head + body)
                     s.getOutputStream().flush()
                 }
@@ -142,14 +121,13 @@ class AdblockRealBlockTest {
         }
 
         companion object {
-            fun pageHtml(port: Int) =
-                "<!doctype html><html><head><title>t</title></head><body>" +
-                    "<img src=\"http://127.0.0.1:$port/ads/banner.gif\" alt=\"ad\">" +
-                    "<script src=\"http://127.0.0.1:$port/ads/ad.js\"></script>" +
-                    "<div class=\"ad-banner\">ADBOX</div>" +
-                    "<script>setTimeout(function(){var d=document.createElement('div');" +
-                    "d.className='ad-banner-dyn';d.textContent='DYN';document.body.appendChild(d);},600);</script>" +
-                    "</body></html>"
+            fun pageHtml(port: Int) = "<!doctype html><html><head><title>t</title></head><body>" +
+                "<img src=\"http://127.0.0.1:$port/ads/banner.gif\" alt=\"ad\">" +
+                "<script src=\"http://127.0.0.1:$port/ads/ad.js\"></script>" +
+                "<div class=\"ad-banner\">ADBOX</div>" +
+                "<script>setTimeout(function(){var d=document.createElement('div');" +
+                "d.className='ad-banner-dyn';d.textContent='DYN';document.body.appendChild(d);},600);</script>" +
+                "</body></html>"
         }
     }
 

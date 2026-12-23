@@ -30,20 +30,12 @@ import java.util.concurrent.ConcurrentHashMap
 //    rules). Blocked popups are destroyed and reported to the UI; allowed
 //    ones navigate the parent tab (a deliberate simplification: popups do
 //    not open separate tabs).
-internal class CosmeticInjector(
-    private val pageUrlOf: (String) -> String?,
-    private val mainHandler: Handler,
-) {
+internal class CosmeticInjector(private val pageUrlOf: (String) -> String?, private val mainHandler: Handler) {
     private val webViews = ConcurrentHashMap<String, WebView>()
 
-    private inner class Bridge(
-        private val tabId: String,
-    ) {
+    private inner class Bridge(private val tabId: String) {
         @JavascriptInterface
-        fun onClasses(
-            classes: String,
-            ids: String,
-        ) {
+        fun onClasses(classes: String, ids: String) {
             try {
                 onPageClasses(tabId, classes, ids)
             } catch (t: Throwable) {
@@ -55,10 +47,7 @@ internal class CosmeticInjector(
     fun bridge(tabId: String): Any = Bridge(tabId)
 
     /** Main-thread entry (WebViewClient.onPageStarted). */
-    fun attach(
-        tabId: String,
-        wv: WebView,
-    ) {
+    fun attach(tabId: String, wv: WebView) {
         try {
             webViews[tabId] = wv
             if (!AdblockManager.cosmeticEnabledNow()) return
@@ -74,11 +63,7 @@ internal class CosmeticInjector(
         webViews.remove(tabId)
     }
 
-    private fun onPageClasses(
-        tabId: String,
-        classes: String,
-        ids: String,
-    ) {
+    private fun onPageClasses(tabId: String, classes: String, ids: String) {
         // JavaBridge background thread: Rust + string work only; applying
         // the style is posted back to the main thread.
         try {
@@ -158,11 +143,7 @@ internal object PopupGuard {
             popup.settings.javaScriptEnabled = true
             popup.webViewClient =
                 object : WebViewClient() {
-                    override fun onPageStarted(
-                        v: WebView,
-                        url: String?,
-                        favicon: Bitmap?,
-                    ) {
+                    override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
                         val target = url ?: ""
                         try {
                             val allowedOnce = allowOnceTabs.remove(tabId)

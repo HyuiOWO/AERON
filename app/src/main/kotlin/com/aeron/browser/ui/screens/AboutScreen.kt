@@ -31,10 +31,7 @@ import com.aeron.browser.viewmodel.BrowserViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(
-    nav: NavHostController,
-    browserVm: BrowserViewModel,
-) {
+fun AboutScreen(nav: NavHostController, browserVm: BrowserViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -56,9 +53,9 @@ fun AboutScreen(
         ) {
             Image(
                 painter =
-                    painterResource(
-                        if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light,
-                    ),
+                painterResource(
+                    if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light,
+                ),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.size(96.dp),
             )

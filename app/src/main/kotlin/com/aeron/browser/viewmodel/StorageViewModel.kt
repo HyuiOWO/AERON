@@ -22,9 +22,7 @@ import uniffi.aeron_core.hostOf
 // forwards calls and mirrors rows/settings into StateFlows. Sections share
 // the names the screens already used (bookmarks: query/filtered/bookmarks;
 // history: historyQuery/filteredHistory/history; settings & adblock as before).
-class StorageViewModel(
-    app: Application,
-) : AndroidViewModel(app) {
+class StorageViewModel(app: Application) : AndroidViewModel(app) {
     private val aeronApp = app as AERONApplication
     private val storage = aeronApp.storage
 
@@ -110,187 +108,159 @@ class StorageViewModel(
     }
 
     // --- bookmarks ---
-    private fun refreshBookmarks() =
-        viewModelScope.launch(Dispatchers.IO) {
-            _bookmarks.value = storage.searchBookmarks("")
-            _filtered.value = storage.searchBookmarks(_query.value)
-        }
+    private fun refreshBookmarks() = viewModelScope.launch(Dispatchers.IO) {
+        _bookmarks.value = storage.searchBookmarks("")
+        _filtered.value = storage.searchBookmarks(_query.value)
+    }
 
     fun setQuery(q: String) {
         _query.value = q
         refreshBookmarks()
     }
 
-    fun add(
-        url: String,
-        title: String,
-    ) = viewModelScope.launch(Dispatchers.IO) {
+    fun add(url: String, title: String) = viewModelScope.launch(Dispatchers.IO) {
         storage.addBookmark(url, title.ifBlank { url })
         refreshBookmarks()
     }
 
-    fun remove(url: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.removeBookmark(url)
-            refreshBookmarks()
-        }
+    fun remove(url: String) = viewModelScope.launch(Dispatchers.IO) {
+        storage.removeBookmark(url)
+        refreshBookmarks()
+    }
 
-    fun updateTitle(
-        url: String,
-        title: String,
-    ) = viewModelScope.launch(Dispatchers.IO) {
+    fun updateTitle(url: String, title: String) = viewModelScope.launch(Dispatchers.IO) {
         storage.addBookmark(url, title)
         refreshBookmarks()
     }
 
     // --- history ---
-    private fun refreshHistory() =
-        viewModelScope.launch(Dispatchers.IO) {
-            _history.value = storage.searchHistory("")
-            _filteredHistory.value = storage.searchHistory(_historyQuery.value)
-        }
+    private fun refreshHistory() = viewModelScope.launch(Dispatchers.IO) {
+        _history.value = storage.searchHistory("")
+        _filteredHistory.value = storage.searchHistory(_historyQuery.value)
+    }
 
     fun setHistoryQuery(q: String) {
         _historyQuery.value = q
         refreshHistory()
     }
 
-    fun delete(id: Long) =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.deleteHistory(id)
-            refreshHistory()
-        }
+    fun delete(id: Long) = viewModelScope.launch(Dispatchers.IO) {
+        storage.deleteHistory(id)
+        refreshHistory()
+    }
 
-    fun clear() =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.clearHistory(0)
-            refreshHistory()
-        }
+    fun clear() = viewModelScope.launch(Dispatchers.IO) {
+        storage.clearHistory(0)
+        refreshHistory()
+    }
 
     // --- settings ---
-    fun setAdblockEnabled(value: Boolean) =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.setSetting("adblock_enabled", value.toString())
-            _adblockEnabled.value = value
-            AdblockManager.setEnabled(value)
-        }
+    fun setAdblockEnabled(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("adblock_enabled", value.toString())
+        _adblockEnabled.value = value
+        AdblockManager.setEnabled(value)
+    }
 
-    fun setThemeMode(value: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.setSetting("theme_mode", value)
-            _themeMode.value = value
-        }
+    fun setThemeMode(value: String) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("theme_mode", value)
+        _themeMode.value = value
+    }
 
-    fun setSearchEngine(id: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.setSetting("search_engine", id)
-            _searchEngineId.value = id
-        }
+    fun setSearchEngine(id: String) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("search_engine", id)
+        _searchEngineId.value = id
+    }
 
     // --- adblock ---
-    fun addWhitelist(domain: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            val host = hostOf(domain) ?: domain
-            storage.addToWhitelist(host)
-            AdblockManager.addWhitelist(host)
-            _whitelist.value = storage.listWhitelist().toSet()
-        }
+    fun addWhitelist(domain: String) = viewModelScope.launch(Dispatchers.IO) {
+        val host = hostOf(domain) ?: domain
+        storage.addToWhitelist(host)
+        AdblockManager.addWhitelist(host)
+        _whitelist.value = storage.listWhitelist().toSet()
+    }
 
-    fun removeWhitelist(domain: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            val host = hostOf(domain) ?: domain
-            storage.removeFromWhitelist(host)
-            AdblockManager.removeWhitelist(host)
-            _whitelist.value = storage.listWhitelist().toSet()
-        }
+    fun removeWhitelist(domain: String) = viewModelScope.launch(Dispatchers.IO) {
+        val host = hostOf(domain) ?: domain
+        storage.removeFromWhitelist(host)
+        AdblockManager.removeWhitelist(host)
+        _whitelist.value = storage.listWhitelist().toSet()
+    }
 
-    fun setFilterListUrl(url: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            storage.setSetting("filter_list_url", url)
-            _filterListUrl.value = url
-        }
+    fun setFilterListUrl(url: String) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("filter_list_url", url)
+        _filterListUrl.value = url
+    }
 
     // --- v0.6.2 multi-list management (Rust owns registry/presets) ---
-    fun refreshFilterLists() =
-        viewModelScope.launch(Dispatchers.IO) {
-            _filterLists.value = AdblockManager.listStates()
-            _filterPreset.value =
-                storage.getSetting("filter_preset") ?: "balanced"
-            _engineStats.value = AdblockManager.engineStats()
-            _engineDiag.value =
-                AdblockManager.engineSource
-            _engineLoadMs.value = AdblockManager.engineLoadMs
-        }
+    fun refreshFilterLists() = viewModelScope.launch(Dispatchers.IO) {
+        _filterLists.value = AdblockManager.listStates()
+        _filterPreset.value =
+            storage.getSetting("filter_preset") ?: "balanced"
+        _engineStats.value = AdblockManager.engineStats()
+        _engineDiag.value =
+            AdblockManager.engineSource
+        _engineLoadMs.value = AdblockManager.engineLoadMs
+    }
 
-    fun setFilterEnabled(
-        id: String,
-        on: Boolean,
-    ) = viewModelScope.launch(Dispatchers.IO) {
+    fun setFilterEnabled(id: String, on: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         AdblockManager.setListEnabled(aeronApp, id, on)
         refreshFilterLists()
     }
 
-    fun setFilterPreset(preset: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            AdblockManager.applyPreset(aeronApp, preset)
-            _filterPreset.value =
-                preset
-            refreshFilterLists()
-        }
+    fun setFilterPreset(preset: String) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.applyPreset(aeronApp, preset)
+        _filterPreset.value =
+            preset
+        refreshFilterLists()
+    }
 
-    fun runFilterTest() =
-        viewModelScope.launch(Dispatchers.IO) {
-            _filterTest.value =
-                AdblockManager.testSamples()
-        }
+    fun runFilterTest() = viewModelScope.launch(Dispatchers.IO) {
+        _filterTest.value =
+            AdblockManager.testSamples()
+    }
 
-    fun updateFilterList(id: String) =
-        viewModelScope.launch(Dispatchers.IO) {
-            _filterLists.value =
-                _filterLists.value.map {
-                    if (it.id ==
-                        id
-                    ) {
-                        it.copy(busy = true)
-                    } else {
-                        it
-                    }
+    fun updateFilterList(id: String) = viewModelScope.launch(Dispatchers.IO) {
+        _filterLists.value =
+            _filterLists.value.map {
+                if (it.id ==
+                    id
+                ) {
+                    it.copy(busy = true)
+                } else {
+                    it
                 }
-            ; AdblockManager.updateList(aeronApp, id)
-            _filterLists.value =
-                _filterLists.value.map { if (it.id == id) it.copy(busy = false) else it }
-            refreshFilterLists()
-        }
+            }
+        ; AdblockManager.updateList(aeronApp, id)
+        _filterLists.value =
+            _filterLists.value.map { if (it.id == id) it.copy(busy = false) else it }
+        refreshFilterLists()
+    }
 
-    fun updateAllFilterLists() =
-        viewModelScope.launch(Dispatchers.IO) {
-            _filterLists.value =
-                _filterLists.value.map { it.copy(busy = it.enabled) }
-            ; AdblockManager.updateAllBlocking(aeronApp)
-            refreshFilterLists()
-        }
+    fun updateAllFilterLists() = viewModelScope.launch(Dispatchers.IO) {
+        _filterLists.value =
+            _filterLists.value.map { it.copy(busy = it.enabled) }
+        ; AdblockManager.updateAllBlocking(aeronApp)
+        refreshFilterLists()
+    }
 
-    fun setCosmeticOn(v: Boolean) =
-        viewModelScope.launch(Dispatchers.IO) {
-            AdblockManager.setCosmeticEnabled(v)
-            _cosmeticOn.value =
-                v
-        }
+    fun setCosmeticOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setCosmeticEnabled(v)
+        _cosmeticOn.value =
+            v
+    }
 
-    fun setTrackersOn(v: Boolean) =
-        viewModelScope.launch(Dispatchers.IO) {
-            AdblockManager.setTrackersEnabled(aeronApp, v)
-            _trackersOn.value =
-                v
-            refreshFilterLists()
-        }
+    fun setTrackersOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setTrackersEnabled(aeronApp, v)
+        _trackersOn.value =
+            v
+        refreshFilterLists()
+    }
 
-    fun setPopupsOn(v: Boolean) =
-        viewModelScope.launch(Dispatchers.IO) {
-            AdblockManager.setPopupsEnabled(aeronApp, v)
-            _popupsOn.value =
-                v
-        }
+    fun setPopupsOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        AdblockManager.setPopupsEnabled(aeronApp, v)
+        _popupsOn.value =
+            v
+    }
 
     fun resetStats() {
         AdblockManager.resetStats()

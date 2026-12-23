@@ -42,10 +42,7 @@ import uniffi.aeron_core.searchEngines
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
-    nav: NavHostController,
-    settingsVm: StorageViewModel,
-) {
+fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
     val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
     val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
     val searchEngineId by settingsVm.searchEngineId.collectAsStateWithLifecycle()
@@ -142,12 +139,12 @@ fun SettingsScreen(
         SingleChoiceDialog(
             title = stringResource(R.string.theme),
             options =
-                listOf(
-                    "SYSTEM" to stringResource(R.string.theme_system),
-                    "LIGHT" to stringResource(R.string.theme_light),
-                    "DARK" to stringResource(R.string.theme_dark),
-                    "AMOLED" to stringResource(R.string.theme_amoled),
-                ),
+            listOf(
+                "SYSTEM" to stringResource(R.string.theme_system),
+                "LIGHT" to stringResource(R.string.theme_light),
+                "DARK" to stringResource(R.string.theme_dark),
+                "AMOLED" to stringResource(R.string.theme_amoled),
+            ),
             current = themeMode,
             onChoose = {
                 settingsVm.setThemeMode(it)
@@ -181,16 +178,11 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Spacer8() =
-    androidx.compose.foundation.layout
-        .Spacer(Modifier.padding(4.dp))
+private fun Spacer8() = androidx.compose.foundation.layout
+    .Spacer(Modifier.padding(4.dp))
 
 @Composable
-private fun SwitchRow(
-    label: String,
-    checked: Boolean,
-    onChecked: (Boolean) -> Unit,
-) {
+private fun SwitchRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -202,10 +194,7 @@ private fun SwitchRow(
 }
 
 @Composable
-private fun ClickableRow(
-    label: String,
-    onClick: () -> Unit,
-) {
+private fun ClickableRow(label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

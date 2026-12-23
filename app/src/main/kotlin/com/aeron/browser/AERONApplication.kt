@@ -134,10 +134,7 @@ class AERONApplication : Application() {
     }
 
     /** Run one startup step; a failure is logged + recorded, never propagated. */
-    private fun runStep(
-        name: String,
-        block: () -> Unit,
-    ) {
+    private fun runStep(name: String, block: () -> Unit) {
         try {
             block()
         } catch (t: Throwable) {
@@ -145,21 +142,13 @@ class AERONApplication : Application() {
         }
     }
 
-    private fun recordFailure(
-        step: String,
-        t: Throwable,
-    ) {
+    private fun recordFailure(step: String, t: Throwable) {
         Log.e(tag, "startup step failed: $step", t)
         CrashReporter.record(this, step, t)
     }
 
     /** Called by a WebView's DownloadListener. */
-    fun onDownloadRequested(
-        url: String,
-        userAgent: String?,
-        contentDisposition: String?,
-        mimeType: String?,
-    ) {
+    fun onDownloadRequested(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
         DownloadCoordinator.onDownloadRequested(this, url, userAgent, contentDisposition, mimeType)
     }
 }

@@ -36,46 +36,25 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class ThumbnailCaptureThreadTest {
     private object NoopEvents : TabWebViewManager.BrowserEvents {
-        override fun onPageStarted(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onPageStarted(tabId: String, url: String) {}
 
-        override fun onUrlChanged(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onUrlChanged(tabId: String, url: String) {}
 
-        override fun onTitleChanged(
-            tabId: String,
-            title: String,
-        ) {}
+        override fun onTitleChanged(tabId: String, title: String) {}
 
-        override fun onProgress(
-            tabId: String,
-            progress: Int,
-        ) {}
+        override fun onProgress(tabId: String, progress: Int) {}
 
-        override fun onPageFinished(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onPageFinished(tabId: String, url: String) {}
 
         override fun onError(tabId: String) {}
 
-        override fun onPageScrolled(
-            tabId: String,
-            y: Int,
-        ) {}
+        override fun onPageScrolled(tabId: String, y: Int) {}
 
         override fun onThumbnailReady(tabId: String) {}
 
         override fun onRenderProcessGone(tabId: String) {}
 
-        override fun onPopupBlocked(
-            tabId: String,
-            url: String,
-        ) {}
+        override fun onPopupBlocked(tabId: String, url: String) {}
     }
 
     @Test

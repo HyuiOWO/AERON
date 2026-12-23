@@ -32,10 +32,7 @@ import com.aeron.browser.viewmodel.StorageViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WhitelistScreen(
-    nav: NavHostController,
-    adblockVm: StorageViewModel,
-) {
+fun WhitelistScreen(nav: NavHostController, adblockVm: StorageViewModel) {
     val whitelist by adblockVm.whitelist.collectAsStateWithLifecycle()
     var newDomain by remember { mutableStateOf("") }
 

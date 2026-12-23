@@ -39,11 +39,7 @@ import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
-private data class Shortcut(
-    val name: String,
-    val url: String,
-    val icon: ImageVector,
-)
+private data class Shortcut(val name: String, val url: String, val icon: ImageVector)
 
 private val SHORTCUTS =
     listOf(
@@ -54,19 +50,15 @@ private val SHORTCUTS =
     )
 
 @Composable
-fun HomeScreen(
-    nav: NavHostController,
-    browserVm: BrowserViewModel,
-    bookmarkVm: StorageViewModel,
-) {
+fun HomeScreen(nav: NavHostController, browserVm: BrowserViewModel, bookmarkVm: StorageViewModel) {
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
     Column(
         modifier =
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(AERONSpace.XXL))
@@ -74,9 +66,9 @@ fun HomeScreen(
         // dark artwork in light themes, with no backdrop box around it.
         Image(
             painter =
-                painterResource(
-                    if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light,
-                ),
+            painterResource(
+                if (isSystemInDarkTheme()) R.drawable.logo_home else R.drawable.logo_home_light,
+            ),
             contentDescription = stringResource(R.string.app_name),
             modifier = Modifier.size(96.dp),
         )
@@ -94,25 +86,25 @@ fun HomeScreen(
             stringResource(R.string.shortcuts),
             style = MaterialTheme.typography.titleMedium,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(112.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(112.dp),
             userScrollEnabled = false,
         ) {
             gridItems(SHORTCUTS) { s ->
                 Column(
                     modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .clickable { browserVm.navigate(s.url) }
-                            .padding(4.dp),
+                    Modifier
+                        .fillMaxSize()
+                        .clickable { browserVm.navigate(s.url) }
+                        .padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -148,9 +140,9 @@ fun HomeScreen(
                 stringResource(R.string.bookmarks),
                 style = MaterialTheme.typography.titleMedium,
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
             )
             LazyRow(Modifier.fillMaxWidth()) {
                 items(bookmarks.take(12)) { b ->

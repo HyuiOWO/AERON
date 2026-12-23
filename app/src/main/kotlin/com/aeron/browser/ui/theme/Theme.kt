@@ -66,11 +66,7 @@ private val AMOLEDColorScheme =
  *   instead of the near-black "Dark" surface.
  */
 @Composable
-fun AERONTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    amoled: Boolean = false,
-    content: @Composable () -> Unit,
-) {
+fun AERONTheme(darkTheme: Boolean = isSystemInDarkTheme(), amoled: Boolean = false, content: @Composable () -> Unit) {
     val colorScheme =
         when {
             !darkTheme -> LightColorScheme

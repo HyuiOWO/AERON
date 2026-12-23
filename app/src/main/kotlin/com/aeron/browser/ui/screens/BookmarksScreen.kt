@@ -28,11 +28,7 @@ import com.aeron.browser.viewmodel.StorageViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookmarksScreen(
-    nav: NavHostController,
-    bookmarkVm: StorageViewModel,
-    browserVm: BrowserViewModel,
-) {
+fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browserVm: BrowserViewModel) {
     val items by bookmarkVm.filtered.collectAsStateWithLifecycle()
     val query by bookmarkVm.query.collectAsStateWithLifecycle()
     var editingUrl by remember { mutableStateOf<String?>(null) }

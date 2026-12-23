@@ -33,48 +33,39 @@ object CacheManager {
         }
     }
 
-    fun setAllowSavedPages(
-        storage: Storage?,
-        v: Boolean,
-    ) {
+    fun setAllowSavedPages(storage: Storage?, v: Boolean) {
         allowSavedPages = v
         runCatching { storage?.setSetting("allow_saved_pages", v.toString()) }
     }
 
-    fun setMaxCacheMb(
-        storage: Storage?,
-        mb: Long,
-    ) {
+    fun setMaxCacheMb(storage: Storage?, mb: Long) {
         maxCacheMb = mb
         runCatching { storage?.setSetting("cache_max_mb", mb.toString()) }
     }
 
-    fun entries(dir: File): List<CacheEntry> =
-        try {
-            dir.listFiles()?.map { CacheEntry(it.name, it.length(), it.lastModified()) } ?: emptyList()
-        } catch (t: Throwable) {
-            Log.e(TAG, "entries ${dir.name}", t)
-            emptyList()
-        }
+    fun entries(dir: File): List<CacheEntry> = try {
+        dir.listFiles()?.map { CacheEntry(it.name, it.length(), it.lastModified()) } ?: emptyList()
+    } catch (t: Throwable) {
+        Log.e(TAG, "entries ${dir.name}", t)
+        emptyList()
+    }
 
-    fun totalSize(dir: File): Long =
-        try {
-            cacheTotalSize(entries(dir))
-        } catch (t: Throwable) {
-            Log.e(TAG, "totalSize ${dir.name}", t)
-            0L
-        }
+    fun totalSize(dir: File): Long = try {
+        cacheTotalSize(entries(dir))
+    } catch (t: Throwable) {
+        Log.e(TAG, "totalSize ${dir.name}", t)
+        0L
+    }
 
-    fun dirSize(f: File): Long =
-        try {
-            when {
-                !f.exists() -> 0L
-                f.isFile -> f.length()
-                else -> f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            }
-        } catch (t: Throwable) {
-            0L
+    fun dirSize(f: File): Long = try {
+        when {
+            !f.exists() -> 0L
+            f.isFile -> f.length()
+            else -> f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         }
+    } catch (t: Throwable) {
+        0L
+    }
 
     // Effective thumbnail budget: the 30 MB preview cap, further bounded by
     // the user-configured overall cache budget.
@@ -84,10 +75,7 @@ object CacheManager {
 
     fun evictFavicons(ctx: Context) = evict(faviconsDir(ctx), THUMB_CAP_BYTES)
 
-    fun evict(
-        dir: File,
-        capBytes: Long,
-    ) {
+    fun evict(dir: File, capBytes: Long) {
         try {
             val dead = cacheEvictions(entries(dir), capBytes)
             var n = 0

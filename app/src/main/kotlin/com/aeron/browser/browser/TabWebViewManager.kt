@@ -32,42 +32,22 @@ private const val ERR_USER_CANCELLED = -2
 // lazily and kept alive (detached when their tab is not visible) so each tab
 // preserves its back/forward history and scroll position. The active WebView
 // attaches via getOrCreate; others stay until their tab is closed.
-class TabWebViewManager(
-    private val context: android.content.Context,
-) {
+class TabWebViewManager(private val context: android.content.Context) {
     // Callbacks used to push WebView events back into the UI state.
     interface BrowserEvents {
-        fun onPageStarted(
-            tabId: String,
-            url: String,
-        )
+        fun onPageStarted(tabId: String, url: String)
 
-        fun onUrlChanged(
-            tabId: String,
-            url: String,
-        )
+        fun onUrlChanged(tabId: String, url: String)
 
-        fun onTitleChanged(
-            tabId: String,
-            title: String,
-        )
+        fun onTitleChanged(tabId: String, title: String)
 
-        fun onProgress(
-            tabId: String,
-            progress: Int,
-        )
+        fun onProgress(tabId: String, progress: Int)
 
-        fun onPageFinished(
-            tabId: String,
-            url: String,
-        )
+        fun onPageFinished(tabId: String, url: String)
 
         fun onError(tabId: String)
 
-        fun onPageScrolled(
-            tabId: String,
-            y: Int,
-        )
+        fun onPageScrolled(tabId: String, y: Int)
 
         // A fresh preview file landed for [tabId] (background capture done).
         fun onThumbnailReady(tabId: String)
@@ -76,10 +56,7 @@ class TabWebViewManager(
         fun onRenderProcessGone(tabId: String)
 
         // A non-gesture window.open was blocked as a popup (v0.6.3 PR2).
-        fun onPopupBlocked(
-            tabId: String,
-            url: String,
-        )
+        fun onPopupBlocked(tabId: String, url: String)
     }
 
     private val webViews = ConcurrentHashMap<String, WebView>()
@@ -96,10 +73,7 @@ class TabWebViewManager(
     fun getOrCreate(tab: TabState): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
 
     /** Navigate a tab to [url], creating its WebView if needed. */
-    fun load(
-        tab: TabState,
-        url: String,
-    ) {
+    fun load(tab: TabState, url: String) {
         val existing = webViews[tab.id]
         pageUrls[tab.id] = url
         if (existing == null) {
@@ -183,23 +157,22 @@ class TabWebViewManager(
     // allow_saved); Kotlin only maps it to WebSettings constants, on main.
     private val incognitoTabs = ConcurrentHashMap<String, Boolean>()
 
-    private fun isOnline(): Boolean =
-        try {
-            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-            val net = cm?.activeNetwork
-            val caps =
-                if (net !=
-                    null
-                ) {
-                    cm.getNetworkCapabilities(net)
-                } else {
-                    null
-                }
-            ; caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ==
-                true
-        } catch (t: Throwable) {
+    private fun isOnline(): Boolean = try {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val net = cm?.activeNetwork
+        val caps =
+            if (net !=
+                null
+            ) {
+                cm.getNetworkCapabilities(net)
+            } else {
+                null
+            }
+        ; caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ==
             true
-        }
+    } catch (t: Throwable) {
+        true
+    }
 
     fun isSavedCopy(tabId: String): Boolean =
         !isOnline() && incognitoTabs[tabId] != true && CacheManager.allowSavedPages
@@ -218,10 +191,7 @@ class TabWebViewManager(
 
     fun allowPopupOnce(tabId: String) = PopupGuard.allowOnce(tabId)
 
-    private fun applyCacheMode(
-        id: String,
-        wv: WebView,
-    ) {
+    private fun applyCacheMode(id: String, wv: WebView) {
         try {
             val mode =
                 try {
@@ -289,13 +259,9 @@ class TabWebViewManager(
     var foregroundThumb: (() -> Pair<String, String>?)? = null
     private val cosmeticInjector = CosmeticInjector({ id -> pageUrls[id] }, mainHandler)
 
-    private fun obtainBitmap(
-        w: Int,
-        h: Int,
-    ): Bitmap =
-        synchronized(bitmapPool) {
-            bitmapPool.firstOrNull { it.width == w && it.height == h }?.also { bitmapPool.remove(it) }
-        } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    private fun obtainBitmap(w: Int, h: Int): Bitmap = synchronized(bitmapPool) {
+        bitmapPool.firstOrNull { it.width == w && it.height == h }?.also { bitmapPool.remove(it) }
+    } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
 
     private fun recycleBitmap(b: Bitmap) {
         synchronized(bitmapPool) {
@@ -310,10 +276,7 @@ class TabWebViewManager(
     }
 
     /** Debounced idle-time capture (600ms after the request, per tab). */
-    fun scheduleCapture(
-        id: String,
-        thumbKey: String,
-    ) {
+    fun scheduleCapture(id: String, thumbKey: String) {
         try {
             pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }
             val r =
@@ -332,10 +295,7 @@ class TabWebViewManager(
     }
 
     /** Capture now: WebView state snapshotted on main, PixelCopy on the capture thread; failures skip, never crash. */
-    fun captureThumbnail(
-        id: String,
-        thumbKey: String,
-    ) {
+    fun captureThumbnail(id: String, thumbKey: String) {
         try {
             mainHandler.post { captureOnMain(id, thumbKey) }
         } catch (
@@ -345,10 +305,7 @@ class TabWebViewManager(
         }
     }
 
-    private fun captureOnMain(
-        id: String,
-        thumbKey: String,
-    ) {
+    private fun captureOnMain(id: String, thumbKey: String) {
         try {
             val wv =
                 webViews[id] ?: return
@@ -533,253 +490,214 @@ class TabWebViewManager(
         return wv
     }
 
-    private fun makeClient(tabId: String) =
-        object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                // NOTE: WebView does not reliably expose the initiator/source URL or
-                // resource type for sub-resource requests. We use the page's current
-                // URL as the source and "other" as the type — this catches the vast
-                // majority of third-party ad/tracker domains but is not perfect
-                // (see README "Known limitations"). Service-worker fetches and some
-                // preloaded requests are not observable here at all.
-                //
-                // The MAIN FRAME is never intercepted: blocking it would blank the
-                // page, and the page itself always uses its own URL as the source.
-                if (request.isForMainFrame) return null
-                if (!AdblockManager.adblockEnabled) return null
-                val url = request.url.toString()
-                // IMPORTANT: shouldInterceptRequest runs on a background thread, so
-                // we must NOT touch the WebView (view.url would throw
-                // CalledFromWrongThreadException / crash the app). Use the
-                // thread-safe page URL captured on the main thread instead.
-                val source = pageUrls[tabId] ?: url
-                val headers = request.requestHeaders
-                val type =
-                    AdblockManager.guessType(
-                        url,
-                        headers.entries
-                            .firstOrNull {
-                                it.key.equals("Accept", true)
-                            }?.value ?: "",
-                        request.isForMainFrame,
-                        headers.keys.any { it.equals("X-Requested-With", true) },
-                    )
-                return if (AdblockManager.shouldBlock(url, source, type)) {
-                    WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                } else {
-                    null
-                }
-            }
-
-            // Cosmetic filtering (v0.6.2): Rust returns the hide-selector CSS for
-            // the page; inject it as a managed <style> (idempotent per document).
-            private fun injectCosmetic(
-                view: WebView,
-                url: String?,
-            ) {
-                val css =
-                    if (url.isNullOrBlank() ||
-                        !url.startsWith("http") ||
-                        !AdblockManager.adblockEnabled
-                    ) {
-                        ""
-                    } else {
-                        AdblockManager.cosmeticCss(url)
-                    }
-                ; if (css.isEmpty()) return
-                val esc =
-                    css
-                        .replace("\\", "\\\\")
-                        .replace("'", "\\'")
-                        .replace("\n", "\\n")
-                        .replace("\r", "")
-                view.evaluateJavascript(
-                    "(function(){var s=document.getElementById('aeron-cosmetic');" +
-                        "if(!s){s=document.createElement('style');s.id='aeron-cosmetic';" +
-                        "(document.head||document.documentElement).appendChild(s);}" +
-                        "s.textContent='$esc';})()",
-                    null,
+    private fun makeClient(tabId: String) = object : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            // NOTE: WebView does not reliably expose the initiator/source URL or
+            // resource type for sub-resource requests. We use the page's current
+            // URL as the source and "other" as the type — this catches the vast
+            // majority of third-party ad/tracker domains but is not perfect
+            // (see README "Known limitations"). Service-worker fetches and some
+            // preloaded requests are not observable here at all.
+            //
+            // The MAIN FRAME is never intercepted: blocking it would blank the
+            // page, and the page itself always uses its own URL as the source.
+            if (request.isForMainFrame) return null
+            if (!AdblockManager.adblockEnabled) return null
+            val url = request.url.toString()
+            // IMPORTANT: shouldInterceptRequest runs on a background thread, so
+            // we must NOT touch the WebView (view.url would throw
+            // CalledFromWrongThreadException / crash the app). Use the
+            // thread-safe page URL captured on the main thread instead.
+            val source = pageUrls[tabId] ?: url
+            val headers = request.requestHeaders
+            val type =
+                AdblockManager.guessType(
+                    url,
+                    headers.entries
+                        .firstOrNull {
+                            it.key.equals("Accept", true)
+                        }?.value ?: "",
+                    request.isForMainFrame,
+                    headers.keys.any { it.equals("X-Requested-With", true) },
                 )
-            }
-
-            override fun onPageStarted(
-                view: WebView,
-                url: String?,
-                favicon: Bitmap?,
-            ) {
-                url?.let {
-                    pageUrls[tabId] = it
-                    events?.onPageStarted(tabId, it)
-                    injectCosmetic(view, it)
-                    cosmeticInjector.attach(tabId, view)
-                }
-            }
-
-            override fun doUpdateVisitedHistory(
-                view: WebView,
-                url: String?,
-                isReload: Boolean,
-            ) {
-                // Fires when the URL changes WITHOUT a full reload (SPA history
-                // pushes, fragment changes, etc.). Keep the address bar in sync.
-                url?.let {
-                    pageUrls[tabId] = it
-                    events?.onUrlChanged(tabId, it)
-                    injectCosmetic(view, it)
-                }
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView,
-                detail: RenderProcessGoneDetail,
-            ): Boolean {
-                // The renderer (a separate process) crashed or was killed. Returning
-                // true tells WebView we handled it, so the host app is NOT torn down.
-                // We drop the dead WebView from our maps; the UI recreates a fresh
-                // one (see BrowserViewModel.onRenderProcessGone).
-                webViews.remove(tabId)
-                pageUrls.remove(tabId)
-                events?.onRenderProcessGone(tabId)
-                return true
-            }
-
-            override fun onPageFinished(
-                view: WebView,
-                url: String?,
-            ) {
-                url?.let {
-                    events?.onPageFinished(tabId, it)
-                    injectCosmetic(view, it)
-                }
-            }
-
-            override fun onReceivedError(
-                view: WebView,
-                request: WebResourceRequest,
-                error: WebResourceError,
-            ) {
-                if (!request.isForMainFrame) return
-                val code = error.errorCode
-                // ERR_ABORTED (-3) / ERR_USER_CANCELLED (-2) are not real failures
-                // (a navigation aborted or replaced by another). Do NOT show the
-                // error overlay for them.
-                if (code == ERR_ABORTED || code == ERR_USER_CANCELLED) return
-                events?.onError(tabId)
-            }
-
-            // NOTE: we intentionally do NOT override onReceivedSslError. The default
-            // WebViewClient implementation cancels the load on any SSL error, which
-            // is exactly the behaviour we want (never ignore invalid certificates).
-            // The android.webkit.SslError type is not resolvable against the compile
-            // SDK used here, so overriding the method (which references SslError)
-            // would fail to compile.
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest,
-            ): Boolean {
-                val uri = request.url
-                val scheme = uri.scheme?.lowercase(Locale.ROOT)
-                // http(s) navigations are handled by the WebView itself.
-                if (scheme == "http" || scheme == "https") return false
-                // External / app schemes (tel:, mailto:, sms:, intent:, market:, …):
-                // hand the URL to another app if one can handle it.
-                val intent =
-                    Intent(Intent.ACTION_VIEW, uri).apply {
-                        // The manager only holds the application Context, so launching an
-                        // activity from here requires this flag.
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                return try {
-                    if (intent.resolveActivity(context.packageManager) != null) {
-                        context.startActivity(intent)
-                    }
-                    // Whether we launched it or it's an unknown scheme, we "handle"
-                    // it so the WebView never shows an error page for it.
-                    true
-                } catch (_: Exception) {
-                    true
-                }
+            return if (AdblockManager.shouldBlock(url, source, type)) {
+                WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            } else {
+                null
             }
         }
 
-    private fun makeChromeClient(tabId: String) =
-        object : WebChromeClient() {
-            // Favicon cache by domain (v0.6.2 PR3): PNG encode runs on thumbIo,
-            // never on main; eviction is CacheManager's job (30 MB cap).
-            override fun onReceivedIcon(
-                view: WebView,
-                icon: Bitmap?,
-            ) {
-                try {
-                    val host =
-                        uniffi.aeron_core.displayHost(
-                            view.url ?: "",
-                        )
-                    ; if (icon != null &&
-                        host.isNotBlank()
-                    ) {
-                        val bmp = icon
-                        thumbIo.execute {
-                            runCatching {
-                                val dir = CacheManager.faviconsDir(context)
-                                dir.mkdirs()
-                                File(
-                                    dir,
-                                    host.replace("/", "_") + ".png",
-                                ).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
-                                CacheManager.evictFavicons(context)
-                            }
+        // Cosmetic filtering (v0.6.2): Rust returns the hide-selector CSS for
+        // the page; inject it as a managed <style> (idempotent per document).
+        private fun injectCosmetic(view: WebView, url: String?) {
+            val css =
+                if (url.isNullOrBlank() ||
+                    !url.startsWith("http") ||
+                    !AdblockManager.adblockEnabled
+                ) {
+                    ""
+                } else {
+                    AdblockManager.cosmeticCss(url)
+                }
+            ; if (css.isEmpty()) return
+            val esc =
+                css
+                    .replace("\\", "\\\\")
+                    .replace("'", "\\'")
+                    .replace("\n", "\\n")
+                    .replace("\r", "")
+            view.evaluateJavascript(
+                "(function(){var s=document.getElementById('aeron-cosmetic');" +
+                    "if(!s){s=document.createElement('style');s.id='aeron-cosmetic';" +
+                    "(document.head||document.documentElement).appendChild(s);}" +
+                    "s.textContent='$esc';})()",
+                null,
+            )
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            url?.let {
+                pageUrls[tabId] = it
+                events?.onPageStarted(tabId, it)
+                injectCosmetic(view, it)
+                cosmeticInjector.attach(tabId, view)
+            }
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            // Fires when the URL changes WITHOUT a full reload (SPA history
+            // pushes, fragment changes, etc.). Keep the address bar in sync.
+            url?.let {
+                pageUrls[tabId] = it
+                events?.onUrlChanged(tabId, it)
+                injectCosmetic(view, it)
+            }
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // The renderer (a separate process) crashed or was killed. Returning
+            // true tells WebView we handled it, so the host app is NOT torn down.
+            // We drop the dead WebView from our maps; the UI recreates a fresh
+            // one (see BrowserViewModel.onRenderProcessGone).
+            webViews.remove(tabId)
+            pageUrls.remove(tabId)
+            events?.onRenderProcessGone(tabId)
+            return true
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            url?.let {
+                events?.onPageFinished(tabId, it)
+                injectCosmetic(view, it)
+            }
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            val code = error.errorCode
+            // ERR_ABORTED (-3) / ERR_USER_CANCELLED (-2) are not real failures
+            // (a navigation aborted or replaced by another). Do NOT show the
+            // error overlay for them.
+            if (code == ERR_ABORTED || code == ERR_USER_CANCELLED) return
+            events?.onError(tabId)
+        }
+
+        // NOTE: we intentionally do NOT override onReceivedSslError. The default
+        // WebViewClient implementation cancels the load on any SSL error, which
+        // is exactly the behaviour we want (never ignore invalid certificates).
+        // The android.webkit.SslError type is not resolvable against the compile
+        // SDK used here, so overriding the method (which references SslError)
+        // would fail to compile.
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val uri = request.url
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            // http(s) navigations are handled by the WebView itself.
+            if (scheme == "http" || scheme == "https") return false
+            // External / app schemes (tel:, mailto:, sms:, intent:, market:, …):
+            // hand the URL to another app if one can handle it.
+            val intent =
+                Intent(Intent.ACTION_VIEW, uri).apply {
+                    // The manager only holds the application Context, so launching an
+                    // activity from here requires this flag.
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            return try {
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                }
+                // Whether we launched it or it's an unknown scheme, we "handle"
+                // it so the WebView never shows an error page for it.
+                true
+            } catch (_: Exception) {
+                true
+            }
+        }
+    }
+
+    private fun makeChromeClient(tabId: String) = object : WebChromeClient() {
+        // Favicon cache by domain (v0.6.2 PR3): PNG encode runs on thumbIo,
+        // never on main; eviction is CacheManager's job (30 MB cap).
+        override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+            try {
+                val host =
+                    uniffi.aeron_core.displayHost(
+                        view.url ?: "",
+                    )
+                ; if (icon != null &&
+                    host.isNotBlank()
+                ) {
+                    val bmp = icon
+                    thumbIo.execute {
+                        runCatching {
+                            val dir = CacheManager.faviconsDir(context)
+                            dir.mkdirs()
+                            File(
+                                dir,
+                                host.replace("/", "_") + ".png",
+                            ).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+                            CacheManager.evictFavicons(context)
                         }
                     }
-                } catch (
-                    t: Throwable,
-                ) {
-                    android.util.Log.e("TabWebViewManager", "favicon save failed", t)
                 }
-            }
-
-            override fun onCreateWindow(
-                view: WebView,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: android.os.Message,
-            ): Boolean =
-                PopupGuard.handle(
-                    context,
-                    tabId,
-                    view,
-                    isUserGesture,
-                    resultMsg,
-                ) { url -> events?.onPopupBlocked(tabId, url) }
-
-            override fun onProgressChanged(
-                view: WebView,
-                newProgress: Int,
+            } catch (
+                t: Throwable,
             ) {
-                events?.onProgress(tabId, newProgress)
-            }
-
-            override fun onReceivedTitle(
-                view: WebView,
-                title: String?,
-            ) {
-                title?.let { events?.onTitleChanged(tabId, it) }
-            }
-
-            // Privacy: never auto-grant camera / microphone / geolocation.
-            override fun onPermissionRequest(request: PermissionRequest) {
-                request.deny()
-            }
-
-            override fun onGeolocationPermissionsShowPrompt(
-                origin: String?,
-                callback: android.webkit.GeolocationPermissions.Callback?,
-            ) {
-                callback?.invoke(origin, false, false)
+                android.util.Log.e("TabWebViewManager", "favicon save failed", t)
             }
         }
+
+        override fun onCreateWindow(
+            view: WebView,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: android.os.Message,
+        ): Boolean = PopupGuard.handle(
+            context,
+            tabId,
+            view,
+            isUserGesture,
+            resultMsg,
+        ) { url -> events?.onPopupBlocked(tabId, url) }
+
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            events?.onProgress(tabId, newProgress)
+        }
+
+        override fun onReceivedTitle(view: WebView, title: String?) {
+            title?.let { events?.onTitleChanged(tabId, it) }
+        }
+
+        // Privacy: never auto-grant camera / microphone / geolocation.
+        override fun onPermissionRequest(request: PermissionRequest) {
+            request.deny()
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String?,
+            callback: android.webkit.GeolocationPermissions.Callback?,
+        ) {
+            callback?.invoke(origin, false, false)
+        }
+    }
 }

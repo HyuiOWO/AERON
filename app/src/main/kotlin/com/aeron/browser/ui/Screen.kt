@@ -1,9 +1,7 @@
 package com.aeron.browser.ui
 
 /** Navigation destinations used by the Jetpack Compose NavHost. */
-sealed class Screen(
-    val route: String,
-) {
+sealed class Screen(val route: String) {
     object Browser : Screen("browser")
 
     object Tabs : Screen("tabs")

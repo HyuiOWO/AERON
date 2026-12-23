@@ -52,19 +52,18 @@ object StorageManager {
     }
 
     /** Lazily build (once) the [Storage] backed by `dbDir/aeron.db`. */
-    fun get(dbDir: String): Storage =
-        instance ?: synchronized(this) {
-            instance ?: try {
-                Storage(dbDir).also { instance = it }
-            } catch (e: StorageException) {
-                throw IllegalStateException(
-                    "AERON: could not open the database at '$dbDir' " +
-                        "(the Rust storage layer reported StorageError: $e). " +
-                        "History, bookmarks and settings are unavailable.",
-                    e,
-                )
-            }
+    fun get(dbDir: String): Storage = instance ?: synchronized(this) {
+        instance ?: try {
+            Storage(dbDir).also { instance = it }
+        } catch (e: StorageException) {
+            throw IllegalStateException(
+                "AERON: could not open the database at '$dbDir' " +
+                    "(the Rust storage layer reported StorageError: $e). " +
+                    "History, bookmarks and settings are unavailable.",
+                e,
+            )
         }
+    }
 
     /**
      * Open the primary database at [dbDir]; if that fails for ANY reason
@@ -73,10 +72,7 @@ object StorageManager {
      * database instead of crashing. Sets [usingFallback] when the fallback
      * path is taken. Throws only when the fallback also fails.
      */
-    fun getOrFallback(
-        dbDir: String,
-        fallbackDir: String,
-    ): Storage {
+    fun getOrFallback(dbDir: String, fallbackDir: String): Storage {
         instance?.let { return it }
         try {
             return get(dbDir)

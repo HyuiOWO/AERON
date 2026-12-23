@@ -84,10 +84,7 @@ class ThemeContrastTest {
         return captured.get() ?: throw AssertionError("no color captured")
     }
 
-    private fun ratio(
-        a: Color,
-        b: Color,
-    ): Double {
+    private fun ratio(a: Color, b: Color): Double {
         val l1 = a.luminance().toDouble()
         val l2 = b.luminance().toDouble()
         val hi = maxOf(l1, l2)

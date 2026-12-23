@@ -29,11 +29,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(
-    nav: NavHostController,
-    historyVm: StorageViewModel,
-    browserVm: BrowserViewModel,
-) {
+fun HistoryScreen(nav: NavHostController, historyVm: StorageViewModel, browserVm: BrowserViewModel) {
     val items by historyVm.filteredHistory.collectAsStateWithLifecycle()
     val query by historyVm.historyQuery.collectAsStateWithLifecycle()
 

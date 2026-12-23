@@ -21,9 +21,8 @@ import java.io.File
 // behind dispatch(Action); this class only forwards events, mirrors UiState
 // into Compose snapshot state, persists the session file on IO, and executes
 // the returned Effects on the WebView. Tab metadata is Rust TabState directly.
-class BrowserViewModel(
-    app: Application,
-) : AndroidViewModel(app),
+class BrowserViewModel(app: Application) :
+    AndroidViewModel(app),
     TabWebViewManager.BrowserEvents {
     private val storage = (app as AERONApplication).storage
     private val session = BrowserSession()
@@ -80,27 +79,26 @@ class BrowserViewModel(
 
     // Snapshot for init/post-restore; load fields are Rust-side defaults at
     // both moments (live values arrive via dispatch Updates in applyUpdate).
-    private fun pullUiState(): UiState =
-        UiState(
-            session.tabs(),
-            session.selectedTabId(),
-            session.onHome(),
-            session.displayUrl(),
-            session.addressExpanded(),
-            session.addressText(),
-            session.canGoBackActive(),
-            0,
-            false,
-            "",
-            false,
-            0,
-            session.closedCount(),
-            session.sortMode(),
-            session.groups(),
-            session.addressCompact(),
-            session.displayHost(),
-            session.tabSections(),
-        )
+    private fun pullUiState(): UiState = UiState(
+        session.tabs(),
+        session.selectedTabId(),
+        session.onHome(),
+        session.displayUrl(),
+        session.addressExpanded(),
+        session.addressText(),
+        session.canGoBackActive(),
+        0,
+        false,
+        "",
+        false,
+        0,
+        session.closedCount(),
+        session.sortMode(),
+        session.groups(),
+        session.addressCompact(),
+        session.displayHost(),
+        session.tabSections(),
+    )
 
     private fun syncTabs(list: List<TabState>) {
         val map = list.associateBy { it.id }
@@ -150,18 +148,17 @@ class BrowserViewModel(
         }
     }
 
-    private fun persistSession() =
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                if (session.tabs().any { !it.isIncognito }) {
-                    sessionFile.writeText(
-                        session.save(),
-                    )
-                } else {
-                    sessionFile.delete()
-                }
+    private fun persistSession() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            if (session.tabs().any { !it.isIncognito }) {
+                sessionFile.writeText(
+                    session.save(),
+                )
+            } else {
+                sessionFile.delete()
             }
         }
+    }
 
     fun newTab(incognito: Boolean = false) =
         applyUpdate(session.dispatch(Action.NewTab(incognito))).also { persistSession() }
@@ -173,16 +170,14 @@ class BrowserViewModel(
         persistSession()
     }
 
-    fun closeTab(id: String) =
-        applyUpdate(session.dispatch(Action.CloseTab(id))).also {
-            tabManager.destroy(id)
-            persistSession()
-        }
+    fun closeTab(id: String) = applyUpdate(session.dispatch(Action.CloseTab(id))).also {
+        tabManager.destroy(id)
+        persistSession()
+    }
 
-    fun navigate(input: String) =
-        applyUpdate(
-            session.dispatch(Action.Navigate(input, storage.getSetting("search_engine") ?: "google")),
-        ).also { persistSession() }
+    fun navigate(input: String) = applyUpdate(
+        session.dispatch(Action.Navigate(input, storage.getSetting("search_engine") ?: "google")),
+    ).also { persistSession() }
 
     fun goHome() = applyUpdate(session.dispatch(Action.GoHome)).also { persistSession() }
 
@@ -197,12 +192,11 @@ class BrowserViewModel(
         reload()
     }
 
-    private fun currentHost(): String? =
-        currentTab
-            ?.url
-            ?.takeIf {
-                it.isNotBlank()
-            }?.let { it.substringAfter("://").substringBefore('/').substringBefore(':') }
+    private fun currentHost(): String? = currentTab
+        ?.url
+        ?.takeIf {
+            it.isNotBlank()
+        }?.let { it.substringAfter("://").substringBefore('/').substringBefore(':') }
 
     fun blockedCountForCurrent(): Long = currentHost()?.let { AdblockManager.blockedCountFor(it) } ?: 0L
 
@@ -229,30 +223,23 @@ class BrowserViewModel(
 
     fun sortTabs(mode: String) = applyUpdate(session.dispatch(Action.SortTabs(mode))).also { persistSession() }
 
-    fun moveTab(
-        id: String,
-        toIndex: Int,
-    ) = applyUpdate(session.dispatch(Action.MoveTab(id, toIndex))).also {
+    fun moveTab(id: String, toIndex: Int) = applyUpdate(session.dispatch(Action.MoveTab(id, toIndex))).also {
         persistSession()
     }
 
-    fun assignTabGroup(
-        id: String,
-        groupId: String,
-    ) = applyUpdate(session.dispatch(Action.AssignTabGroup(id, groupId))).also {
-        persistSession()
-    }
-
-    fun deleteTabGroup(groupId: String) =
-        applyUpdate(session.dispatch(Action.DeleteTabGroup(groupId))).also {
+    fun assignTabGroup(id: String, groupId: String) =
+        applyUpdate(session.dispatch(Action.AssignTabGroup(id, groupId))).also {
             persistSession()
         }
 
-    fun newTabGroup(name: String): String =
-        applyUpdate(session.dispatch(Action.NewTabGroup(name))).let {
-            session.groups().lastOrNull()?.id
-                ?: ""
-        }
+    fun deleteTabGroup(groupId: String) = applyUpdate(session.dispatch(Action.DeleteTabGroup(groupId))).also {
+        persistSession()
+    }
+
+    fun newTabGroup(name: String): String = applyUpdate(session.dispatch(Action.NewTabGroup(name))).let {
+        session.groups().lastOrNull()?.id
+            ?: ""
+    }
 
     fun closeBlankTabs() {
         val before = tabs.map { it.id }.toSet()
@@ -297,43 +284,29 @@ class BrowserViewModel(
     }
 
     // --- TabWebViewManager.BrowserEvents: forward only, Rust decides ---
-    override fun onPageStarted(
-        tabId: String,
-        url: String,
-    ) = applyUpdate(session.dispatch(Action.PageStarted(tabId, url)))
+    override fun onPageStarted(tabId: String, url: String) =
+        applyUpdate(session.dispatch(Action.PageStarted(tabId, url)))
 
-    override fun onUrlChanged(
-        tabId: String,
-        url: String,
-    ) = applyUpdate(
+    override fun onUrlChanged(tabId: String, url: String) = applyUpdate(
         session.dispatch(
             Action.UrlChanged(tabId, url, tabManager.canGoBack(tabId), tabManager.canGoForward(tabId)),
         ),
     )
 
-    override fun onTitleChanged(
-        tabId: String,
-        title: String,
-    ) = applyUpdate(session.dispatch(Action.TitleChanged(tabId, title)))
+    override fun onTitleChanged(tabId: String, title: String) =
+        applyUpdate(session.dispatch(Action.TitleChanged(tabId, title)))
 
-    override fun onProgress(
-        tabId: String,
-        value: Int,
-    ) = applyUpdate(session.dispatch(Action.ProgressChanged(tabId, value)))
+    override fun onProgress(tabId: String, value: Int) =
+        applyUpdate(session.dispatch(Action.ProgressChanged(tabId, value)))
 
-    override fun onPageFinished(
-        tabId: String,
-        url: String,
-    ) = applyUpdate(session.dispatch(Action.PageFinished(tabId, url)))
+    override fun onPageFinished(tabId: String, url: String) =
+        applyUpdate(session.dispatch(Action.PageFinished(tabId, url)))
 
     override fun onError(tabId: String) = applyUpdate(session.dispatch(Action.LoadError(tabId)))
 
     override fun onRenderProcessGone(tabId: String) = applyUpdate(session.dispatch(Action.RenderGone(tabId)))
 
-    override fun onPopupBlocked(
-        tabId: String,
-        url: String,
-    ) {
+    override fun onPopupBlocked(tabId: String, url: String) {
         if (tabId ==
             currentTabId.value
         ) {
@@ -350,10 +323,7 @@ class BrowserViewModel(
             ""
     }
 
-    override fun onPageScrolled(
-        tabId: String,
-        y: Int,
-    ) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y)))
+    override fun onPageScrolled(tabId: String, y: Int) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y)))
 
     override fun onThumbnailReady(tabId: String) {
         thumbTick.value +=

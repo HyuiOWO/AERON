@@ -26,10 +26,7 @@ fun NavHostController.performSafePop(): Boolean {
  * Navigate to [route] using [launchSingleTop] so repeated taps on the same
  * destination do not open stacked copies of the screen.
  */
-fun NavHostController.safeNavigate(
-    route: String,
-    builder: NavOptionsBuilder.() -> Unit = {},
-) {
+fun NavHostController.safeNavigate(route: String, builder: NavOptionsBuilder.() -> Unit = {}) {
     navigate(route) {
         launchSingleTop = true
         builder()

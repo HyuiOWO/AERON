@@ -27,11 +27,7 @@ object CrashReporter {
     }
 
     // Append a non-fatal error (failed startup step) to the crash log. Never throws.
-    fun record(
-        app: Application,
-        where: String,
-        throwable: Throwable,
-    ) {
+    fun record(app: Application, where: String, throwable: Throwable) {
         runCatching {
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))
@@ -45,11 +41,7 @@ object CrashReporter {
     private fun read(app: Application): String? =
         runCatching { File(app.filesDir, FILE).takeIf { it.exists() }?.readText() }.getOrNull()
 
-    private fun write(
-        app: Application,
-        thread: Thread,
-        throwable: Throwable,
-    ) {
+    private fun write(app: Application, thread: Thread, throwable: Throwable) {
         runCatching {
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))

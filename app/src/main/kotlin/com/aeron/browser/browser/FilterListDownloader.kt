@@ -17,11 +17,7 @@ object FilterListDownloader {
 
     internal var storage: Storage? = null
 
-    fun downloadInto(
-        app: Context,
-        id: String,
-        url: String,
-    ): String {
+    fun downloadInto(app: Context, id: String, url: String): String {
         val st = storage
         if (url.isBlank()) {
             st?.setSetting("filter_${id}_error", "NO_URL")

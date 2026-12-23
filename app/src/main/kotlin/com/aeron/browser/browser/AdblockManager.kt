@@ -45,10 +45,7 @@ object AdblockManager {
         bypassUrls.add(url)
     }
 
-    fun bind(
-        app: Application,
-        st: Storage,
-    ) {
+    fun bind(app: Application, st: Storage) {
         storage = st
         FilterListRegistry.storage = st
         FilterListDownloader.storage =
@@ -105,7 +102,7 @@ object AdblockManager {
         val popupsOn = (
             storage?.getSetting("popups_enabled")?.toBooleanStrictOrNull()
                 ?: true
-        )
+            )
         val engineCache = File(app.cacheDir, "engine.cache")
         val warm =
             try {
@@ -141,20 +138,13 @@ object AdblockManager {
         }
     }
 
-    fun setListEnabled(
-        app: Context,
-        id: String,
-        on: Boolean,
-    ) {
+    fun setListEnabled(app: Context, id: String, on: Boolean) {
         storage?.setSetting("filter_${id}_enabled", if (on) "1" else "0")
         storage?.setSetting("filter_preset", "custom")
         rebuildFromDisk(app)
     }
 
-    fun applyPreset(
-        app: Context,
-        preset: String,
-    ) {
+    fun applyPreset(app: Context, preset: String) {
         storage?.setSetting("filter_preset", preset)
         if (preset ==
             "balanced" ||
@@ -183,28 +173,19 @@ object AdblockManager {
         engine?.setCosmeticEnabled(v)
     }
 
-    fun setTrackersEnabled(
-        app: Context,
-        v: Boolean,
-    ) {
+    fun setTrackersEnabled(app: Context, v: Boolean) {
         storage?.setSetting("trackers_enabled", v.toString())
         rebuildFromDisk(app)
     }
 
-    fun setPopupsEnabled(
-        app: Context,
-        v: Boolean,
-    ) {
+    fun setPopupsEnabled(app: Context, v: Boolean) {
         popupsOnCache =
             v
         storage?.setSetting("popups_enabled", v.toString())
         rebuildFromDisk(app)
     }
 
-    fun updateList(
-        app: Context,
-        id: String,
-    ): String {
+    fun updateList(app: Context, id: String): String {
         val info =
             FilterListRegistry.registry().firstOrNull { it.id == id } ?: return "error"
         val r = FilterListDownloader.downloadInto(app, id, info.url)
@@ -237,11 +218,7 @@ object AdblockManager {
         return n
     }
 
-    fun shouldBlock(
-        requestUrl: String,
-        sourceUrl: String = "",
-        type: String = "other",
-    ): Boolean {
+    fun shouldBlock(requestUrl: String, sourceUrl: String = "", type: String = "other"): Boolean {
         if (!enabled ||
             !ready ||
             bypassUrls.contains(sourceUrl)
@@ -270,11 +247,7 @@ object AdblockManager {
         }
     }
 
-    fun cosmeticGenericCss(
-        url: String,
-        classes: List<String>,
-        ids: List<String>,
-    ): String {
+    fun cosmeticGenericCss(url: String, classes: List<String>, ids: List<String>): String {
         if (!enabled ||
             !cosmeticOn
         ) {
@@ -289,36 +262,28 @@ object AdblockManager {
 
     fun cosmeticEnabledNow(): Boolean = enabled && cosmeticOn
 
-    fun isWhitelisted(url: String): Boolean =
-        try {
-            engine?.isWhitelisted(displayHost(url))
-                ?: false
-        } catch (t: Throwable) {
-            false
-        }
+    fun isWhitelisted(url: String): Boolean = try {
+        engine?.isWhitelisted(displayHost(url))
+            ?: false
+    } catch (t: Throwable) {
+        false
+    }
 
-    fun blockedDomainsFor(host: String): List<Pair<String, Long>> =
-        try {
-            engine?.blockedDomainsFor(host)?.map {
-                it.domain to
-                    it.count
-            }
-                ?: emptyList()
-        } catch (t: Throwable) {
-            emptyList()
+    fun blockedDomainsFor(host: String): List<Pair<String, Long>> = try {
+        engine?.blockedDomainsFor(host)?.map {
+            it.domain to
+                it.count
         }
+            ?: emptyList()
+    } catch (t: Throwable) {
+        emptyList()
+    }
 
-    fun guessType(
-        url: String,
-        accept: String,
-        isMainFrame: Boolean,
-        isXhr: Boolean,
-    ): String =
-        try {
-            guessRequestType(url, accept, isMainFrame, isXhr)
-        } catch (t: Throwable) {
-            "other"
-        }
+    fun guessType(url: String, accept: String, isMainFrame: Boolean, isXhr: Boolean): String = try {
+        guessRequestType(url, accept, isMainFrame, isXhr)
+    } catch (t: Throwable) {
+        "other"
+    }
 
     fun addWhitelist(h: String) = engine?.addToWhitelist(h)
 
@@ -330,25 +295,19 @@ object AdblockManager {
 
     fun resetStats() = engine?.resetStats()
 
-    fun engineStats(): EngineStats =
-        try {
-            engine?.engineStats()
-                ?: EngineStats(0, 0)
-        } catch (t: Throwable) {
-            EngineStats(0, 0)
-        }
+    fun engineStats(): EngineStats = try {
+        engine?.engineStats()
+            ?: EngineStats(0, 0)
+    } catch (t: Throwable) {
+        EngineStats(0, 0)
+    }
 
-    fun shouldBlockPopup(
-        url: String,
-        sourceUrl: String,
-        isGesture: Boolean,
-    ): Boolean =
-        try {
-            engine?.shouldBlockPopup(url, sourceUrl, isGesture, popupsOnCache)
-                ?: false
-        } catch (t: Throwable) {
-            false
-        }
+    fun shouldBlockPopup(url: String, sourceUrl: String, isGesture: Boolean): Boolean = try {
+        engine?.shouldBlockPopup(url, sourceUrl, isGesture, popupsOnCache)
+            ?: false
+    } catch (t: Throwable) {
+        false
+    }
 
     fun testSamples(): List<Pair<String, Boolean>> {
         val s =
@@ -365,10 +324,7 @@ object AdblockManager {
     }
 }
 
-class FilterUpdateWorker(
-    ctx: Context,
-    p: androidx.work.WorkerParameters,
-) : androidx.work.CoroutineWorker(ctx, p) {
+class FilterUpdateWorker(ctx: Context, p: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         runCatching { AdblockManager.updateAllBlocking(applicationContext) }
         return Result.success()
