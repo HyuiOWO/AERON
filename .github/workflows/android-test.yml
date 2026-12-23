@@ -112,6 +112,11 @@ jobs:
           fi
           exit $rc
 
+      - name: TEMP-DIAGNOSTIC rust test dump
+        if: failure()
+        run: |
+          grep -nE "FAILED|panicked at|^failures:|assertion" /tmp/test.log | head -40 | while IFS= read -r l; do echo "::error title=RUSTTEST::$l"; done
+
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
