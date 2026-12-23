@@ -252,6 +252,51 @@ pub fn pretty_host(url: &str) -> String {
 /// Collapsed-omnibox label (v0.6.1): the bare host — scheme, `www.` prefix,
 /// port and path stripped (all handled by [`host_of`], which lowercases).
 /// Returns "" for a blank/unparseable input so the UI can show its hint.
+/// Guess the adblock request type for a subresource (v0.6.2): file
+/// extension first (strongest signal), then the `Accept` header, then the
+/// XHR marker. Main-frame navigations report "document" (the engine never
+/// blocks those). Returns one of document/script/stylesheet/image/font/
+/// media/subdocument/xmlhttprequest/other.
+pub fn guess_request_type(url: &str, accept: &str, is_main_frame: bool, is_xhr: bool) -> String {
+    if is_main_frame {
+        return "document".to_string();
+    }
+    let lower = url.split(['?', '#']).next().unwrap_or(url).to_lowercase();
+    let ext = lower.rsplit('.').next().unwrap_or("");
+    match ext {
+        "js" | "mjs" => return "script".to_string(),
+        "css" => return "stylesheet".to_string(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "avif" | "ico" | "bmp" => return "image".to_string(),
+        "woff" | "woff2" | "ttf" | "otf" | "eot" => return "font".to_string(),
+        "mp4" | "webm" | "mov" | "mp3" | "wav" | "ogg" | "m3u8" | "ts" => return "media".to_string(),
+        "html" | "htm" => return "subdocument".to_string(),
+        _ => {}
+    }
+    let a = accept.to_lowercase();
+    if a.contains("javascript") {
+        return "script".to_string();
+    }
+    if a.contains("text/css") {
+        return "stylesheet".to_string();
+    }
+    if a.contains("image/") {
+        return "image".to_string();
+    }
+    if a.contains("font") {
+        return "font".to_string();
+    }
+    if a.contains("video/") || a.contains("audio/") {
+        return "media".to_string();
+    }
+    if a.contains("text/html") {
+        return "subdocument".to_string();
+    }
+    if is_xhr || a.contains("json") || a.contains("xml") {
+        return "xmlhttprequest".to_string();
+    }
+    "other".to_string()
+}
+
 pub fn display_host(url: &str) -> String {
     match host_of(url) {
         Some(h) => h.strip_prefix("www.").map(str::to_string).unwrap_or(h),

@@ -5,14 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,12 +13,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.viewmodel.StorageViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AdblockSettingsScreen(
@@ -36,81 +33,92 @@ fun AdblockSettingsScreen(
 ) {
     val blocked by adblockVm.blockedCount.collectAsStateWithLifecycle()
     val isReady by adblockVm.isReady.collectAsStateWithLifecycle()
-    val error by adblockVm.lastError.collectAsStateWithLifecycle()
+    val lists by adblockVm.filterLists.collectAsStateWithLifecycle()
+    val preset by adblockVm.filterPreset.collectAsStateWithLifecycle()
+    val cosmetic by adblockVm.cosmeticOn.collectAsStateWithLifecycle()
+    val trackers by adblockVm.trackersOn.collectAsStateWithLifecycle()
+    val popups by adblockVm.popupsOn.collectAsStateWithLifecycle()
     val filterUrl by adblockVm.filterListUrl.collectAsStateWithLifecycle()
-
     var urlText by remember(filterUrl) { mutableStateOf(filterUrl) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-    ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Chặn quảng cáo", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-        androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Bật chặn quảng cáo", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = adblockEnabled, onCheckedChange = onToggleAdblock)
-        }
+        Spacer(Modifier.height(12.dp))
+        ToggleRow("Bật chặn quảng cáo", adblockEnabled, onToggleAdblock)
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
         InfoRow("Trạng thái", if (isReady) "Đang hoạt động" else "Chưa sẵn sàng")
         InfoRow("Yêu cầu đã chặn", blocked.toString())
-
         TextButton(onClick = adblockVm::resetStats) { Text("Đặt lại thống kê") }
 
-        androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-        Text("Cập nhật danh sách lọc", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Nhập URL của một danh sách lọc (EasyList / uBlock Origin). AERON sẽ tải và xây dựng lại bộ lọc.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
+        Text("Mức độ chặn", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PresetButton("Cân bằng", preset == "balanced") { adblockVm.setFilterPreset("balanced") }
+            PresetButton("Mạnh", preset == "strong") { adblockVm.setFilterPreset("strong") }
+            PresetButton("Tùy chỉnh", preset == "custom") { adblockVm.setFilterPreset("custom") }
+        }
+        ToggleRow("Ẩn khung quảng cáo (cosmetic)", cosmetic, adblockVm::setCosmeticOn)
+        ToggleRow("Chặn trình theo dõi", trackers, adblockVm::setTrackersOn)
+        ToggleRow("Chặn cửa sổ bật lên", popups, adblockVm::setPopupsOn)
+
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Danh sách lọc", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = adblockVm::updateAllFilterLists) { Text("Cập nhật tất cả") }
+        }
+        for (l in lists) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(l.name, style = MaterialTheme.typography.bodyMedium)
+                    val meta = buildString { append("${l.rules} quy tắc"); if (l.updatedMs > 0) append(" · " + fmtDate(l.updatedMs)); if (l.busy) append(" · Đang tải…") }
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (l.error.isNotEmpty()) Text("Lỗi: ${l.error}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(l.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, maxLines = 1)
+                }
+                IconButton(onClick = { adblockVm.updateFilterList(l.id) }) { Icon(Icons.Filled.Refresh, contentDescription = "Cập nhật ${l.name}") }
+                Switch(checked = l.enabled, onCheckedChange = { adblockVm.setFilterEnabled(l.id, it) })
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text("Danh sách tùy chỉnh", style = MaterialTheme.typography.titleMedium)
+        Text("URL của danh sách lọc riêng (định dạng EasyList/uBlock hoặc hosts).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
-            value = urlText,
-            onValueChange = { urlText = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("URL danh sách lọc") },
-            singleLine = true,
+            value = urlText, onValueChange = { urlText = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("URL danh sách tùy chỉnh") }, singleLine = true,
             trailingIcon = {
-                IconButton(onClick = {
-                    adblockVm.setFilterListUrl(urlText)
-                    adblockVm.updateLists()
-                }) { Icon(Icons.Filled.Refresh, contentDescription = "Cập nhật") }
+                IconButton(onClick = { adblockVm.setFilterListUrl(urlText); adblockVm.setFilterEnabled("custom", true); adblockVm.updateFilterList("custom") }) { Icon(Icons.Filled.Refresh, contentDescription = "Tải danh sách tùy chỉnh") }
             },
         )
 
-        if (error != null) {
-            androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
-            Text("Lỗi: $error", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-
-        androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Danh sách trắng", style = MaterialTheme.typography.titleMedium)
-            androidx.compose.material3.TextButton(onClick = { nav.safeNavigate(Screen.Whitelist.route) }) {
-                Text("Quản lý")
-            }
+            TextButton(onClick = { nav.safeNavigate(Screen.Whitelist.route) }) { Text("Quản lý") }
         }
     }
 }
 
+private fun fmtDate(ms: Long): String = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ms))
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun PresetButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+}
+
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }

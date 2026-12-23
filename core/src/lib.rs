@@ -77,6 +77,96 @@ pub struct BlockerResult {
     pub important: bool,
 }
 
+/// One downloadable filter list (v0.6.2). Mirrors the UDL dictionary.
+#[derive(Debug, Clone)]
+pub struct FilterListInfo {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub hosts_format: bool,
+}
+
+/// A list file on disk to load (v0.6.2). Mirrors the UDL dictionary.
+#[derive(Debug, Clone)]
+pub struct FilterFile {
+    pub id: String,
+    pub path: String,
+}
+
+/// Per-list load outcome (v0.6.2). Mirrors the UDL dictionary.
+#[derive(Debug, Clone)]
+pub struct ListLoadResult {
+    pub id: String,
+    pub rules: i64,
+    pub error: String,
+}
+
+/// Blocked-request count for one request domain on a page (v0.6.2).
+#[derive(Debug, Clone)]
+pub struct BlockedDomain {
+    pub domain: String,
+    pub count: i64,
+}
+
+/// Static filter-list registry (v0.6.2): (id, display name, URL, hosts-format).
+/// The "custom" entry's URL is filled from the user setting at call time.
+const FILTER_LISTS: &[(&str, &str, &str, bool)] = &[
+    ("easylist", "EasyList", "https://easylist.to/easylist/easylist.txt", false),
+    ("easyprivacy", "EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", false),
+    ("ublock-ads", "uBlock filters (Ads)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt", false),
+    ("ublock-privacy", "uBlock filters (Privacy)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt", false),
+    ("ublock-unbreak", "uBlock filters (Unbreak)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt", false),
+    ("ublock-badware", "uBlock filters (Badware)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt", false),
+    ("abpvn", "ABPVN (tiếng Việt)", "https://raw.githubusercontent.com/abpvn/abpvn/master/data/abpvnlite.txt", false),
+    ("adguard-base", "AdGuard Base", "https://raw.githubusercontent.com/AdguardTeam/AdguardFilters/master/BaseFilter/sections/adguard_base.txt", false),
+    ("peterlowe", "Peter Lowe's Ad servers", "http://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showdetail=false&mimetype=plaintext&useip=0", true),
+    ("custom", "Danh sách tùy chỉnh", "", false),
+];
+
+/// Registry entries with the custom URL applied (v0.6.2).
+pub fn filter_lists(custom_url: String) -> Vec<FilterListInfo> {
+    FILTER_LISTS
+        .iter()
+        .map(|(id, name, url, hosts)| FilterListInfo {
+            id: id.to_string(),
+            name: name.to_string(),
+            url: if *id == "custom" { custom_url.clone() } else { url.to_string() },
+            hosts_format: *hosts,
+        })
+        .collect()
+}
+
+/// List ids enabled by a preset (v0.6.2). "balanced" (and unknown values)
+/// enable the defaults; "strong" adds every built-in list; "custom" enables
+/// nothing by itself (manual toggles are kept as-is).
+pub fn preset_list_ids(preset: String) -> Vec<String> {
+    let balanced: &[&str] = &["easylist", "easyprivacy", "ublock-ads", "abpvn"];
+    match preset.as_str() {
+        "strong" => FILTER_LISTS
+            .iter()
+            .filter(|(id, _, _, _)| *id != "custom")
+            .map(|(id, _, _, _)| id.to_string())
+            .collect(),
+        "custom" => Vec::new(),
+        _ => balanced.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+/// Convert one hosts-file line (`0.0.0.0 domain`) to an adblock rule (v0.6.2).
+fn hosts_to_rule(line: &str) -> Option<String> {
+    let mut parts = line.split_whitespace();
+    let ip = parts.next()?;
+    if ip != "0.0.0.0" && ip != "127.0.0.1" {
+        return None;
+    }
+    let dom = parts.next()?;
+    if dom.contains('.') && !dom.contains('/') && !dom.starts_with('#') {
+        Some(format!("||{}^", dom.trim_end_matches('.')))
+    } else {
+        None
+    }
+}
+
 /// A thread-safe ad-blocking engine.
 ///
 /// Internally it holds an `adblock::Engine` behind an `RwLock` (many parallel
@@ -90,11 +180,15 @@ pub struct AdblockEngine {
     // Per-page (source host) blocked-request counters. `blocked_count()` sums
     // them for a total; `blocked_count_for(host)` reports a single page.
     blocked: RwLock<HashMap<String, u64>>,
+    // Blocked counts per (source host, request host) for the shield panel.
+    blocked_domains: RwLock<HashMap<String, HashMap<String, u64>>>,
+    // Cosmetic filtering master switch (v0.6.2); default on.
+    cosmetic_enabled: RwLock<bool>,
 }
 
 impl AdblockEngine {
     /// Build the underlying `adblock::Engine` from raw rule lines. Shared by
-    /// `new` and `reload_from_file` so both paths validate rules identically.
+    /// `new` and the reload paths so all of them validate rules identically.
     fn build_engine(rules: &[String]) -> adblock::Engine {
         let mut filter_set = adblock::lists::FilterSet::new(true);
         let joined = rules.join("\n");
@@ -114,6 +208,8 @@ impl AdblockEngine {
             inner: RwLock::new(Self::build_engine(&rules)),
             whitelist: RwLock::new(HashSet::new()),
             blocked: RwLock::new(HashMap::new()),
+            blocked_domains: RwLock::new(HashMap::new()),
+            cosmetic_enabled: RwLock::new(true),
         }
     }
 
@@ -166,6 +262,11 @@ impl AdblockEngine {
             }
         }
 
+        // Never block a main-frame navigation (v0.6.2): the Kotlin side also
+        // bypasses isForMainFrame; this is the Rust-side guarantee.
+        if request_type == "document" {
+            return BlockerResult { matched: false, important: false };
+        }
         // Build a `Request`. If the URL cannot be parsed we allow the request
         // through rather than risk silently blocking legitimate traffic.
         let request = match adblock::request::Request::new(&url, &source_url, &request_type) {
@@ -191,7 +292,17 @@ impl AdblockEngine {
                 None => normalize_host(&source_url),
             };
             let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
-            *counts.entry(host).or_insert(0) += 1;
+            *counts.entry(host.clone()).or_insert(0) += 1;
+            drop(counts);
+            // Per-domain breakdown for the shield panel (bounded growth).
+            if let Some(rh) = ::url::Url::parse(&url).ok().and_then(|u| u.host_str().map(str::to_string)) {
+                let rh = normalize_host(&rh);
+                let mut doms = self.blocked_domains.write().unwrap_or_else(|p| p.into_inner());
+                let entry = doms.entry(host).or_default();
+                if entry.len() < 256 || entry.contains_key(&rh) {
+                    *entry.entry(rh).or_insert(0) += 1;
+                }
+            }
         }
         BlockerResult {
             matched,
@@ -226,35 +337,117 @@ impl AdblockEngine {
     }
 
     pub fn reset_stats(&self) {
+        self.blocked_domains.write().unwrap_or_else(|p| p.into_inner()).clear();
         let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
         counts.clear();
     }
 
-    /// Rebuild the rule engine from an on-disk cache file (the filter list the
-    /// Kotlin side downloaded). Blank lines and adblock comment/metadata lines
-    /// (starting with `!`) are skipped as part of rule validation. Returns
-    /// false (leaving the engine untouched) if the file is missing or unreadable.
-    /// The whitelist is preserved; the per-page counters are reset.
-    pub fn reload_from_file(&self, path: String) -> bool {
-        let text = match std::fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(_) => return false,
-        };
-        let rules: Vec<String> = text
-            .lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.is_empty() && !l.starts_with('!'))
-            .collect();
-        let engine = Self::build_engine(&rules);
+    /// Rebuild the engine from the given list files (v0.6.2). Each file is
+    /// validated on its own: blank/comment lines are skipped, hosts-format
+    /// lines are converted to `||domain^` rules, and `$popup` rules are
+    /// stripped when `block_popups` is false. A file that is missing or has
+    /// no usable rules reports an error and contributes nothing; if EVERY
+    /// file fails the previous engine is kept untouched. An empty `files`
+    /// list (all lists disabled) builds an empty engine. The whitelist is
+    /// preserved; per-page counters are reset on a successful rebuild.
+    pub fn reload_from_files(&self, files: Vec<FilterFile>, block_popups: bool) -> Vec<ListLoadResult> {
+        let mut results: Vec<ListLoadResult> = Vec::new();
+        let mut all_rules: Vec<String> = Vec::new();
+        for f in &files {
+            let text = match std::fs::read_to_string(&f.path) {
+                Ok(t) => t,
+                Err(_) => {
+                    results.push(ListLoadResult { id: f.id.clone(), rules: 0, error: "missing".to_string() });
+                    continue;
+                }
+            };
+            let mut converted: Vec<String> = Vec::new();
+            for raw in text.lines() {
+                let line = raw.trim();
+                if line.is_empty() || line.starts_with('!') || line.starts_with('[') {
+                    continue;
+                }
+                if !block_popups && line.contains("$popup") {
+                    continue;
+                }
+                match hosts_to_rule(line) {
+                    Some(rule) => converted.push(rule),
+                    None => converted.push(line.to_string()),
+                }
+            }
+            if converted.is_empty() {
+                results.push(ListLoadResult { id: f.id.clone(), rules: 0, error: "empty".to_string() });
+            } else {
+                results.push(ListLoadResult { id: f.id.clone(), rules: converted.len() as i64, error: String::new() });
+                all_rules.extend(converted);
+            }
+        }
+        if all_rules.is_empty() && !files.is_empty() {
+            // Every enabled list failed validation: keep the previous engine
+            // so a corrupt download cannot silently disable protection.
+            return results;
+        }
+        let engine = Self::build_engine(&all_rules);
         {
             let mut g = self.inner.write().unwrap_or_else(|p| p.into_inner());
             *g = engine;
         }
-        {
-            let mut counts = self.blocked.write().unwrap_or_else(|p| p.into_inner());
-            counts.clear();
+        self.blocked.write().unwrap_or_else(|p| p.into_inner()).clear();
+        self.blocked_domains.write().unwrap_or_else(|p| p.into_inner()).clear();
+        results
+    }
+
+    /// Cosmetic CSS for `url` (v0.6.2): hide selectors as
+    /// `selector{display:none!important}` rules, capped at 32 KiB. Empty
+    /// when cosmetic filtering is off, the page is generic-hide, or no
+    /// cosmetic rules apply.
+    pub fn cosmetic_css(&self, url: String) -> String {
+        let on = match self.cosmetic_enabled.read() {
+            Ok(g) => *g,
+            Err(p) => *p.into_inner(),
+        };
+        if !on {
+            return String::new();
         }
-        true
+        let res = self.engine().url_cosmetic_resources(&url);
+        if res.generichide {
+            return String::new();
+        }
+        let mut css = String::new();
+        for sel in &res.hide_selectors {
+            css.push_str(sel);
+            css.push_str("{display:none!important}\n");
+            if css.len() >= 32768 {
+                break;
+            }
+        }
+        if css.len() > 32768 {
+            let mut n = 32768;
+            while !css.is_char_boundary(n) {
+                n -= 1;
+            }
+            css.truncate(n);
+        }
+        css
+    }
+
+    /// Toggle cosmetic filtering (v0.6.2). Persisted by the caller.
+    pub fn set_cosmetic_enabled(&self, enabled: bool) {
+        *self.cosmetic_enabled.write().unwrap_or_else(|p| p.into_inner()) = enabled;
+    }
+
+    /// Blocked request domains counted while viewing `host` (v0.6.2 shield
+    /// panel), most-blocked first, capped at 50 rows.
+    pub fn blocked_domains_for(&self, host: String) -> Vec<BlockedDomain> {
+        let h = normalize_host(&host);
+        let doms = self.blocked_domains.read().unwrap_or_else(|p| p.into_inner());
+        let mut out: Vec<BlockedDomain> = doms
+            .get(&h)
+            .map(|m| m.iter().map(|(d, c)| BlockedDomain { domain: d.clone(), count: *c as i64 }).collect())
+            .unwrap_or_default();
+        out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.domain.cmp(&b.domain)));
+        out.truncate(50);
+        out
     }
 
     /// Cheap staleness check for the cached filter list. True when the file is
@@ -327,6 +520,10 @@ pub fn pretty_host(url: String) -> String {
 
 pub fn display_host(input: String) -> String {
     crate::url::display_host(&input)
+}
+
+pub fn guess_request_type(url: String, accept: String, is_main_frame: bool, is_xhr: bool) -> String {
+    crate::url::guess_request_type(&url, &accept, is_main_frame, is_xhr)
 }
 
 pub fn strip_tracking_params(input: String) -> String {

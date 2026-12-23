@@ -35,7 +35,7 @@ crate-type = ["lib", "cdylib"]
 # `Cargo.lock` is now committed (see core/Cargo.lock), so this `=0.8.12` pin
 # plus the lockfile keep the resolution deterministic across CI and local
 # builds (CI also uses Swatinem/rust-cache keyed off the lockfile).
-adblock = { version = "=0.8.12", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+adblock = { version = "=0.8.12", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "cosmetic"] }
 # UniFFI: language-agnostic FFI scaffolding generator (Rust <-> Kotlin).
 # Pin EXACTLY to 0.27.3 to stay in lock-step with `uniffi_bindgen` below.
 # Without this pin the resolver can pick a newer 0.27.x whose macro expansion

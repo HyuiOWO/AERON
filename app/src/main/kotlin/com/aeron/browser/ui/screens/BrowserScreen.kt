@@ -198,6 +198,24 @@ fun BrowserScreen(
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 DropdownMenuItem(
+                                    text = { Text("Đã chặn ${browserVm.blockedCountForCurrent()} trên trang này", style = MaterialTheme.typography.labelLarge) },
+                                    onClick = { menuExpanded = false },
+                                )
+                                for ((domain, count) in browserVm.blockedDomainsForCurrent().take(5)) {
+                                    DropdownMenuItem(
+                                        text = { Text("$domain · $count", style = MaterialTheme.typography.bodySmall) },
+                                        onClick = { menuExpanded = false },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Tắt chặn cho trang này") },
+                                    onClick = { menuExpanded = false; browserVm.disableSiteBlocking() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Tải lại không chặn quảng cáo") },
+                                    onClick = { menuExpanded = false; browserVm.reloadWithoutBlocking() },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.add_bookmark)) },
                                     onClick = {
                                         menuExpanded = false

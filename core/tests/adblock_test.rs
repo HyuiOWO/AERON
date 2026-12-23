@@ -124,3 +124,198 @@ fn concurrent_check_network_no_deadlock() {
         Err(_) => panic!("DEADLOCK: concurrent check_network did not finish within 15s"),
     }
 }
+
+// --- v0.6.2: multi-list management, request types, cosmetic, shield ---
+
+fn temp_file(name: &str, body: &str) -> String {
+    let path = std::env::temp_dir().join(format!("aeron_test_{}_{}.txt", std::process::id(), name));
+    std::fs::write(&path, body).expect("write temp list");
+    path.to_string_lossy().to_string()
+}
+
+#[test]
+fn guess_request_types_from_extension_accept_and_xhr() {
+    use uniffi_aeron_core::guess_request_type;
+    let g = |u: &str, a: &str, main: bool, xhr: bool| guess_request_type(u.to_string(), a.to_string(), main, xhr);
+    assert_eq!(g("https://a.com/x.js?v=2", "*/*", false, false), "script");
+    assert_eq!(g("https://a.com/style.css", "*/*", false, false), "stylesheet");
+    assert_eq!(g("https://a.com/img/banner.PNG", "", false, false), "image");
+    assert_eq!(g("https://a.com/font.woff2", "", false, false), "font");
+    assert_eq!(g("https://a.com/movie.mp4", "", false, false), "media");
+    assert_eq!(g("https://a.com/frame.html", "", false, false), "subdocument");
+    assert_eq!(g("https://a.com/api", "application/json", false, true), "xmlhttprequest");
+    assert_eq!(g("https://a.com/noext", "text/javascript", false, false), "script");
+    assert_eq!(g("https://a.com/", "text/html", true, false), "document");
+    assert_eq!(g("https://a.com/beacon", "", false, false), "other");
+}
+
+#[test]
+fn document_requests_are_never_blocked() {
+    let engine = AdblockEngine::new(vec!["||example.org^".to_string()]);
+    let res = engine.check_network(
+        "https://example.org/".to_string(),
+        "https://example.org/".to_string(),
+        "document".to_string(),
+    );
+    assert!(!res.matched, "main-frame document must never match");
+}
+
+#[test]
+fn third_party_option_uses_registrable_domain() {
+    let engine = AdblockEngine::new(vec!["||ads.example.com^$third-party".to_string()]);
+    let from_other_site = engine.check_network(
+        "https://ads.example.com/x.js".to_string(),
+        "https://news.site.org/".to_string(),
+        "script".to_string(),
+    );
+    assert!(from_other_site.matched, "third-party context must block");
+    let from_same_registrable = engine.check_network(
+        "https://ads.example.com/x.js".to_string(),
+        "https://www.ads.example.com/page".to_string(),
+        "script".to_string(),
+    );
+    assert!(!from_same_registrable.matched, "same registrable domain is first-party");
+}
+
+#[test]
+fn reload_from_files_validates_hosts_and_popups() {
+    let engine = AdblockEngine::new(sample_rules());
+    let hosts = temp_file("hosts", "0.0.0.0 ads.tracker.example\n127.0.0.1 pixel.example.net\n# comment\n");
+    let popup = temp_file("popup", "||promo.example.com^$popup\n");
+    let files = vec![
+        uniffi_aeron_core::FilterFile { id: "hosts".to_string(), path: hosts.clone() },
+        uniffi_aeron_core::FilterFile { id: "popup".to_string(), path: popup.clone() },
+    ];
+    // Popups disabled: $popup rule is stripped, hosts rules still converted.
+    let results = engine.reload_from_files(files.clone(), false);
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].rules, 2, "hosts lines converted: {:?}", results[0].error);
+    assert!(results[0].error.is_empty());
+    let blocked = engine.check_network(
+        "https://ads.tracker.example/x.js".to_string(),
+        "https://news.example.org/".to_string(),
+        "script".to_string(),
+    );
+    assert!(blocked.matched, "hosts-converted rule must block");
+    let popup_req = engine.check_network(
+        "https://promo.example.com/pop".to_string(),
+        "https://news.example.org/".to_string(),
+        "subdocument".to_string(),
+    );
+    assert!(!popup_req.matched, "$popup rule stripped when popups are off");
+    // Empty file: error reported, previous engine kept.
+    let empty = temp_file("empty", "\n# only a comment\n");
+    let results = engine.reload_from_files(
+        vec![uniffi_aeron_core::FilterFile { id: "empty".to_string(), path: empty }],
+        true,
+    );
+    assert_eq!(results[0].error, "empty");
+    assert_eq!(results[0].rules, 0);
+    let still = engine.check_network(
+        "https://ads.tracker.example/x.js".to_string(),
+        "https://news.example.org/".to_string(),
+        "script".to_string(),
+    );
+    assert!(still.matched, "previous engine survives an all-invalid reload");
+    let _ = std::fs::remove_file(&hosts);
+    let _ = std::fs::remove_file(&popup);
+}
+
+#[test]
+fn cosmetic_css_hides_selectors_and_respects_exceptions_and_toggle() {
+    let engine = AdblockEngine::new(vec![
+        "##.generic-ad".to_string(),
+        "example.org##.ad-banner".to_string(),
+        "example.org#@#.ad-banner".to_string(),
+    ]);
+    let css = engine.cosmetic_css("https://example.org/article".to_string());
+    assert!(css.contains(".generic-ad"), "generic hide selector present: {css}");
+    assert!(!css.contains(".ad-banner"), "exception must remove the domain selector: {css}");
+    engine.set_cosmetic_enabled(false);
+    assert!(engine.cosmetic_css("https://example.org/".to_string()).is_empty());
+}
+
+#[test]
+fn registry_and_presets() {
+    let lists = uniffi_aeron_core::filter_lists("https://my.example/list.txt".to_string());
+    let ids: Vec<&str> = lists.iter().map(|l| l.id.as_str()).collect();
+    assert!(ids.contains(&"easylist") && ids.contains(&"abpvn") && ids.contains(&"peterlowe") && ids.contains(&"custom"));
+    let custom = lists.iter().find(|l| l.id == "custom").unwrap();
+    assert_eq!(custom.url, "https://my.example/list.txt");
+    let peter = lists.iter().find(|l| l.id == "peterlowe").unwrap();
+    assert!(peter.hosts_format);
+    let balanced = uniffi_aeron_core::preset_list_ids("balanced".to_string());
+    assert!(balanced.contains(&"easylist".to_string()) && balanced.contains(&"abpvn".to_string()));
+    let strong = uniffi_aeron_core::preset_list_ids("strong".to_string());
+    assert!(strong.len() > balanced.len() && !strong.contains(&"custom".to_string()));
+    assert!(uniffi_aeron_core::preset_list_ids("bogus".to_string()) == balanced);
+    assert!(uniffi_aeron_core::preset_list_ids("custom".to_string()).is_empty());
+}
+
+#[test]
+fn blocked_domains_breakdown_per_page() {
+    let engine = AdblockEngine::new(sample_rules());
+    for _ in 0..3 {
+        engine.check_network(
+            "https://securepub.ad.doubleclick.net/foo".to_string(),
+            "https://news.example.org/a".to_string(),
+            "script".to_string(),
+        );
+    }
+    engine.check_network(
+        "https://securepub.ad.doubleclick.net/foo".to_string(),
+        "https://other.example.net/b".to_string(),
+        "script".to_string(),
+    );
+    let doms = engine.blocked_domains_for("news.example.org".to_string());
+    assert_eq!(doms.len(), 1);
+    assert_eq!(doms[0].domain, "securepub.ad.doubleclick.net");
+    assert_eq!(doms[0].count, 3);
+    assert!(engine.blocked_domains_for("other.example.net".to_string())[0].count == 1);
+}
+
+#[test]
+fn perf_measurements_print() {
+    // Prints machine-readable PERF lines for docs/PERF.md (CI greps them).
+    // Bounds are deliberately loose (CI runners vary); the printed numbers
+    // are the record, not a tight gate.
+    let mut rules: Vec<String> = Vec::new();
+    for i in 0..2000 {
+        rules.push(format!("||ads{i}.example.com^"));
+        rules.push(format!("||tracker{i}.example.net^$script"));
+        rules.push(format!("example{i}.org##.ad-banner-{i}"));
+    }
+    let t0 = std::time::Instant::now();
+    let engine = AdblockEngine::new(rules);
+    let load_ms = t0.elapsed().as_millis();
+    for i in 0..2000 {
+        engine.check_network(
+            format!("https://ads{}.example.com/x.js", i % 97),
+            "https://news.example.org/".to_string(),
+            "script".to_string(),
+        );
+    }
+    let n = 20000u64;
+    let mut durs: Vec<u64> = Vec::with_capacity(n as usize);
+    for i in 0..n {
+        let url = if i % 3 == 0 {
+            format!("https://ads{}.example.com/banner.js", i % 2000)
+        } else {
+            format!("https://cdn.example.org/lib{}.js", i % 500)
+        };
+        let t = std::time::Instant::now();
+        engine.check_network(url, "https://news.example.org/article".to_string(), "script".to_string());
+        durs.push(t.elapsed().as_nanos() as u64);
+    }
+    durs.sort_unstable();
+    let avg = durs.iter().sum::<u64>() / n;
+    let p99 = durs[(n as f64 * 0.99) as usize];
+    eprintln!(
+        "PERF check_network_avg_us={} check_network_p99_us={} n={} engine_build_ms={} rules=6000",
+        avg / 1000,
+        p99 / 1000,
+        n,
+        load_ms
+    );
+    assert!(avg < 5_000_000, "average check too slow: {avg}ns");
+}

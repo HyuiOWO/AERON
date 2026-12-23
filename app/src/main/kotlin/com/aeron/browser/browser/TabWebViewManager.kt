@@ -217,17 +217,23 @@ class TabWebViewManager(private val context: android.content.Context) {
             // CalledFromWrongThreadException / crash the app). Use the
             // thread-safe page URL captured on the main thread instead.
             val source = pageUrls[tabId] ?: url
-            return if (AdblockManager.shouldBlock(url, source, "other")) {
+            val headers = request.requestHeaders; val type = AdblockManager.guessType(url, headers.entries.firstOrNull { it.key.equals("Accept", true) }?.value ?: "", request.isForMainFrame, headers.keys.any { it.equals("X-Requested-With", true) })
+            return if (AdblockManager.shouldBlock(url, source, type)) {
                 WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             } else {
                 null
             }
         }
 
+        // Cosmetic filtering (v0.6.2): Rust returns the hide-selector CSS for
+        // the page; inject it as a managed <style> (idempotent per document).
+        private fun injectCosmetic(view: WebView, url: String?) {             val css = if (url.isNullOrBlank() || !url.startsWith("http") || !AdblockManager.adblockEnabled) "" else AdblockManager.cosmeticCss(url); if (css.isEmpty()) return
+            val esc = css.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", ""); view.evaluateJavascript("(function(){var s=document.getElementById('aeron-cosmetic');if(!s){s=document.createElement('style');s.id='aeron-cosmetic';(document.head||document.documentElement).appendChild(s);}s.textContent='$esc';})()", null) }
+
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             url?.let {
                 pageUrls[tabId] = it
-                events?.onPageStarted(tabId, it)
+                events?.onPageStarted(tabId, it); injectCosmetic(view, it)
             }
         }
 
@@ -236,7 +242,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             // pushes, fragment changes, etc.). Keep the address bar in sync.
             url?.let {
                 pageUrls[tabId] = it
-                events?.onUrlChanged(tabId, it)
+                events?.onUrlChanged(tabId, it); injectCosmetic(view, it)
             }
         }
 
@@ -252,7 +258,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            url?.let { events?.onPageFinished(tabId, it) }
+            url?.let { events?.onPageFinished(tabId, it); injectCosmetic(view, it) }
         }
 
         override fun onReceivedError(

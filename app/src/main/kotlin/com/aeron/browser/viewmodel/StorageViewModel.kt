@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.browser.AdblockManager
+import com.aeron.browser.browser.FilterListUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,8 +15,6 @@ import kotlinx.coroutines.launch
 import uniffi.aeron_core.BookmarkRow
 import uniffi.aeron_core.HistoryRow
 import uniffi.aeron_core.hostOf
-import java.io.File
-import java.net.URL
 
 // Single thin ViewModel for the storage-backed screens (bookmarks, history,
 // settings, adblock), replacing the former Bookmark/History/Settings/Adblock
@@ -63,10 +62,11 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
     val isReady = _isReady.asStateFlow()
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError = _lastError.asStateFlow()
+    private val _filterLists = MutableStateFlow<List<FilterListUi>>(emptyList()); val filterLists = _filterLists.asStateFlow(); private val _filterPreset = MutableStateFlow(storage.getSetting("filter_preset") ?: "balanced"); val filterPreset = _filterPreset.asStateFlow(); private val _cosmeticOn = MutableStateFlow(storage.getSetting("cosmetic_enabled")?.toBooleanStrictOrNull() ?: true); val cosmeticOn = _cosmeticOn.asStateFlow(); private val _trackersOn = MutableStateFlow(storage.getSetting("trackers_enabled")?.toBooleanStrictOrNull() ?: true); val trackersOn = _trackersOn.asStateFlow(); private val _popupsOn = MutableStateFlow(storage.getSetting("popups_enabled")?.toBooleanStrictOrNull() ?: true); val popupsOn = _popupsOn.asStateFlow()
 
     init {
         refreshBookmarks()
-        refreshHistory()
+        refreshHistory(); refreshFilterLists()
         viewModelScope.launch(Dispatchers.IO) { _whitelist.value = storage.listWhitelist().toSet() }
         viewModelScope.launch {
             while (isActive) {
@@ -150,22 +150,14 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         _filterListUrl.value = url
     }
 
-    // Download the configured custom list and rebuild the engine from it.
-    fun updateLists() = viewModelScope.launch(Dispatchers.IO) {
-        val url = storage.getSetting("filter_list_url") ?: ""
-        if (url.isBlank()) {
-            _lastError.value = "Chưa cấu hình URL danh sách lọc"
-            return@launch
-        }
-        try {
-            val text = URL(url).readText()
-            File(aeronApp.filesDir, "filter_list_custom.txt").writeText(text)
-            AdblockManager.reload(aeronApp)
-            _lastError.value = null
-        } catch (e: Throwable) {
-            _lastError.value = e.message ?: "Lỗi tải danh sách lọc"
-        }
-    }
+    // --- v0.6.2 multi-list management (Rust owns registry/presets) ---
+    fun refreshFilterLists() = viewModelScope.launch(Dispatchers.IO) { _filterLists.value = AdblockManager.listStates(); _filterPreset.value = storage.getSetting("filter_preset") ?: "balanced" }
+    fun setFilterEnabled(id: String, on: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setListEnabled(aeronApp, id, on); refreshFilterLists() }; fun setFilterPreset(preset: String) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.applyPreset(aeronApp, preset); _filterPreset.value = preset; refreshFilterLists() }
+    fun updateFilterList(id: String) = viewModelScope.launch(Dispatchers.IO) { _filterLists.value = _filterLists.value.map { if (it.id == id) it.copy(busy = true) else it }; AdblockManager.updateList(aeronApp, id); _filterLists.value = _filterLists.value.map { if (it.id == id) it.copy(busy = false) else it }; refreshFilterLists() }
+    fun updateAllFilterLists() = viewModelScope.launch(Dispatchers.IO) { _filterLists.value = _filterLists.value.map { it.copy(busy = it.enabled) }; AdblockManager.updateAllBlocking(aeronApp); refreshFilterLists() }
+    fun setCosmeticOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setCosmeticEnabled(v); _cosmeticOn.value = v }
+    fun setTrackersOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setTrackersEnabled(aeronApp, v); _trackersOn.value = v; refreshFilterLists() }
+    fun setPopupsOn(v: Boolean) = viewModelScope.launch(Dispatchers.IO) { AdblockManager.setPopupsEnabled(aeronApp, v); _popupsOn.value = v }
 
     fun resetStats() {
         AdblockManager.resetStats()

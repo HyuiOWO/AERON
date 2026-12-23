@@ -113,6 +113,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.activity:activity-compose:1.9.0")
+    // Daily background filter-list refresh (v0.6.2); network-constrained.
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
 
     // Compose (versions managed by the BOM)
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
