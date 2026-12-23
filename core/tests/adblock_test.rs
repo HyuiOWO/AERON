@@ -223,14 +223,35 @@ fn reload_from_files_validates_hosts_and_popups() {
 
 #[test]
 fn cosmetic_css_hides_selectors_and_respects_exceptions_and_toggle() {
+    // Hostname-specific hide rules are returned as CSS for the page.
+    // (Generic `##` class rules need the page's classes via
+    // `hidden_class_id_selectors`, which the WebView bridge does not fetch.)
     let engine = AdblockEngine::new(vec![
-        "##.generic-ad".to_string(),
+        "example.org##.ad-banner".to_string(),
+        "other.org##.track-box".to_string(),
+    ]);
+    let css = engine.cosmetic_css("https://example.org/article".to_string());
+    assert!(css.contains(".ad-banner"), "domain hide selector present: {css}");
+    assert!(!css.contains(".track-box"), "other-domain selector must not leak: {css}");
+    // A #@# exception unhides the selector for that domain.
+    let engine = AdblockEngine::new(vec![
         "example.org##.ad-banner".to_string(),
         "example.org#@#.ad-banner".to_string(),
     ]);
-    let css = engine.cosmetic_css("https://example.org/article".to_string());
-    assert!(css.contains(".generic-ad"), "generic hide selector present: {css}");
-    assert!(!css.contains(".ad-banner"), "exception must remove the domain selector: {css}");
+    assert!(
+        engine.cosmetic_css("https://example.org/".to_string()).is_empty(),
+        "exception must remove the domain selector"
+    );
+    // $generichide suppresses cosmetic hiding for the domain entirely.
+    let engine = AdblockEngine::new(vec![
+        "example.org##.ad-banner".to_string(),
+        "@@||example.org$generichide".to_string(),
+    ]);
+    assert!(
+        engine.cosmetic_css("https://example.org/".to_string()).is_empty(),
+        "generichide must suppress cosmetic CSS"
+    );
+    // The cosmetic master switch empties the result.
     engine.set_cosmetic_enabled(false);
     assert!(engine.cosmetic_css("https://example.org/".to_string()).is_empty());
 }
