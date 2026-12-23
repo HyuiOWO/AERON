@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.BuildConfig
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.theme.AERONBackground
 import com.aeron.browser.ui.theme.AERONRadius
@@ -69,7 +70,7 @@ fun AboutScreen(
                 modifier = Modifier.size(96.dp),
             )
             Text("AERON Browser", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Phiên bản 0.6.1", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 

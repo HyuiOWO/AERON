@@ -95,4 +95,8 @@
     <string name="new_incognito_tab">Tab ẩn danh mới</string>
     <string name="incognito_label">Ẩn danh</string>
     <string name="currently_open">Đang mở</string>
+    <string name="about_version">Phiên bản %1$s (mã %2$d)</string>
+    <string name="preset_balanced_desc">Mặc định cân bằng: chặn quảng cáo và trình theo dõi phổ biến.</string>
+    <string name="preset_strong_desc">Mạnh nhất: bật mọi danh sách tích hợp. Chặn triệt để hơn nhưng có thể chặn nhầm nội dung hợp lệ.</string>
+    <string name="preset_custom_desc">Tự chọn: bạn bật/tắt từng danh sách bên dưới. Đụng vào một công tắc sẽ tự chuyển sang chế độ này.</string>
 </resources>

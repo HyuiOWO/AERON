@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -15,15 +16,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import com.aeron.browser.R
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.viewmodel.StorageViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdblockSettingsScreen(
     nav: NavHostController,
@@ -41,9 +46,19 @@ fun AdblockSettingsScreen(
     val filterUrl by adblockVm.filterListUrl.collectAsStateWithLifecycle()
     var urlText by remember(filterUrl) { mutableStateOf(filterUrl) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Chặn quảng cáo", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.adblock_settings)) },
+                navigationIcon = {
+                    IconButton(onClick = { nav.performSafePop() }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+    Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(16.dp)) {
         ToggleRow("Bật chặn quảng cáo", adblockEnabled, onToggleAdblock)
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
         InfoRow("Trạng thái", if (isReady) "Đang hoạt động" else "Chưa sẵn sàng")
@@ -57,6 +72,17 @@ fun AdblockSettingsScreen(
             PresetButton("Mạnh", preset == "strong") { adblockVm.setFilterPreset("strong") }
             PresetButton("Tùy chỉnh", preset == "custom") { adblockVm.setFilterPreset("custom") }
         }
+        Text(
+            stringResource(
+                when (preset) {
+                    "balanced" -> R.string.preset_balanced_desc
+                    "strong" -> R.string.preset_strong_desc
+                    else -> R.string.preset_custom_desc
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         ToggleRow("Ẩn khung quảng cáo (cosmetic)", cosmetic, adblockVm::setCosmeticOn)
         ToggleRow("Chặn trình theo dõi", trackers, adblockVm::setTrackersOn)
         ToggleRow("Chặn cửa sổ bật lên", popups, adblockVm::setPopupsOn)
@@ -98,6 +124,7 @@ fun AdblockSettingsScreen(
             Text("Danh sách trắng", style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { nav.safeNavigate(Screen.Whitelist.route) }) { Text("Quản lý") }
         }
+    }
     }
 }
 

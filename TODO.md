@@ -315,10 +315,20 @@ thử máy thật; không TEMP vào main.
       chính sách tên tệp tải, hàng đợi + thử lại, danh sách tải xuống.
 - [ ] Kotlin UI: màn hình đọc (cỡ chữ, nền sáng/tối/sepia), màn tải xuống có tiến độ mượt.
 
-### v0.6.3 — QR, SAO LƯU, TRANG CHỦ (kế tiếp)
-- [ ] Rust: giải mã QR (rqrr), phân loại nội dung QR, sao lưu/khôi phục JSON toàn bộ,
-      trang chủ sắp xếp lối tắt theo tần suất.
-- [ ] Kotlin: CameraX preview + nút, animation lối tắt trang chủ xuất hiện lần lượt.
+### v0.6.3 — SỬA HIỂN THỊ + CHẶN QUẢNG CÁO THẬT + ĐA NGÔN NGỮ + ĐỊNH DẠNG MÃ (4 PR, chỉ phát hành ở PR cuối)
+- [x] PR1: Scaffold/TopAppBar cho Adblock/Whitelist/Downloads + Surface gốc
+  ở AERONApp; test tương phản theme sáng/tối ≥ 4.5:1; AboutScreen lấy version
+  từ BuildConfig; preset balanced được áp dụng thật lần đầu + mô tả từng mức.
+  LOC: logic+platform giữ 796.
+- [ ] PR2: chặn quảng cáo chạy thật — chẩn đoán trong app (thống kê Rust),
+  test CI tải danh sách thật, instrumented test HTTP cục bộ → chặn + cosmetic
+  chung qua JS, ABPVN mặc định theo ngôn ngữ vi, chặn cửa sổ bật lên.
+- [ ] PR3: đa ngôn ngữ EN (mặc định) + VI (values-vi) theo hệ thống,
+  locales_config, chuyển mọi chuỗi viết cứng sang tài nguyên, Rust trả id/mã
+  lỗi thay vì chuỗi hiển thị, CI kiểm tra khóa + placeholder.
+- [ ] PR4: ktlint/spotless toàn bộ (mỗi lệnh một dòng, ≤120 ký tự), loc.sh đo
+  thêm số dòng đã định dạng + tỉ lệ Rust/Kotlin logic, tách AdblockManager.
+- (QR/sao lưu/trang chủ'int dời sang các bản sau 0.6.3.)
 
 ## CÔNG VIỆC TIẾP THEO
 1. Sau giai đoạn 0 (v0.5.0) xanh → tự merge → Release v0.5.0 có APK.

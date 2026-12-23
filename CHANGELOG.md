@@ -3,6 +3,29 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.6.3] — 2026-12-23 — Sửa hiển thị + chặn quảng cáo thật + đa ngôn ngữ + định dạng mã (đang triển khai theo 4 PR, chỉ phát hành ở PR cuối)
+
+### PR 1 — Sửa lỗi hiển thị và các lỗi nhỏ (từ ảnh chụp máy thật)
+- **Chữ vô hình trên nền đen:** `AdblockSettingsScreen`, `WhitelistScreen`,
+  `DownloadsScreen` trước đây không có Scaffold/Surface nên `LocalContentColor`
+  mặc định là màu đen trên nền tối. Bọc cả 3 màn hình bằng Scaffold +
+  TopAppBar (nút quay lại + tiêu đề) như HistoryScreen, đồng thời bọc NavHost
+  bằng `Surface(color = background, contentColor = onBackground)` ở gốc
+  AERONApp để không màn hình nào còn thiếu màu chữ mặc định.
+- **Test hồi quy tương phản:** instrumented test `ThemeContrastTest` chạy
+  từng route ở theme sáng và tối, kiểm tra `LocalContentColor` tương phản
+  với nền ≥ 4.5:1 (WCAG AA) — chạy trong emulator smoke của CI.
+- **Version lấy từ BuildConfig:** AboutScreen không còn ghi cứng "Phiên bản
+  0.6.1"; hiển thị `BuildConfig.VERSION_NAME` + `VERSION_CODE` qua string
+  resource `about_version`. Đã rà soát toàn bộ mã nguồn: không còn chuỗi
+  version viết cứng nào khác.
+- **Preset "Cân bằng" áp dụng thật lần đầu:** nếu chưa có thiết lập
+  `filter_preset`, lần khởi động đầu tiên áp dụng preset balanced thật sự
+  (ghi preset + trạng thái từng danh sách vào Rust storage) thay vì chỉ hiển
+  thị nhãn. Thêm mô tả ngắn dưới hàng chọn mức Cân bằng/Mạnh/Tùy chỉnh.
+  Chạm công tắc danh sách khi đang ở Cân bằng/Mạnh vẫn tự chuyển sang Tùy
+  chỉnh như trước.
+
 ## [0.6.2] — 2026-12-22 — Mở màn hình tab tức thì + bản release tối ưu (đang triển khai theo 3 PR)
 
 ### PR 1 — Sửa độ trễ khi mở màn hình tab
