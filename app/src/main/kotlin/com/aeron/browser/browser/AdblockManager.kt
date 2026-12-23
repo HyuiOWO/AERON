@@ -37,18 +37,18 @@ object AdblockManager {
     fun updateList(app: Context, id: String): String { val info = registry().firstOrNull { it.id == id } ?: return "error"; val r = downloadInto(app, id, info.url); if (r != "error") rebuildFromDisk(app); return r }
     fun updateAllBlocking(app: Context): Int { val e = engine ?: AdblockEngine(emptyList()).also { engine = it }; var n = 0; for (i in registry()) { if (!listEnabled(i.id)) continue; val f = file(app, i.id); if (!f.exists() || e.needsUpdate(f.absolutePath, MAX_AGE_SECS)) { if (downloadInto(app, i.id, i.url) != "error") n++ } }; if (n > 0) rebuildFromDisk(app); return n }
     private fun downloadInto(app: Context, id: String, url: String): String {
-        val st = storage; if (url.isBlank()) { st?.setSetting("filter_${id}_error", "Chưa cấu hình URL"); return "error" }
+        val st = storage; if (url.isBlank()) { st?.setSetting("filter_${id}_error", "NO_URL"); return "error" }
         val f = file(app, id); var err: Throwable? = null
         for (a in 0..2) { try {
                 val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 15_000; instanceFollowRedirects = true; st?.getSetting("filter_${id}_etag")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("If-None-Match", it) }; st?.getSetting("filter_${id}_lastmod")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("If-Modified-Since", it) } }
                 val code = c.responseCode; if (code == HttpURLConnection.HTTP_NOT_MODIFIED) { st?.setSetting("filter_${id}_updated", System.currentTimeMillis().toString()); return "not-modified" }
-                if (code != 200) throw IOException("HTTP $code")
-                val bytes = c.inputStream.readBytes(); if (bytes.isEmpty()) throw IOException("empty body")
+                if (code != 200) { st?.setSetting("filter_${id}_error", "HTTP_$code"); return "error" }
+                val bytes = c.inputStream.readBytes(); if (bytes.isEmpty()) { st?.setSetting("filter_${id}_error", "EMPTY_BODY"); return "error" }
                 c.getHeaderField("ETag")?.let { st?.setSetting("filter_${id}_etag", it) }; c.getHeaderField("Last-Modified")?.let { st?.setSetting("filter_${id}_lastmod", it) }
                 val tmp = File(f.parentFile, "$id.txt.tmp"); tmp.writeBytes(bytes); if (!tmp.renameTo(f)) tmp.copyTo(f, overwrite = true)
                 st?.setSetting("filter_${id}_updated", System.currentTimeMillis().toString()); st?.setSetting("filter_${id}_error", ""); return "ok"
             } catch (e: Throwable) { err = e; if (a < 2) Thread.sleep(1_000L shl a) } }
-        Log.e(TAG, "download $id failed", err); st?.setSetting("filter_${id}_error", err?.message ?: "Lỗi tải danh sách"); return "error"
+        Log.e(TAG, "download $id failed", err); st?.setSetting("filter_${id}_error", "NETWORK_ERROR"); return "error"
     }
     fun shouldBlock(requestUrl: String, sourceUrl: String = "", type: String = "other"): Boolean { if (!enabled || !ready || bypassUrls.contains(sourceUrl)) return false; return try { engine?.checkNetwork(requestUrl, sourceUrl, type)?.matched ?: false } catch (t: Throwable) { Log.e(TAG, "shouldBlock", t); false } }
     fun cosmeticCss(url: String): String { if (!enabled || !cosmeticOn) return ""; return try { engine?.cosmeticCss(url) ?: "" } catch (t: Throwable) { "" } }; fun cosmeticGenericCss(url: String, classes: List<String>, ids: List<String>): String { if (!enabled || !cosmeticOn) return ""; return try { engine?.cosmeticGenericCss(url, classes, ids) ?: "" } catch (t: Throwable) { "" } }; fun cosmeticEnabledNow(): Boolean = enabled && cosmeticOn; fun isWhitelisted(url: String): Boolean = try { engine?.isWhitelisted(displayHost(url)) ?: false } catch (t: Throwable) { false }

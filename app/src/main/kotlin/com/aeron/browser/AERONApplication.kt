@@ -3,6 +3,7 @@ package com.aeron.browser
 import android.app.Application
 import android.util.Log
 import android.widget.Toast
+import com.aeron.browser.R
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.browser.TabWebViewManager
@@ -73,7 +74,7 @@ class AERONApplication : Application() {
             throw t
         }
         if (StorageManager.usingFallback) {
-            val msg = "Không mở được cơ sở dữ liệu chính — đang dùng bản dự phòng tạm thời"
+            val msg = getString(R.string.db_fallback_notice)
             Log.w(tag, msg)
             CrashReporter.record(
                 this, "Storage.fallback",

@@ -76,6 +76,11 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   Bookmarks: add, rename, search.
 - JSON backup and restore; bookmark import from Chrome's HTML export.
 - Settings: System / Light / Dark / AMOLED theme, search engine, JavaScript.
+- **Languages**: the UI is available in English and Vietnamese and follows
+  the system language automatically (other system languages fall back to
+  English; on Android 13+ AERON also appears in the system per-app language
+  settings). The Rust core returns only ids and error codes — all display
+  text is localized by Android resources.
 - Downloads through the system download manager.
 - Ships both `app-debug.apk` and an R8-optimized `app-release.apk` in every
   release (same signing key, so the release build installs over the debug one).

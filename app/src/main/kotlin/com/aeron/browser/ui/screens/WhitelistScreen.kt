@@ -63,18 +63,18 @@ fun WhitelistScreen(nav: NavHostController, adblockVm: StorageViewModel) {
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("example.com") },
                 singleLine = true,
-                label = { Text("Thêm vào danh sách trắng") },
+                label = { Text(stringResource(R.string.whitelist_add_label)) },
             )
             IconButton(onClick = {
                 if (newDomain.isNotBlank()) {
                     adblockVm.addWhitelist(newDomain)
                     newDomain = ""
                 }
-            }) { Icon(Icons.Filled.Add, contentDescription = "Thêm") }
+            }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.whitelist_add_cd)) }
         }
 
         Text(
-            "Các trang web trong danh sách trắng sẽ không bị chặn quảng cáo.",
+            stringResource(R.string.whitelist_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -93,7 +93,7 @@ fun WhitelistScreen(nav: NavHostController, adblockVm: StorageViewModel) {
                 ) {
                     Text(domain, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     IconButton(onClick = { adblockVm.removeWhitelist(domain) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Xóa")
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
                     }
                 }
             }

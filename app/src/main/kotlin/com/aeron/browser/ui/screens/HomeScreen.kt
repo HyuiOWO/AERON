@@ -77,7 +77,7 @@ fun HomeScreen(
         )
         Spacer(Modifier.height(AERONSpace.M))
         Text(
-            "Nhẹ · Nhanh · Riêng tư · Không quảng cáo",
+            stringResource(R.string.home_tagline),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

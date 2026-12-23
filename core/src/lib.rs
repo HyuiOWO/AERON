@@ -139,10 +139,10 @@ const FILTER_LISTS: &[(&str, &str, &str, bool)] = &[
     ("ublock-privacy", "uBlock filters (Privacy)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt", false),
     ("ublock-unbreak", "uBlock filters (Unbreak)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt", false),
     ("ublock-badware", "uBlock filters (Badware)", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt", false),
-    ("abpvn", "ABPVN (tiếng Việt)", "https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn.txt", false),
+    ("abpvn", "ABPVN (Vietnamese)", "https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn.txt", false),
     ("adguard-base", "AdGuard Base", "https://filters.adtidy.org/extension/ublock/filters/2.txt", false),
     ("peterlowe", "Peter Lowe's Ad servers", "http://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showdetail=false&mimetype=plaintext&useip=0", true),
-    ("custom", "Danh sách tùy chỉnh", "", false),
+    ("custom", "Custom list", "", false),
 ];
 
 /// Registry entries with the custom URL applied (v0.6.2).

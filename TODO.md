@@ -331,9 +331,18 @@ thử máy thật; không TEMP vào main.
   tiếng Việt độc lập: chưa có nguồn công khai đủ tin cậy (ABPVN đã chứa
   các miền này) — không tự chế; xem lại khi có nguồn rõ ràng.
   Chưa kiểm chứng trên máy thật (trang thật có banner, popup thật).
-- [ ] PR3: đa ngôn ngữ EN (mặc định) + VI (values-vi) theo hệ thống,
-  locales_config, chuyển mọi chuỗi viết cứng sang tài nguyên, Rust trả id/mã
-  lỗi thay vì chuỗi hiển thị, CI kiểm tra khóa + placeholder.
+- [x] PR3: đa ngôn ngữ EN (mặc định) + VI (values-vi) theo hệ thống —
+  `values` = tiếng Anh / `values-vi` = tiếng Việt (165 khóa, parity +
+  placeholder do `scripts/check_i18n.py` kiểm trong CI, kèm cấm dấu tiếng
+  Việt trong code Kotlin); `res/xml/locales_config.xml` +
+  `android:localeConfig` cho Android 13+; mọi chuỗi cứng (UI,
+  contentDescription, Toast, banner popup) chuyển sang tài nguyên, đếm
+  quy tắc bằng `plurals`, ngày/số theo `Locale` hệ thống; Rust bỏ tên
+  hiển thị tiếng Việt trong registry, Kotlin dịch tên theo
+  `list_name_<id>` và lỗi tải theo mã (NO_URL/EMPTY_BODY/HTTP_*/…);
+  instrumented `LocaleResourceTest` phân giải chuỗi en/vi. Tên bộ máy tìm
+  kiếm (kể cả Cốc Cốc) và bảng bỏ dấu Telex giữ nguyên như yêu cầu.
+  Chưa kiểm chứng trên máy thật (đổi ngôn ngữ hệ thống + per-app language).
 - [ ] PR4: ktlint/spotless toàn bộ (mỗi lệnh một dòng, ≤120 ký tự), loc.sh đo
   thêm số dòng đã định dạng + tỉ lệ Rust/Kotlin logic, tách AdblockManager.
 - (QR/sao lưu/trang chủ'int dời sang các bản sau 0.6.3.)

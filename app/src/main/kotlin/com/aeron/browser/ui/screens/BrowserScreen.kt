@@ -152,7 +152,7 @@ fun BrowserScreen(
                 )
                 if (tab?.let { app.tabManager.isSavedCopy(it.id) } == true) {
                     Text(
-                        "Bản đã lưu (offline)",
+                        stringResource(R.string.saved_offline),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, top = 2.dp),
@@ -164,9 +164,9 @@ fun BrowserScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Đã chặn cửa sổ bật lên: $popupUrl", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { browserVm.allowPopupOnce(); browserVm.dismissPopup() }) { Text("Cho phép một lần") }
-                        TextButton(onClick = { browserVm.dismissPopup() }) { Text("Đóng") }
+                        Text(stringResource(R.string.popup_blocked, popupUrl), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { browserVm.allowPopupOnce(); browserVm.dismissPopup() }) { Text(stringResource(R.string.popup_allow_once)) }
+                        TextButton(onClick = { browserVm.dismissPopup() }) { Text(stringResource(R.string.close)) }
                     }
                 }
 
@@ -218,7 +218,7 @@ fun BrowserScreen(
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Đã chặn ${browserVm.blockedCountForCurrent()} trên trang này", style = MaterialTheme.typography.labelLarge) },
+                                    text = { Text(stringResource(R.string.blocked_on_page, browserVm.blockedCountForCurrent()), style = MaterialTheme.typography.labelLarge) },
                                     onClick = { menuExpanded = false },
                                 )
                                 for ((domain, count) in browserVm.blockedDomainsForCurrent().take(5)) {
@@ -228,11 +228,11 @@ fun BrowserScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Tắt chặn cho trang này") },
+                                    text = { Text(stringResource(R.string.disable_blocking_site)) },
                                     onClick = { menuExpanded = false; browserVm.disableSiteBlocking() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Tải lại không chặn quảng cáo") },
+                                    text = { Text(stringResource(R.string.reload_without_blocking)) },
                                     onClick = { menuExpanded = false; browserVm.reloadWithoutBlocking() },
                                 )
                                 DropdownMenuItem(
