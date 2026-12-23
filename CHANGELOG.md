@@ -73,6 +73,26 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   cáo trong video YouTube và request Service Worker; quảng cáo cùng tên
   miền với trang chỉ ẩn được bằng lọc giao diện.
 
+### PR 4 — Định dạng mã, cách đo mới, tách AdblockManager — PHÁT HÀNH 0.6.3
+- **Định dạng toàn bộ Kotlin bằng Spotless/ktlint 1.3.1** (CI chạy
+  `:app:spotlessCheck`; `.editorconfig` giới hạn 120 ký tự/dòng): mã packed
+  nhiều lệnh trên một dòng trước đây nay mỗi lệnh một dòng. Hai rule được tắt
+  có ghi chú trong cấu hình vì xung đột idiom Compose: `function-naming`
+  (tên hàm `@Composable`) và `no-wildcard-imports` (layout/material3).
+- **`scripts/loc.sh` đo số dòng ĐÃ định dạng và dùng ngân sách tỉ lệ:**
+  Rust src / Kotlin logic ≥ 3.0 thay cho trần tuyệt đối ≤ 800 đo trên mã
+  packed. Số trung thực sau format: Rust src 3236, tests 1281, UI 3139,
+  logic 890, platform 1372, logic+platform 2262, tỉ lệ 3.64 — script thoát
+  khác 0 (CI đỏ) khi tỉ lệ dưới 3.0. Nhóm platform nay gồm cả
+  WebViewExtras/CacheManager/FilterListRegistry/FilterListDownloader vốn
+  nằm ngoài phép đo trước đây.
+- **Tách `AdblockManager.kt`** thành `FilterListRegistry` (registry,
+  preset, cờ bật/tắt, đường dẫn tệp), `FilterListDownloader` (tải danh sách
+  qua HTTP, lưu lỗi dạng mã) và phần lõi engine còn lại trong
+  `AdblockManager` (rebuild từ đĩa/engine cache, truy vấn chặn, cosmetic,
+  thống kê). Hành vi không đổi; toàn bộ bề mặt gọi cũ được giữ qua facade.
+- Hoàn thiện chuỗi 0.6.3; xem `docs/ARCHITECTURE.md` §6a.
+
 ### PR 3 — Đa ngôn ngữ: tiếng Anh mặc định, tiếng Việt theo hệ thống
 - **Tài nguyên tách theo ngôn ngữ:** `res/values/strings.xml` là tiếng Anh
   (mặc định), `res/values-vi/strings.xml` là tiếng Việt; ứng dụng theo

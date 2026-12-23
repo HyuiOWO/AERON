@@ -343,8 +343,15 @@ thử máy thật; không TEMP vào main.
   instrumented `LocaleResourceTest` phân giải chuỗi en/vi. Tên bộ máy tìm
   kiếm (kể cả Cốc Cốc) và bảng bỏ dấu Telex giữ nguyên như yêu cầu.
   Chưa kiểm chứng trên máy thật (đổi ngôn ngữ hệ thống + per-app language).
-- [ ] PR4: ktlint/spotless toàn bộ (mỗi lệnh một dòng, ≤120 ký tự), loc.sh đo
-  thêm số dòng đã định dạng + tỉ lệ Rust/Kotlin logic, tách AdblockManager.
+- [x] PR4: định dạng + đo mới + tách lớp, PHÁT HÀNH 0.6.3 — Spotless/ktlint
+  1.3.1 toàn bộ Kotlin (CI `:app:spotlessCheck`, `.editorconfig` ≤120 ký tự,
+  tắt `function-naming`/`no-wildcard-imports` có ghi chú); `loc.sh` đo trên mã
+  đã format và thay trần ≤800 bằng ngân sách tỉ lệ Rust src / Kotlin logic
+  ≥ 3.0 (hiện 3.64; script thoát 1 khi vi phạm) — số trung thực: Rust src
+  3236, tests 1281, UI 3139, logic 890, platform 1372, logic+platform 2262;
+  tách `AdblockManager` thành `FilterListRegistry` + `FilterListDownloader`
+  + facade lõi engine; version 0.6.3 (versionCode 19) phát hành Latest kèm
+  app-debug.apk + app-release.apk. Chưa kiểm chứng trên máy thật.
 - (QR/sao lưu/trang chủ'int dời sang các bản sau 0.6.3.)
 
 ## CÔNG VIỆC TIẾP THEO

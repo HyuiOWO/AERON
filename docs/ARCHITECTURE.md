@@ -173,6 +173,26 @@ OS/UI, không chứa quyết định nghiệp vụ:
 Mọi thứ khác (URL/tiện ích, tab/phiên/điều hướng, lưu trữ, chặn quảng cáo, tải
 xuống, session, cài đặt) **phải** nằm ở Rust.
 
+## 6a. Định dạng mã và cách đo LOC (v0.6.3 PR4)
+
+- **Định dạng:** Spotless + ktlint 1.3.1 (`app/build.gradle.kts`), cấu hình tại
+  `.editorconfig` (tối đa 120 ký tự/dòng, thụt 4); CI chạy
+  `:app:spotlessCheck`. Hai rule được tắt có chủ đích: `function-naming`
+  (hàm `@Composable` đặt tên PascalCase theo idiom Compose) và
+  `no-wildcard-imports` (layout/material3 dùng wildcard phổ biến). Sau khi
+  định dạng, mỗi lệnh nằm trên một dòng riêng — số dòng tăng lên một cách
+  trung thực, không dồn lệnh vào một dòng để giữ ngân sách.
+- **Cách đo:** `scripts/loc.sh` đo trên mã **đã định dạng**. Ngân sách cũ
+  "logic + nền tảng ≤ 800" (đo trên mã packed nhiều lệnh/dòng) được thay bằng
+  **ngân sách tỉ lệ**: Rust src / Kotlin logic ≥ 3.0 — `loc.sh` thoát với mã
+  khác 0 khi vi phạm nên CI đỏ. Số hiện tại (0.6.3): Rust src 3236, Rust tests
+  1281, Kotlin UI 3139, Kotlin logic 890, Kotlin platform 1372
+  (logic + platform 2262), tỉ lệ 3.64.
+- **Tách `AdblockManager`** (v0.6.3 PR4): `FilterListRegistry` (đọc registry,
+  preset, cờ bật/tắt và đường dẫn tệp từ Rust core), `FilterListDownloader`
+  (tải tệp danh sách qua HTTP, lưu lỗi dưới dạng mã), còn `AdblockManager`
+  giữ engine, dựng lại từ đĩa/cache và các truy vấn chặn/cosmetic/thống kê.
+
 ## 7. Bản đồ chuyển đổi (tóm tắt)
 
 | Giai đoạn | Nội dung chuyển sang Rust | Kotlin còn lại |
@@ -183,7 +203,7 @@ xuống, session, cài đặt) **phải** nằm ở Rust.
 | 3 | Lưu trữ (lịch sử, dấu trang, cài đặt, whitelist) qua `rusqlite`; migration Room; sao lưu JSON; nhập HTML Chrome | gỡ Room/KSP/DataStore nếu thừa |
 | 4 | Chặn quảng cáo (danh sách lọc, tự cập nhật, cache, đếm theo trang, cosmetic), chỉ-HTTPS, báo bản mới | WebViewClient chuyển sự kiện |
 | 5 | Hàng đợi tải xuống, tên tệp, tiến trình, thử lại (chính sách ở Rust) | giữ `DownloadManager` nếu ổn định, nêu lý do |
-| 6 | (tinh gọn) Kotlin chỉ còn lớp nền tảng; đo lại LOC (logic+nền tảng ≤ 800) | chỉ mục §6 |
+| 6 | (tinh gọn) Kotlin chỉ còn lớp nền tảng; ngân sách tỉ lệ Rust/logic ≥ 3:1 qua loc.sh | chỉ mục §6, §6a |
 | 7 | (khảo sát) Slint/egui/Dioxus — chỉ viết tài liệu, không đổi UI | không đổi |
 
 Mỗi giai đoạn: nhánh mới từ `main` mới nhất → 1 PR → tăng version → tự merge khi
