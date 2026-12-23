@@ -9,6 +9,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +69,9 @@ fun AERONApp() {
     }
 
     AERONTheme(darkTheme = darkTheme, amoled = amoled) {
+        // Root surface (v0.6.3): guarantees onBackground content color on
+        // every route, so no screen can render invisible black-on-black text.
+        Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         if (!browserVm.isReady.value) {
             // Brief loading screen while the saved session is restored, so the
             // real tabs appear all at once instead of flashing empty.
@@ -100,11 +105,12 @@ fun AERONApp() {
                 composable(Screen.Adblock.route) {
                     AdblockSettingsScreen(nav, storageVm, adblockEnabled, storageVm::setAdblockEnabled)
                 }
-                composable(Screen.Whitelist.route) { WhitelistScreen(storageVm) }
-                composable(Screen.Downloads.route) { DownloadsScreen() }
+                composable(Screen.Whitelist.route) { WhitelistScreen(nav, storageVm) }
+                composable(Screen.Downloads.route) { DownloadsScreen(nav) }
                 composable(Screen.About.route) { AboutScreen(nav, browserVm) }
                 composable(Screen.Cache.route) { CacheScreen(nav) }
             }
+        }
         }
     }
 }
