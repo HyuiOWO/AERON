@@ -173,12 +173,16 @@ class AdblockRealBlockTest {
                 (activity.window.decorView as? ViewGroup)?.addView(wv, ViewGroup.LayoutParams(1, 1))
                 manager.load(fakeTab, url)
             }
-            // Loaded (progress 100), mirroring PageFinished.
+            // Loaded: wait until the WebView URL is our page (a fresh
+            // WebView reports progress 100 even before loading).
             val deadline = System.currentTimeMillis() + 20_000
             var ready = false
             while (!ready && System.currentTimeMillis() < deadline) {
                 val ok = AtomicBoolean(false)
-                instrumentation.runOnMainSync { val wv = wvRef.get(); ok.set(wv.isAttachedToWindow && wv.progress >= 100) }
+                instrumentation.runOnMainSync {
+                    val wv = wvRef.get()
+                    ok.set(wv.isAttachedToWindow && wv.progress >= 100 && (wv.url ?: "").startsWith("http://localhost"))
+                }
                 ready = ok.get()
                 if (!ready) Thread.sleep(200)
             }
@@ -209,7 +213,12 @@ class AdblockRealBlockTest {
                 if (blocked > 0 && d1.contains("none") && d2.contains("none")) break
                 Thread.sleep(400)
             }
-            assertTrue("no request was blocked (total=${AdblockManager.blockedCount()})", blocked > 0)
+            val wvUrl = AtomicReference<String?>()
+            instrumentation.runOnMainSync { wvUrl.set(wvRef.get().url) }
+            assertTrue(
+                "no request was blocked (total=${AdblockManager.blockedCount()} inspected=${AdblockManager.engineStats().inspected} wvUrl=${wvUrl.get()} d1=$d1 d2=$d2)",
+                blocked > 0,
+            )
             assertTrue(".ad-banner not hidden, display=$d1", d1.contains("none"))
             assertTrue(".ad-banner-dyn (added later) not hidden, display=$d2", d2.contains("none"))
         } finally {

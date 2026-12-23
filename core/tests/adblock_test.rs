@@ -529,7 +529,7 @@ fn cosmetic_generic_respects_exceptions_and_generichide() {
     // $generichide for the host: no generic rules at all.
     let engine = AdblockEngine::new(vec![
         "##.ad-banner".to_string(),
-        "||site.example^$generichide".to_string(),
+        "@@||site.example^$generichide".to_string(),
     ]);
     let css = engine.cosmetic_generic_css(
         "https://site.example/page".to_string(),
