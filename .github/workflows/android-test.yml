@@ -76,11 +76,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: TEMP-DIAGNOSTIC clippy dump
-        if: failure()
-        run: |
-          grep -nE "^error" -A 8 /tmp/clippy.log | head -60 | while IFS= read -r l; do echo "::error title=CLIPPY::$l"; done
-
       # Compile the test binaries in their own step so the dependency + test
       # compile is cached by rust-cache even when the test *run* later fails or
       # times out. Also emits crate-level `--timings` for the per-step timing
@@ -180,11 +175,6 @@ jobs:
             sleep $((i * 45))
           done
           exit 1
-
-      - name: TEMP-DIAGNOSTIC gradle dump
-        if: failure()
-        run: |
-          grep -hE "^e: |^error|panicked" /tmp/gradle_compile.log /tmp/hostbuild.log 2>/dev/null | head -40 | while IFS= read -r l; do echo "::error title=KOTLIN::$l"; done
 
       # Persist the dependency cache even when the compile failed on a transient
       # 429. Gradle's cache is checksum-validated, so saving a partially
