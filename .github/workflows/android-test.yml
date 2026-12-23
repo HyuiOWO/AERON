@@ -192,7 +192,12 @@ jobs:
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
       - name: Spotless check (ktlint, 120 cols)
-        run: gradle :app:spotlessCheck --no-daemon
+        run: |
+          set +e
+          gradle :app:spotlessCheck --no-daemon > /tmp/spotcheck.log 2>&1
+          rc=$?
+          grep -E "ktlint\(standard|lint error|FAILED|What went wrong" /tmp/spotcheck.log | head -30 | while IFS= read -r l; do echo "::error title=SPOTCHECK::$l"; done
+          exit $rc
 
       - name: Report gradle log to job summary
         if: always()
