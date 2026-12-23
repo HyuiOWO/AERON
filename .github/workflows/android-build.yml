@@ -138,6 +138,21 @@ jobs:
           done
           exit 1
 
+      - name: Assemble Release APK
+        run: |
+          set -o pipefail
+          # R8-optimized release APK attached to the floating pre-release
+          # alongside the debug APK (test smoothness without waiting for the
+          # versioned release). Same Maven 429-retry pattern as debug.
+          for i in 1 2 3 4 5 6; do
+            if gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_release.log; then
+              exit 0
+            fi
+            echo "::warning::assembleRelease attempt $i failed (likely a transient Maven Central 429); retrying..."
+            sleep $((i * 45))
+          done
+          exit 1
+
       # `assembleDebug` only resolves the main compile/runtime classpath, so the
       # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
       # runs. Pre-resolve (and compile the tests) here and persist the
@@ -211,6 +226,13 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aeron-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
       - name: Publish Pre-release with APK
         # The sandbox cannot reach uploads.github.com, so only the GitHub-hosted
         # runner can attach the APK. It builds AND publishes here on push to
@@ -222,11 +244,11 @@ jobs:
         run: |
           set -e
           TAG="aeron-debug-prerelease"
-          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n1); RAPK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
           for attempt in 1 2 3; do
             gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
             sleep 3
-            if gh release create "$TAG"               --prerelease               --title "AERON Debug APK (pre-release)"               --notes "Automated debug build from ${{ github.sha }} (branch ${{ github.ref_name }}). Universal debug APK (arm64-v8a + armeabi-v7a). Produced by the Android Build workflow."               "$APK"; then
+            if gh release create "$TAG"               --prerelease               --title "AERON Debug + Release APKs (pre-release)"               --notes "Automated debug + R8 release builds from ${{ github.sha }} (branch ${{ github.ref_name }}). Universal APKs (arm64-v8a + armeabi-v7a): app-debug.apk and app-release.apk (R8-optimized). Produced by the Android Build workflow."               "$APK" "$RAPK"; then
               echo "Created pre-release $TAG"
               break
             fi

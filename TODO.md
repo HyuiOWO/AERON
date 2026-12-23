@@ -264,8 +264,11 @@ thử máy thật; không TEMP vào main.
 ### v0.6.2 — ĐỘ TRỄ TAB + CHẶN QUẢNG CÁO MẠNH + CACHE (3 PR, cùng bản phát hành)
 - [x] PR1: PixelCopy nền + debounce 600 ms, bỏ chụp ở cú bấm Tab; Rust
   `tab_sections`; LruCache ảnh; R8 release APK + smoke cả hai APK.
-- [ ] PR2: đa danh sách lọc (Rust quản lý), loại tài nguyên, cosmetic filtering,
-  eTLD+1, bảng khiên, WorkManager cập nhật hằng ngày, docs/PERF.md.
+- [x] PR2: đa danh sách lọc (Rust quản lý registry/preset/validate/merge),
+  `guess_request_type`, cosmetic filtering (`cosmetic_css` + tiêm `<style>`),
+  không bao giờ chặn khung chính, bảng khiên theo tên miền, WorkManager cập
+  nhật hằng ngày, `docs/PERF.md`. Sửa lỗi URL tùy chỉnh không được dùng.
+  LOC: logic+platform 795 → 792 (≤ 796).
 - [ ] PR3: cache engine đã biên dịch (serialize), chính sách cache WebView
   (`cache_mode_for`), ẩn danh không cache, ETag, chỉ mục gợi ý, màn hình Bộ nhớ đệm.
 - versionName chỉ bump 0.6.2 ở PR3 (release cuối chứa cả 3 PR + 2 APK).

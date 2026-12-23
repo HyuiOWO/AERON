@@ -7,6 +7,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aeron.browser.AERONApplication
+import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.browser.TabWebViewManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,7 +111,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabWebViewMana
     fun goHome() = applyUpdate(session.dispatch(Action.GoHome)).also { persistSession() }
     fun goBack() = applyUpdate(session.dispatch(Action.Back))
     fun goForward() = applyUpdate(session.dispatch(Action.Forward))
-    fun reload() = applyUpdate(session.dispatch(Action.Reload))
+    fun reload() = applyUpdate(session.dispatch(Action.Reload)); fun reloadWithoutBlocking() { currentTab?.url?.takeIf { it.isNotBlank() }?.let { AdblockManager.bypassPage(it) }; reload() }
+    private fun currentHost(): String? = currentTab?.url?.takeIf { it.isNotBlank() }?.let { it.substringAfter("://").substringBefore('/').substringBefore(':') }; fun blockedCountForCurrent(): Long = currentHost()?.let { AdblockManager.blockedCountFor(it) } ?: 0L; fun blockedDomainsForCurrent(): List<Pair<String, Long>> = currentHost()?.let { AdblockManager.blockedDomainsFor(it) } ?: emptyList()
+    fun disableSiteBlocking() { currentHost()?.let { AdblockManager.addWhitelist(it) }; reload() }
     fun stop() = applyUpdate(session.dispatch(Action.Stop))
     fun clearLoadError() = applyUpdate(session.dispatch(Action.ClearLoadError))
 

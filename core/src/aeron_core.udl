@@ -8,6 +8,12 @@ namespace aeron_core {
     // Host label for the collapsed omnibox (v0.6.1): scheme, www. prefix,
     // port and path stripped; "" for a blank URL. Rust creates the string.
     string display_host(string input);
+    // --- Filter-list management (v0.6.2): Rust owns the registry metadata
+    // and presets; Kotlin only downloads files and applies them. ---
+    sequence<FilterListInfo> filter_lists(string custom_url);
+    sequence<string> preset_list_ids(string preset);
+    // Resource-type guess for check_network (extension + Accept + XHR).
+    string guess_request_type(string url, string accept, boolean is_main_frame, boolean is_xhr);
     string strip_tracking_params(string input);
     boolean is_https(string input);
 };
@@ -21,6 +27,34 @@ dictionary SearchEngine {
 dictionary BlockerResult {
     boolean matched;
     boolean important;
+};
+
+// One downloadable filter list (v0.6.2). hosts_format lists are converted
+// from hosts-file syntax to ||domain^ rules by Rust at load time.
+dictionary FilterListInfo {
+    string id;
+    string name;
+    string url;
+    boolean hosts_format;
+};
+
+// A list file on disk to load (v0.6.2).
+dictionary FilterFile {
+    string id;
+    string path;
+};
+
+// Per-list load outcome (v0.6.2): detected rule count + error ("" = ok).
+dictionary ListLoadResult {
+    string id;
+    i64 rules;
+    string error;
+};
+
+// Blocked-request count for one request domain on a page (v0.6.2 shield).
+dictionary BlockedDomain {
+    string domain;
+    i64 count;
 };
 
 // Returned when the on-disk database cannot be opened (and even the in-memory
@@ -91,9 +125,16 @@ interface AdblockEngine {
     // Blocked requests for a single page (keyed by its source host). Rust owns
     // the per-page counters; Kotlin asks for the current page's count to display.
     i64 blocked_count_for(string host);
-    // Rebuild the rule engine from an on-disk cache file (the list the Kotlin
-    // side downloaded). Returns false if the file is missing/unreadable.
-    boolean reload_from_file(string path);
+    // Rebuild the engine from the given on-disk list files (v0.6.2).
+    // Per-list results are returned; if every file fails the previous
+    // engine is kept. block_popups=false strips $popup rules.
+    sequence<ListLoadResult> reload_from_files(sequence<FilterFile> files, boolean block_popups);
+    // Cosmetic CSS (hide selectors) for a page URL; "" when none/generic-hide
+    // applies or cosmetic filtering is disabled. Capped at 32 KiB.
+    string cosmetic_css(string url);
+    void set_cosmetic_enabled(boolean enabled);
+    // Blocked request domains counted on the page hosted at `host` (v0.6.2).
+    sequence<BlockedDomain> blocked_domains_for(string host);
     // True when the cached list is missing or older than `max_age_secs` — i.e.
     // it is time to re-download it. The download itself stays on the platform side.
     boolean needs_update(string cache_path, i64 max_age_secs);

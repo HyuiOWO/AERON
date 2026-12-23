@@ -23,6 +23,37 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   Baseline profile thật chưa tạo được trong CI (cần chạy benchmark trên máy
   thật) — giữ tệp khởi tạo hiện có.
 
+### PR 2 — Chặn quảng cáo mạnh hơn, bật/tắt theo từng danh sách
+- **Nhiều danh sách lọc do Rust quản lý:** EasyList, EasyPrivacy, uBlock
+  Ads/Privacy/Unbreak/Badware, ABPVN, AdGuard Base, Peter Lowe (định dạng
+  hosts — Rust chuyển thành rule `||domain^` ở tầng tải), và URL tùy chỉnh
+  (đã sửa lỗi: trước đây URL tùy chỉnh được tải xuống nhưng không bao giờ
+  được dùng). Bật mặc định: EasyList, EasyPrivacy, uBlock Ads, ABPVN.
+  Registry/preset nằm trong Rust (`filter_lists`, `preset_list_ids`); Kotlin
+  chỉ tải file (timeout 15 s, retry+backoff, ETag/Last-Modified), lưu vào
+  `filesDir/filterlists/`, và báo trạng thái về Rust settings.
+- **Settings → Chặn quảng cáo:** công tắc chính; preset Cân bằng/Mạnh/Tùy
+  chỉnh do Rust đặt; từng danh sách có công tắc riêng + số rule + ngày cập
+  nhật + lỗi tải; nút "Cập nhật tất cả"; thêm công tắc "Ẩn khung quảng cáo
+  (cosmetic)", "Chặn trình theo dõi", "Chặn cửa sổ bật lên". File
+  rỗng/hỏng bị từ chối khi nạp — nếu mọi danh sách đều hỏng thì giữ nguyên
+  engine cũ. Cập nhật nền hằng ngày bằng WorkManager (cần mạng).
+- **Chặn theo loại tài nguyên:** Rust `guess_request_type` (đuôi file →
+  header Accept → XHR) cấp `script/stylesheet/image/font/media/
+  xmlhttprequest/subdocument/other`; Kotlin truyền đúng loại kèm header và
+  cờ `isForMainFrame`. Không bao giờ chặn tài liệu khung chính — có test
+  Rust kiểm chứng.
+- **Cosmetic filtering:** Rust trả CSS ẩn phần tử quảng cáo theo từng trang
+  (rule `##`/`#@#`, tôn trọng `generichide`, giới hạn 32 KiB); Kotlin nhúng
+  thẻ `<style id="aeron-cosmetic">` khi trang bắt đầu tải và khi tải xong.
+- **Khiên trên menu trang:** "Đã chặn N trên trang này" + các tên miền bị
+  chặn nhiều nhất (Rust đếm theo cặp trang nguồn–tên miền đích), "Tắt chặn
+  cho trang này" (whitelist), "Tải lại không chặn quảng cáo" (bỏ qua chặn
+  cho lần tải đó).
+- Giới hạn nền tảng WebView: quảng cáo trong luồng phát video (YouTube) và
+  service worker không chặn được ở tầng này — xem README.
+- Ngân sách hiệu năng cho `check_network` và nạp engine: `docs/PERF.md`.
+
 ## [0.6.1] — 2026-12-22 — Ảnh xem trước tab đúng tỉ lệ + thanh địa chỉ gọn
 
 - **Ảnh xem trước tab không còn méo:** `TabWebViewManager.captureThumbnail` dùng

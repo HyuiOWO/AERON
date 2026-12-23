@@ -54,7 +54,14 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   tab instead of stacking empty ones.
 - **Ad and tracker blocking** with `adblock-rust` (EasyList / uBlock Origin syntax):
   on/off switch, per-site allowlist, blocked-request counter, custom filter-list
-  URL, and an on-disk cache of the filter list.
+  URL, and an on-disk cache of the filter lists.
+  Multiple lists (EasyList, EasyPrivacy, uBlock Ads/Privacy/Unbreak/Badware,
+  ABPVN, AdGuard Base, Peter Lowe hosts format, plus your custom URL) with
+  Balanced/Strong/Custom presets, per-list toggles with rule counts and
+  update dates, cosmetic (element-hiding) filtering, a per-page shield
+  panel showing blocked domains, and daily background updates. Note: since
+  blocking happens inside Android WebView, in-stream video ads (e.g.
+  YouTube) and service-worker requests cannot be blocked.
 - History: browse, search (works for Vietnamese without diacritics), delete.
   Bookmarks: add, rename, search.
 - JSON backup and restore; bookmark import from Chrome's HTML export.

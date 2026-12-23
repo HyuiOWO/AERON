@@ -53,7 +53,9 @@ class AERONApplication : Application() {
 
         // Filter-list load/download happens entirely on Dispatchers.IO inside
         // AdblockManager; this call returns immediately (v0.5.7).
-        runStep("AdblockManager.initFilterList") { AdblockManager.initFilterList(this) }
+        runStep("AdblockManager.initFilterList") { AdblockManager.bind(this, storage); AdblockManager.initFilterList(this) }
+        // Daily background filter-list refresh (needs network; see worker).
+        runCatching { val req = androidx.work.PeriodicWorkRequestBuilder<com.aeron.browser.browser.FilterUpdateWorker>(1, java.util.concurrent.TimeUnit.DAYS).setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build(); androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork("filterlists", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req) }
     }
 
     // Open the Rust database with fallback dir + user notice; rethrows only
