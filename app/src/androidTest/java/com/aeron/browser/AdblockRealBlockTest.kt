@@ -87,7 +87,10 @@ class AdblockRealBlockTest {
                         path == "/" || path.startsWith("/index") -> Triple("text/html", pageHtml(port).toByteArray(), 200)
                         else -> Triple("text/plain", "nf".toByteArray(), 404)
                     }
-                    val head = "HTTP/1.1 $code OK\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray()
+                    val head = (
+                        "HTTP/1.1 $code OK\r\nContent-Type: $type\r\n" +
+                            "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                        ).toByteArray()
                     s.getOutputStream().write(head + body)
                     s.getOutputStream().flush()
                 }

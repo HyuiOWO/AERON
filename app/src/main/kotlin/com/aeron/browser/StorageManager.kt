@@ -24,7 +24,7 @@ object StorageManager {
 
     private const val TAG = "StorageManager"
 
-    @Volatile private var _storage: Storage? = null
+    @Volatile private var instance: Storage? = null
 
     /**
      * True when the primary database could not be opened and the instance in
@@ -53,9 +53,9 @@ object StorageManager {
 
     /** Lazily build (once) the [Storage] backed by `dbDir/aeron.db`. */
     fun get(dbDir: String): Storage {
-        return _storage ?: synchronized(this) {
-            _storage ?: try {
-                Storage(dbDir).also { _storage = it }
+        return instance ?: synchronized(this) {
+            instance ?: try {
+                Storage(dbDir).also { instance = it }
             } catch (e: StorageException) {
                 throw IllegalStateException(
                     "AERON: could not open the database at '$dbDir' " +
@@ -75,20 +75,20 @@ object StorageManager {
      * path is taken. Throws only when the fallback also fails.
      */
     fun getOrFallback(dbDir: String, fallbackDir: String): Storage {
-        _storage?.let { return it }
+        instance?.let { return it }
         try {
             return get(dbDir)
         } catch (t: Throwable) {
             Log.e(TAG, "primary database open failed; trying fallback dir", t)
         }
         return synchronized(this) {
-            _storage ?: Storage(fallbackDir).also {
-                _storage = it
+            instance ?: Storage(fallbackDir).also {
+                instance = it
                 usingFallback = true
             }
         }
     }
 
     /** The already-initialized instance, or null before [get] is first called. */
-    fun current(): Storage? = _storage
+    fun current(): Storage? = instance
 }

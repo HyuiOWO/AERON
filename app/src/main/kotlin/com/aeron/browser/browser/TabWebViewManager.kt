@@ -160,7 +160,9 @@ class TabWebViewManager(private val context: android.content.Context) {
                 }
             } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "PixelCopy callback failed", t); runCatching { src.recycle() } } }
         }, captureHandler) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "PixelCopy.request failed", t); src.recycle() }
-    } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureInBackground failed", t) } }
+    } catch (t: Throwable) {
+        android.util.Log.e("TabWebViewManager", "captureInBackground failed", t)
+    } }
 
 
     /** Pause a single tab's WebView (stops JS timers / media). */
