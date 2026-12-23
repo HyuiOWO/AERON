@@ -54,6 +54,18 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   service worker không chặn được ở tầng này — xem README.
 - Ngân sách hiệu năng cho `check_network` và nạp engine: `docs/PERF.md`.
 
+### Fixed — hotfix sau PR2 (trước PR3, không bump version)
+- **Sập app khi tải xong bất kỳ trang nào:** chụp thumbnail hẹn giờ debounce
+  600 ms trên luồng nền "aeron-thumb" rồi đọc trạng thái WebView (`progress`,
+  kích thước, vị trí) ngoài luồng chính, ném `RuntimeException: A WebView
+  method was called on thread 'aeron-thumb'` ngay sau `PageFinished`. Đã
+  tách luồng: hẹn giờ + đọc snapshot WebView/cửa sổ ở luồng chính;
+  PixelCopy/cắt/nén/ghi file ở luồng nền với snapshot đã đọc; mọi bước bọc
+  try/catch (lỗi thì bỏ qua, giữ placeholder). Bật StrictMode chỉ-log cho
+  bản debug. Thêm instrumented test `ThumbnailCaptureThreadTest` chạy trong
+  smoke CI (nạp trang cục bộ vào WebView thật, chờ hết debounce, kiểm tra
+  process còn sống + file thumbnail) để bắt đúng loại lỗi này.
+
 ## [0.6.1] — 2026-12-22 — Ảnh xem trước tab đúng tỉ lệ + thanh địa chỉ gọn
 
 - **Ảnh xem trước tab không còn méo:** `TabWebViewManager.captureThumbnail` dùng

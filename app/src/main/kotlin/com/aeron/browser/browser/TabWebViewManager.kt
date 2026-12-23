@@ -87,10 +87,10 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
 
     fun destroy(tabId: String) {
-        pendingCaptures.remove(tabId)?.let { captureHandler.removeCallbacks(it) }; webViews.remove(tabId)?.destroy()
+        pendingCaptures.remove(tabId)?.let { mainHandler.removeCallbacks(it) }; runCatching { webViews.remove(tabId)?.destroy() }
         pageUrls.remove(tabId)
         thumbIo.execute {
-            runCatching { thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() } }
+            try { thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "thumb cleanup failed", t) }
         }
     }
 
@@ -101,16 +101,25 @@ class TabWebViewManager(private val context: android.content.Context) {
     // not exist yet — callers fall back to a placeholder.
     fun thumbnailFile(thumbKey: String): File = File(thumbsDir(), thumbKey.replace("/", "_") + ".webp")
 
-    // Thumbnail capture (v0.6.2): PixelCopy from the window on a dedicated
-    // background thread — never WebView.draw on the main thread, so opening
-    // the tab grid or switching tabs cannot jank. Pixels are scaled by one
-    // uniform factor (from the width) and top-cropped into a pooled 360x270
-    // (4:3) bitmap, then written as WEBP on thumbIo. A failed PixelCopy
-    // simply skips that capture (placeholder stays). PageFinished asks for
-    // a debounced capture (~600ms idle); switching away and app background
-    // capture immediately (still off the main thread).
+    // Thumbnail capture (v0.6.2 hotfix - thread split): all WebView/View
+    // reads happen on the MAIN thread (WebView methods throw
+    // CalledFromWrongThreadException off-main; running the 600ms debounce
+    // on "aeron-thumb" crashed the app after every PageFinished). Only
+    // PixelCopy/crop/encode/write run on captureHandler/thumbIo, using the
+    // main-thread snapshot (CaptureSnap) - never the WebView. Posting
+    // onThumbnailReady back to main keeps VM/Rust dispatch on one thread.
+    // Every step is try/catch-wrapped: a failed capture leaves the
+    // placeholder, it must never crash the app. Never WebView.draw on the
+    // main thread, so the tab grid/switching cannot jank. Pixels are
+    // scaled by one uniform factor (from the width) and top-cropped into
+    // a pooled 360x270 (4:3) bitmap, written as WEBP on thumbIo.
+    // PageFinished asks for a debounced capture (~600ms idle, main
+    // looper); switching away and app background capture immediately.
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val captureThread = android.os.HandlerThread("aeron-thumb").apply { start() }
     private val captureHandler = android.os.Handler(captureThread.looper)
+    private data class CaptureSnap(val window: android.view.Window, val decorW: Int, val decorH: Int, val viewW: Int, val locX: Int, val locY: Int, val id: String, val key: String)
     private val pendingCaptures = ConcurrentHashMap<String, Runnable>()
     private val bitmapPool = ArrayDeque<Bitmap>()
     // Set by the ViewModel: (tabId, thumbKey) of the foreground tab, captured
@@ -121,36 +130,29 @@ class TabWebViewManager(private val context: android.content.Context) {
     private fun recycleBitmap(b: Bitmap) { synchronized(bitmapPool) { if (bitmapPool.size < 3) bitmapPool.add(b) else b.recycle() } }
 
     /** Debounced idle-time capture (600ms after the request, per tab). */
-    fun scheduleCapture(id: String, thumbKey: String) { pendingCaptures.remove(id)?.let { captureHandler.removeCallbacks(it) }; val r = Runnable { pendingCaptures.remove(id); captureThumbnail(id, thumbKey) }; pendingCaptures[id] = r; captureHandler.postDelayed(r, 600) }
+    fun scheduleCapture(id: String, thumbKey: String) { try { pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }; val r = Runnable { pendingCaptures.remove(id); captureThumbnail(id, thumbKey) }; pendingCaptures[id] = r; mainHandler.postDelayed(r, 600) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "scheduleCapture failed", t) } }
 
-    /** Capture now (PixelCopy runs on the capture thread). Skips blank /
-     * not-yet-rendered pages and detached WebViews (PixelCopy needs a
-     * window); failures skip silently — no main-thread fallback. */
-    fun captureThumbnail(id: String, thumbKey: String) {
-        val wv = webViews[id] ?: return
-        if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || pageUrls[id].orEmpty().let { it.isBlank() || it == "about:blank" } || wv.progress < 100 || !wv.isAttachedToWindow) return
-        captureHandler.post {
-            // PixelCopy has no (View) overload: capture the host Window and
-            // crop to the WebView's on-screen rect (top-crop makes any small
-            // decor offset irrelevant for a 360x270 preview).
-            val window = generateSequence(wv.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.window
-            val decor = window?.decorView
-            if (window == null || decor == null || decor.width <= 0 || decor.height <= 0) return@post
-            val src = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888); try {
-                android.view.PixelCopy.request(window, src, object : android.view.PixelCopy.OnPixelCopyFinishedListener {
-                    override fun onPixelCopyFinished(result: Int) { if (result == android.view.PixelCopy.SUCCESS) {
-                        val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / wv.width; val loc = IntArray(2); wv.getLocationOnScreen(loc)
-                        canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.translate(-loc[0].toFloat(), -loc[1].toFloat()); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
-                        val file = thumbnailFile(thumbKey); thumbIo.execute {
-                            runCatching { thumbsDir().mkdirs(); FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }; thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$id-") && it != file) it.delete() } }
-                            recycleBitmap(out); events?.onThumbnailReady(id)
-                        }
-                    } else src.recycle()
-                    }
-                }, captureHandler)
-            } catch (_: Exception) { src.recycle() }
-        }
-    }
+    /** Capture now: WebView state snapshotted on main, PixelCopy on the capture thread; failures skip, never crash. */
+    fun captureThumbnail(id: String, thumbKey: String) { try { mainHandler.post { captureOnMain(id, thumbKey) } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureThumbnail failed", t) } }
+
+    private fun captureOnMain(id: String, thumbKey: String) { try {
+        val wv = webViews[id] ?: return; if (thumbKey.isEmpty() || wv.width <= 0 || wv.height <= 0 || pageUrls[id].orEmpty().let { it.isBlank() || it == "about:blank" } || wv.progress < 100 || !wv.isAttachedToWindow) return
+        val window = generateSequence(wv.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.window ?: return; val decor = window.decorView; if (decor.width <= 0 || decor.height <= 0) return
+        val loc = IntArray(2); wv.getLocationOnScreen(loc); captureHandler.post { captureInBackground(CaptureSnap(window, decor.width, decor.height, wv.width, loc[0], loc[1], id, thumbKey)) }
+    } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureOnMain failed", t) } }
+
+    private fun captureInBackground(s: CaptureSnap) { try { val src = Bitmap.createBitmap(s.decorW, s.decorH, Bitmap.Config.ARGB_8888)
+        try { android.view.PixelCopy.request(s.window, src, object : android.view.PixelCopy.OnPixelCopyFinishedListener {
+            override fun onPixelCopyFinished(result: Int) { try { if (result != android.view.PixelCopy.SUCCESS) { src.recycle(); return }
+                val out = obtainBitmap(360, 270); val canvas = Canvas(out); val sc = 360f / s.viewW; canvas.drawColor(Color.WHITE); canvas.scale(sc, sc); canvas.translate(-s.locX.toFloat(), -s.locY.toFloat()); canvas.drawBitmap(src, 0f, 0f, null); src.recycle()
+                val file = thumbnailFile(s.key); thumbIo.execute {
+                    try { thumbsDir().mkdirs(); FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }; thumbsDir().listFiles()?.forEach { if (it.name.startsWith("${s.id}-") && it != file) it.delete() } } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "thumbnail write failed", t) }
+                    recycleBitmap(out); mainHandler.post { try { events?.onThumbnailReady(s.id) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "onThumbnailReady failed", t) } }
+                }
+            } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "PixelCopy callback failed", t); runCatching { src.recycle() } } }
+        }, captureHandler) } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "PixelCopy.request failed", t); src.recycle() }
+    } catch (t: Throwable) { android.util.Log.e("TabWebViewManager", "captureInBackground failed", t) } }
+
 
     /** Pause a single tab's WebView (stops JS timers / media). */
     fun pause(id: String) { webViews[id]?.onPause() }
@@ -159,10 +161,10 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun resume(id: String) { webViews[id]?.onResume() }
 
     /** Pause every WebView (Activity moved to the background). */
-    fun pauseAll() { foregroundThumb?.invoke()?.let { (id, key) -> pendingCaptures.remove(id)?.let { captureHandler.removeCallbacks(it) }; captureThumbnail(id, key) }; webViews.values.forEach { it.onPause() } }
+    fun pauseAll() { foregroundThumb?.invoke()?.let { (id, key) -> pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }; captureThumbnail(id, key) }; webViews.values.forEach { runCatching { it.onPause() } } }
 
     /** Resume every WebView (Activity returned to the foreground). */
-    fun resumeAll() { webViews.values.forEach { it.onResume() } }
+    fun resumeAll() { webViews.values.forEach { runCatching { it.onResume() } } }
 
     private fun createWebView(tab: TabState): WebView {
         val wv = WebView(context)
