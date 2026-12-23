@@ -1,6 +1,18 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.diffplug.spotless")
+}
+
+// Code formatting (v0.6.3 PR4): ktlint via Spotless, 120-column limit from
+// .editorconfig. Generated UniFFI bindings are excluded (regenerated every
+// build by core/build.rs).
+spotless {
+    kotlin {
+        target("src/main/kotlin/**/*.kt", "src/test/**/*.kt", "src/androidTest/**/*.kt")
+        targetExclude("src/main/kotlin/uniffi/**/*.kt")
+        ktlint("1.3.1")
+    }
 }
 
 android {

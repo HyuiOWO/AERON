@@ -191,6 +191,22 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
+      - name: TEMP-DIAGNOSTIC spotlessApply + upload formatted sources
+        if: always()
+        run: |
+          gradle :app:spotlessApply --no-daemon 2>&1 | tail -20
+          rm -rf app/src/main/kotlin/uniffi
+          tar -czf /tmp/fmt-src.tgz app/src build.gradle.kts app/build.gradle.kts .editorconfig
+          ls -la /tmp/fmt-src.tgz
+
+      - name: TEMP-DIAGNOSTIC upload formatted sources
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fmt-src
+          path: /tmp/fmt-src.tgz
+          if-no-files-found: warn
+
       - name: Report gradle log to job summary
         if: always()
         run: |
