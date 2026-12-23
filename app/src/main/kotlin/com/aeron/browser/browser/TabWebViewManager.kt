@@ -241,7 +241,13 @@ class TabWebViewManager(private val context: android.content.Context) {
         // Cosmetic filtering (v0.6.2): Rust returns the hide-selector CSS for
         // the page; inject it as a managed <style> (idempotent per document).
         private fun injectCosmetic(view: WebView, url: String?) {             val css = if (url.isNullOrBlank() || !url.startsWith("http") || !AdblockManager.adblockEnabled) "" else AdblockManager.cosmeticCss(url); if (css.isEmpty()) return
-            val esc = css.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", ""); view.evaluateJavascript("(function(){var s=document.getElementById('aeron-cosmetic');if(!s){s=document.createElement('style');s.id='aeron-cosmetic';(document.head||document.documentElement).appendChild(s);}s.textContent='$esc';})()", null) }
+            val esc = css.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", ""); view.evaluateJavascript(
+                "(function(){var s=document.getElementById('aeron-cosmetic');" +
+                    "if(!s){s=document.createElement('style');s.id='aeron-cosmetic';" +
+                    "(document.head||document.documentElement).appendChild(s);}" +
+                    "s.textContent='$esc';})()",
+                null,
+            ) }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             url?.let {

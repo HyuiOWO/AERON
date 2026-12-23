@@ -230,12 +230,15 @@ class AdblockRealBlockTest {
             val latch2 = CountDownLatch(1)
             instrumentation.runOnMainSync {
                 wvRef.get().evaluateJavascript(
-                    "(function(){var s=document.getElementById('aeron-cosmetic-generic');return (window.__aeronCos||'noflag')+'|'+(s?s.textContent:'no-style');})()",
+                    "(function(){var s=document.getElementById('aeron-cosmetic-generic');" +
+                        "return (window.__aeronCos||'noflag')+'|'+(s?s.textContent:'no-style');})()",
                 ) { v -> styleTxt.set(v); latch2.countDown() }
             }
             latch2.await(5, TimeUnit.SECONDS)
             assertTrue(
-                "no request was blocked (total=${AdblockManager.blockedCount()} inspected=${AdblockManager.engineStats().inspected} wvUrl=${wvUrl.get()} d1=$d1 d2=$d2 style=${styleTxt.get()})",
+                "no request was blocked (total=${AdblockManager.blockedCount()} " +
+                    "inspected=${AdblockManager.engineStats().inspected} " +
+                    "wvUrl=${wvUrl.get()} d1=$d1 d2=$d2 style=${styleTxt.get()})",
                 blocked > 0,
             )
             assertTrue(".ad-banner not hidden, display=$d1", d1.contains("none"))

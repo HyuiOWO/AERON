@@ -210,15 +210,20 @@ jobs:
                   if len(l) > 120:
                       print(f"::error title=LONG::{f}:{i} ({len(l)}): {l.strip()[:130]}")
           PYEOF
+          echo "::error title=GITSTAT::heartbeat before git steps"
           rm -rf app/src/main/kotlin/uniffi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src .editorconfig
+          echo "::error title=GITSTAT::git add exit=$?"
+          git diff --cached --stat > /tmp/diffstat.log 2>&1
+          tail -3 /tmp/diffstat.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
           if git diff --cached --quiet; then
             echo "::error title=GITSTAT::no formatting changes"
           else
             git commit -m "style: ktlint formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
             echo "::error title=GITSTAT::commit exit=$?"
+            tail -3 /tmp/commit.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
             git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
             echo "::error title=GITSTAT::push exit=$?"
             cat /tmp/push.log | while IFS= read -r l; do echo "::error title=PUSH::$l"; done

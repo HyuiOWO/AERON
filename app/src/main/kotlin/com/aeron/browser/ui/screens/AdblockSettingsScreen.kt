@@ -75,7 +75,14 @@ fun AdblockSettingsScreen(
         InfoRow(stringResource(R.string.adblock_engine_source), when (engineDiag) { "cache" -> stringResource(R.string.engine_diag_cache, engineLoadMs); "built" -> stringResource(R.string.engine_diag_built, engineLoadMs); else -> "—" })
         Button(onClick = adblockVm::runFilterTest) { Text(stringResource(R.string.adblock_test_filters)) }
         for ((sampleUrl, sampleBlocked) in filterTest) {
-            Text(if (sampleBlocked) stringResource(R.string.adblock_sample_blocked, sampleUrl) else stringResource(R.string.adblock_sample_not_blocked, sampleUrl), style = MaterialTheme.typography.bodySmall, color = if (sampleBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            val sampleColor =
+                if (sampleBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                if (sampleBlocked) stringResource(R.string.adblock_sample_blocked, sampleUrl)
+                else stringResource(R.string.adblock_sample_not_blocked, sampleUrl),
+                style = MaterialTheme.typography.bodySmall,
+                color = sampleColor,
+            )
         }
 
         Spacer(Modifier.height(8.dp))
