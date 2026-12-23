@@ -137,6 +137,14 @@ class AdblockRealBlockTest {
                     "##.ad-banner\n##.ad-banner-dyn\n",
             )
             AdblockManager.bind(app, app.storage)
+            // Let the app-init coroutine finish its one-time preset
+            // application first; it rebuilds the engine afterwards with
+            // whatever flags are current, so from then on our flags stick.
+            val presetDeadline = System.currentTimeMillis() + 15_000
+            while (app.storage.getSetting("filter_preset") == null && System.currentTimeMillis() < presetDeadline) {
+                Thread.sleep(200)
+            }
+            Thread.sleep(1_500)
             val probes = listOf(
                 "http://127.0.0.1:${server.port}/ads/banner.gif" to "image",
                 "http://localhost:${server.port}/ads/banner.gif" to "image",
