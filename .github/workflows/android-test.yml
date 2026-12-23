@@ -116,7 +116,7 @@ jobs:
         if: failure()
         run: |
           set +e
-          tail -60 /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done
+          grep -E "FAILED|panicked at|^failures:$" -A 6 /tmp/test.log | head -70 | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done
           grep -E "^warning|^error" /tmp/clippy.log 2>/dev/null | head -25 | while IFS= read -r l; do echo "::error title=CLIPPYDIAG::$l"; done
 
   android-compile:
