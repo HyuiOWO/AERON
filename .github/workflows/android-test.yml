@@ -196,7 +196,7 @@ jobs:
           set +e
           gradle :app:spotlessCheck --no-daemon > /tmp/spotcheck.log 2>&1
           rc=$?
-          grep -E "ktlint\(standard|lint error|FAILED|What went wrong" /tmp/spotcheck.log | head -30 | while IFS= read -r l; do echo "::error title=SPOTCHECK::$l"; done
+          grep -A 45 "What went wrong" /tmp/spotcheck.log | head -50 | while IFS= read -r l; do echo "::error title=SPOTCHECK::$l"; done
           exit $rc
 
       - name: Report gradle log to job summary
