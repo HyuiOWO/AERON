@@ -83,14 +83,6 @@ jobs:
       - name: Compile tests (cached even if tests fail)
         run: cargo test --no-run --timings
 
-      - name: TEMP-DIAGNOSTIC rust
-        if: failure()
-        run: |
-          set +e
-          cargo test --no-run 2>&1 | tee /tmp/diag.log
-          grep -E "^error" -A 4 /tmp/diag.log | head -90 | while IFS= read -r l; do echo "::error title=RUSTDIAG::$l"; done
-          grep -E "^warning|^error" /tmp/clippy.log 2>/dev/null | head -25 | while IFS= read -r l; do echo "::error title=CLIPPYDIAG::$l"; done
-          tail -50 /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done
       - name: Upload build timings
         if: always()
         uses: actions/upload-artifact@v4
@@ -119,6 +111,13 @@ jobs:
             exit 1
           fi
           exit $rc
+
+      - name: TEMP-DIAGNOSTIC rust tail
+        if: failure()
+        run: |
+          set +e
+          tail -60 /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::error title=TESTDIAG::$l"; done
+          grep -E "^warning|^error" /tmp/clippy.log 2>/dev/null | head -25 | while IFS= read -r l; do echo "::error title=CLIPPYDIAG::$l"; done
 
   android-compile:
     name: Android compile check
