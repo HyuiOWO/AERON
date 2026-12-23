@@ -24,6 +24,7 @@ import com.aeron.browser.AERONApplication
 import com.aeron.browser.DeepLinkHandler
 import com.aeron.browser.browser.AdblockManager
 import com.aeron.browser.ui.screens.AboutScreen
+import com.aeron.browser.ui.screens.CacheScreen
 import com.aeron.browser.ui.screens.AdblockSettingsScreen
 import com.aeron.browser.ui.screens.BookmarksScreen
 import com.aeron.browser.ui.screens.BrowserScreen
