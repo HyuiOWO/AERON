@@ -11,7 +11,9 @@ spotless {
     kotlin {
         target("src/main/kotlin/**/*.kt", "src/test/**/*.kt", "src/androidTest/**/*.kt")
         targetExclude("src/main/kotlin/uniffi/**/*.kt")
-        ktlint("1.3.1")
+        // function-naming fights @Composable idiom (AERONApp/AboutScreen/...);
+        // no-wildcard-imports fights Compose layout/material3 wildcards.
+        ktlint("1.3.1") { disableRules("function-naming", "no-wildcard-imports") }
     }
 }
 

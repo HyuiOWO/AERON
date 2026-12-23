@@ -208,11 +208,11 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add app/src build.gradle.kts app/build.gradle.kts .editorconfig
+            git status --porcelain | head -5 | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
             git commit -m "style: spotlessApply formatting (automated, v0.6.3 PR4)" > /tmp/commit.log 2>&1
-            echo "commit exit=$?"; cat /tmp/commit.log
+            echo "::error title=GITSTAT::commit exit=$?"; cat /tmp/commit.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
             git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
-            echo "push exit=$?"; cat /tmp/push.log
-            cat /tmp/push.log | while IFS= read -r l; do echo "::error title=PUSH::$l"; done
+            echo "::error title=GITSTAT::push exit=$?"; cat /tmp/push.log | while IFS= read -r l; do echo "::error title=GITSTAT::$l"; done
           fi
 
       - name: Report gradle log to job summary

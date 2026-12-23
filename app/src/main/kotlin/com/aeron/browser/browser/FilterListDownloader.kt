@@ -18,7 +18,8 @@ object FilterListDownloader {
     internal var storage: Storage? = null
 
     fun downloadInto(app: Context, id: String, url: String): String {
-        val st = storage; if (url.isBlank()) { st?.setSetting("filter_${id}_error", "NO_URL"); return "error" }
+        val st = storage
+        if (url.isBlank()) { st?.setSetting("filter_${id}_error", "NO_URL"); return "error" }
         val f = FilterListRegistry.file(app, id); var err: Throwable? = null
         for (a in 0..2) { try {
                 val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 15_000; instanceFollowRedirects = true; st?.getSetting("filter_${id}_etag")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("If-None-Match", it) }; st?.getSetting("filter_${id}_lastmod")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("If-Modified-Since", it) } }

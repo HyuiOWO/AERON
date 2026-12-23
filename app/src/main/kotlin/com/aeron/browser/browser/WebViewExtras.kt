@@ -107,7 +107,8 @@ internal class CosmeticInjector(
                 "for(var i=0;i<els.length&&i<4000;i++){var e=els[i];if(e.id)is[e.id]=1;" +
                 "var c=e.className;if(typeof c==='string'){var p=c.split(/\\s+/);" +
                 "for(var j=0;j<p.length;j++){if(p[j])cs[p[j]]=1;}}}" +
-                "var b=window.AERONCosmeticBridge;if(b){b.onClasses(Object.keys(cs).slice(0,800).join(' '),Object.keys(is).slice(0,800).join(' '));}}catch(e){}}" +
+                "var b=window.AERONCosmeticBridge;if(b){b.onClasses(Object.keys(cs).slice(0,800).join(' ')," +
+                "Object.keys(is).slice(0,800).join(' '));}}catch(e){}}" +
                 "function schedule(){if(n>=24){if(obs)obs.disconnect();return;}clearTimeout(t);" +
                 "t=setTimeout(function(){n++;collect();},250);}" +
                 "try{obs=new MutationObserver(schedule);" +
