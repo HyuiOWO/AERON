@@ -11,4 +11,5 @@ sealed class Screen(val route: String) {
     object Whitelist : Screen("whitelist")
     object Downloads : Screen("downloads")
     object About : Screen("about")
+    object Cache : Screen("cache")
 }

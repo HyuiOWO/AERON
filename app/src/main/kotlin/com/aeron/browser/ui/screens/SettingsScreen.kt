@@ -96,6 +96,7 @@ fun SettingsScreen(
             ClickableRow(stringResource(R.string.history)) { nav.safeNavigate(Screen.History.route) }
             ClickableRow(stringResource(R.string.bookmarks)) { nav.safeNavigate(Screen.Bookmarks.route) }
             ClickableRow(stringResource(R.string.downloads)) { nav.safeNavigate(Screen.Downloads.route) }
+            ClickableRow("Bộ nhớ đệm (Cache)") { nav.safeNavigate(Screen.Cache.route) }
             Spacer8()
 
             SectionTitle(stringResource(R.string.about_aeron))

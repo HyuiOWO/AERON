@@ -14,6 +14,12 @@ namespace aeron_core {
     sequence<string> preset_list_ids(string preset);
     // Resource-type guess for check_network (extension + Accept + XHR).
     string guess_request_type(string url, string accept, boolean is_main_frame, boolean is_xhr);
+    // WebView cache policy (v0.6.2 PR3): "no_cache" | "cache_else_network" | "default".
+    string cache_mode_for(string url, boolean online, boolean incognito, boolean allow_saved);
+    // Sum of Kotlin-reported cache entry sizes (v0.6.2 PR3).
+    i64 cache_total_size(sequence<CacheEntry> entries);
+    // Entry names to delete (oldest first) so the rest fits cap_bytes (v0.6.2 PR3).
+    sequence<string> cache_evictions(sequence<CacheEntry> entries, i64 cap_bytes);
     string strip_tracking_params(string input);
     boolean is_https(string input);
 };
@@ -55,6 +61,14 @@ dictionary ListLoadResult {
 dictionary BlockedDomain {
     string domain;
     i64 count;
+};
+
+// One on-disk cache entry as reported by Kotlin (v0.6.2 PR3); Rust decides
+// totals and evictions from these triples, Kotlin walks the directories.
+dictionary CacheEntry {
+    string name;
+    i64 size;
+    i64 last_used_ms;
 };
 
 // Returned when the on-disk database cannot be opened (and even the in-memory
@@ -137,6 +151,9 @@ interface AdblockEngine {
     sequence<BlockedDomain> blocked_domains_for(string host);
     // True when the cached list is missing or older than `max_age_secs` — i.e.
     // it is time to re-download it. The download itself stays on the platform side.
+    // Serialized-engine cache (v0.6.2 PR3): version + enabled-list hash tagged.
+    boolean save_engine_cache(string path, sequence<FilterFile> files, boolean block_popups);
+    boolean load_engine_cache(string path, sequence<FilterFile> files, boolean block_popups);
     boolean needs_update(string cache_path, i64 max_age_secs);
     void reset_stats();
 };

@@ -149,6 +149,14 @@ fun BrowserScreen(
                     suggestions = browserVm.suggestions,
                     onQueryChange = { browserVm.addressQuery(it) },
                 )
+                if (tab?.let { app.tabManager.isSavedCopy(it.id) } == true) {
+                    Text(
+                        "Bản đã lưu (offline)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+                    )
+                }
 
                 val toolbarColor by animateColorAsState(
                     targetValue = if (tab?.isIncognito == true) {

@@ -272,10 +272,16 @@ thử máy thật; không TEMP vào main.
 - [x] HOTFIX crash chụp thumbnail sai luồng (sau PR2): debounce + snapshot
   WebView ở main, PixelCopy ở nền, try/catch mọi bước; StrictMode debug;
   instrumented test trong smoke. Chưa kiểm chứng trên máy thật.
-- [ ] PR3: cache engine đã biên dịch (serialize), chính sách cache WebView
-  (`cache_mode_for`), ẩn danh không cache, ETag, chỉ mục gợi ý, màn hình Bộ nhớ đệm.
-- versionName chỉ bump 0.6.2 ở PR3 (release cuối chứa cả 3 PR + 2 APK).
-  LOC giữ logic+platform ≤ 796.
+- [x] PR3: cache engine đã biên dịch (serialize + version/hash tập danh
+  sách, warm load ≤ 300 ms), chính sách cache WebView (`cache_mode_for`:
+  online/offline+trang đã lưu/ẩn danh `LOAD_NO_CACHE` + xóa dữ liệu khi đóng
+  tab), eviction thumbnail (~30 MB) + favicon theo miền (Rust quyết định),
+  ETag/304 (từ PR2), chỉ mục gợi ý trong bộ nhớ (Rust, benchmark 10k ≤ 5 ms),
+  Settings → Bộ nhớ đệm (dung lượng theo loại, xóa từng phần/toàn bộ —
+  không đụng lịch sử/bookmark/cài đặt/cookie). versionName 0.6.2 /
+  versionCode 18. LOC: logic+platform giữ ≤ 796 (xem báo cáo PR).
+  Chưa kiểm chứng trên máy thật (máy bay chế độ offline, thời gian khởi
+  động lại, ẩn danh không để lại cache trên đĩa).
 
 ### v0.6.1 — ẢNH TAB + THANH ĐỊA CHỈ GỌN (đã xong code, chờ CI/Release + cài thử máy thật)
 - [x] Thumbnail 360x270 scale đồng nhất (cắt trên, WEBP), gate progress/trang

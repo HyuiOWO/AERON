@@ -340,3 +340,140 @@ fn perf_measurements_print() {
     );
     assert!(avg < 5_000_000, "average check too slow: {avg}ns");
 }
+
+// ===== v0.6.2 PR3: engine cache / cache_mode_for / eviction / index =====
+
+#[test]
+fn cache_mode_policy() {
+    assert_eq!(
+        uniffi_aeron_core::cache_mode_for("https://a.b/".into(), true, true, true),
+        "no_cache"
+    );
+    assert_eq!(
+        uniffi_aeron_core::cache_mode_for("https://a.b/".into(), true, false, true),
+        "default"
+    );
+    assert_eq!(
+        uniffi_aeron_core::cache_mode_for("https://a.b/".into(), false, false, true),
+        "cache_else_network"
+    );
+    // saved pages disabled -> default policy even offline
+    assert_eq!(
+        uniffi_aeron_core::cache_mode_for("https://a.b/".into(), false, false, false),
+        "default"
+    );
+    // incognito wins even offline
+    assert_eq!(
+        uniffi_aeron_core::cache_mode_for("https://a.b/".into(), false, true, true),
+        "no_cache"
+    );
+}
+
+#[test]
+fn cache_eviction_oldest_first() {
+    let entries = vec![
+        uniffi_aeron_core::CacheEntry {
+            name: "a".into(),
+            size: 100,
+            last_used_ms: 300,
+        },
+        uniffi_aeron_core::CacheEntry {
+            name: "b".into(),
+            size: 100,
+            last_used_ms: 100,
+        },
+        uniffi_aeron_core::CacheEntry {
+            name: "c".into(),
+            size: 100,
+            last_used_ms: 200,
+        },
+    ];
+    assert_eq!(uniffi_aeron_core::cache_total_size(entries.clone()), 300);
+    // under cap: nothing evicted
+    assert!(uniffi_aeron_core::cache_evictions(entries.clone(), 300).is_empty());
+    assert!(uniffi_aeron_core::cache_evictions(entries.clone(), 500).is_empty());
+    // cap 200 -> evict oldest (b)
+    assert_eq!(
+        uniffi_aeron_core::cache_evictions(entries.clone(), 200),
+        vec!["b".to_string()]
+    );
+    // cap 100 -> evict b, c (oldest first)
+    assert_eq!(
+        uniffi_aeron_core::cache_evictions(entries.clone(), 100),
+        vec!["b".to_string(), "c".to_string()]
+    );
+    // cap 0 -> evict all, oldest first
+    assert_eq!(
+        uniffi_aeron_core::cache_evictions(entries, 0),
+        vec!["b".to_string(), "c".to_string(), "a".to_string()]
+    );
+}
+
+fn write_rule_file(dir: &std::path::Path, name: &str, content: &str) -> String {
+    let p = dir.join(name);
+    std::fs::write(&p, content).expect("write rules");
+    p.to_string_lossy().into_owned()
+}
+
+#[test]
+fn engine_cache_round_trip_and_invalidation() {
+    let dir = std::env::temp_dir().join(format!(
+        "aeron_engine_cache_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let f1 = write_rule_file(&dir, "list-a.txt", "||ads.example.com^\n");
+    let cache = dir.join("engine.cache").to_string_lossy().into_owned();
+    let files = vec![uniffi_aeron_core::FilterFile {
+        id: "a".into(),
+        path: f1.clone(),
+    }];
+
+    let engine = uniffi_aeron_core::AdblockEngine::new(vec![]);
+    let results = engine.reload_from_files(files.clone(), true);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].error.is_empty(), "reload error: {}", results[0].error);
+    assert!(engine.save_engine_cache(cache.clone(), files.clone(), true));
+
+    // Fresh engine: check_network blocks nothing, cache load restores rules.
+    let fresh = uniffi_aeron_core::AdblockEngine::new(vec![]);
+    assert!(!fresh
+        .check_network(
+            "https://ads.example.com/banner.js".into(),
+            "https://site.example/".into(),
+            "script".into()
+        )
+        .matched);
+    assert!(fresh.load_engine_cache(cache.clone(), files.clone(), true));
+    assert!(fresh
+        .check_network(
+            "https://ads.example.com/banner.js".into(),
+            "https://site.example/".into(),
+            "script".into()
+        )
+        .matched);
+
+    // Different popups flag -> hash mismatch -> refuse.
+    let fresh2 = uniffi_aeron_core::AdblockEngine::new(vec![]);
+    assert!(!fresh2.load_engine_cache(cache.clone(), files.clone(), false));
+
+    // File changed (mtime/length) -> hash mismatch -> refuse.
+    write_rule_file(
+        &dir,
+        "list-a.txt",
+        "||ads.example.com^\n||tracker.example.net^\n",
+    );
+    let fresh3 = uniffi_aeron_core::AdblockEngine::new(vec![]);
+    assert!(!fresh3.load_engine_cache(cache.clone(), files.clone(), true));
+
+    // Missing cache file -> refuse (no panic).
+    let fresh4 = uniffi_aeron_core::AdblockEngine::new(vec![]);
+    assert!(!fresh4.load_engine_cache(
+        dir.join("nope.cache").to_string_lossy().into_owned(),
+        files,
+        true
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
