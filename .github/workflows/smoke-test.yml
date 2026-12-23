@@ -171,7 +171,7 @@ jobs:
           if [ -n "$TEST_APK" ]; then
             adb install -r "$TEST_APK"
             adb shell am instrument -w -r "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee instr.txt
-            grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; tail -60 instr.txt | while IFS= read -r l; do echo "::error title=INSTR::$l"; done; adb logcat -d | grep -E "FATAL|AndroidRuntime|AssertionError|ThumbnailCapture|CalledFromWrongThread" | head -30 | while IFS= read -r l; do echo "::error title=LOGCAT::$l"; done; adb shell run-as com.aeron.browser.debug ls -l cache/thumbs 2>&1 | head -15 | while IFS= read -r l; do echo "::error title=THUMBLS::$l"; done; exit 1; }
+            grep -q "^OK" instr.txt || { echo "::error::instrumented StartupSmokeTest failed"; exit 1; }
           fi
           adb logcat -c
           # Class FQN stays com.aeron.browser.MainActivity; only the package

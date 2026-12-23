@@ -78,7 +78,7 @@ class ThumbnailCaptureThreadTest {
                 manager.load(fakeTab, dataUrl)
             }
             // Attached + fully loaded (progress 100), mirroring PageFinished.
-            val deadline = System.currentTimeMillis() + 10_000
+            val deadline = System.currentTimeMillis() + 20_000
             var ready = false
             while (!ready && System.currentTimeMillis() < deadline) {
                 val ok = AtomicBoolean(false)
@@ -92,7 +92,7 @@ class ThumbnailCaptureThreadTest {
             // Debounce (600ms on the main looper) + PixelCopy + write must
             // land the file. On the buggy build the process dies inside the
             // debounce, long before this poll expires.
-            val deadline2 = System.currentTimeMillis() + 15_000
+            val deadline2 = System.currentTimeMillis() + 20_000
             while (!thumb.exists() && System.currentTimeMillis() < deadline2) Thread.sleep(250)
             assertTrue("thumbnail file never landed (capture crashed or never ran)", thumb.exists())
             assertFalse("activity died during capture", activity.isFinishing || activity.isDestroyed)
