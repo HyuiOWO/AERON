@@ -26,6 +26,53 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   Chạm công tắc danh sách khi đang ở Cân bằng/Mạnh vẫn tự chuyển sang Tùy
   chỉnh như trước.
 
+### PR 2 — Chặn quảng cáo: sửa cho chặn được thật
+- **Chẩn đoán vì sao bộ đếm bằng 0 trên trang đầy quảng cáo:** trước đây
+  `cosmetic_css` chỉ dùng `hide_selectors` theo hostname, bỏ qua toàn bộ
+  luật ẩn CHUNG `##.class`/`##id` (phần lớn luật cosmetic của EasyList/
+  ABPVN); URL ABPVN trong registry (`data/abpvnlite.txt`) đã chết nên danh
+  sách tiếng Việt không bao giờ tải được; cửa sổ bật lên (window.open)
+  chưa được xử lý.
+- **URL ABPVN sửa theo nguồn chính thức:**
+  `https://raw.githubusercontent.com/abpvn/abpvn/master/filter/abpvn.txt`
+  (bản đầy đủ, cập nhật hằng ngày).
+- **Lọc giao diện CHUNG chạy thật:** Rust `cosmetic_generic_css(url,
+  classes, ids)` dựa trên `hidden_class_id_selectors` kèm exceptions của
+  `url_cosmetic_resources` và tôn trọng `generichide` (giới hạn 32 KiB).
+  Kotlin tiêm script thu thập class/id ở `onPageStarted`, gửi qua
+  `@JavascriptInterface` (luồng nền) sang Rust, nhận CSS và gắn vào
+  `<style id="aeron-cosmetic-generic">`; MutationObserver (debounce
+  250 ms, tối đa 24 vòng) xử lý phần tử thêm động. Bỏ qua trang trong
+  danh sách trắng và khi tắt "Ẩn khung quảng cáo".
+- **Cửa sổ bật lên:** `onCreateWindow` + `setSupportMultipleWindows`;
+  quyết định ở Rust (`should_block_popup`: công tắc bật + không có cử chỉ
+  người dùng + luật `$popup`). Bị chặn thì báo "Đã chặn cửa sổ bật lên"
+  kèm nút "Cho phép một lần"; được phép thì mở trong tab hiện tại.
+- **Mặc định theo ngôn ngữ:** `preset_list_ids(preset, lang)` — mức Cân
+  bằng bật ABPVN chỉ khi ngôn ngữ hệ thống là tiếng Việt; người dùng vẫn
+  bật tay được. Chưa tìm thấy nguồn danh sách cờ bạc/lừa đảo tiếng Việt
+  độc lập đủ tin cậy để thêm vào mức Mạnh (ABPVN đã bao gồm các miền
+  này) — ghi chú trong TODO, không tự chế danh sách.
+- **Màn hình Chặn quảng cáo có mục "Chẩn đoán":** số yêu cầu đã kiểm tra
+  (`EngineStats.inspected` mới trong Rust), nguồn engine (cache/dựng mới)
+  + thời gian nạp, nút "Kiểm tra bộ lọc" chạy `check_network` cho các URL
+  quảng cáo mẫu (Google syndication, DoubleClick, ABPVN) và hiển thị kết
+  quả chặn/không chặn từng URL.
+- **Kiểm tra thật trong CI:** workflow `filterlists-live.yml` tải mọi
+  danh sách bằng URL thật trong registry, dựng engine, khẳng định các URL
+  quảng cáo mẫu bị chặn và URL thường (developer.android.com,
+  wikipedia.org) không bị chặn. Test ngoại tuyến cố định
+  (`offline_sample_rules_block_ads_not_content`) chạy mọi lúc không cần
+  mạng.
+- **Instrumented test end-to-end:** HTTP server cục bộ phục vụ trang có
+  `/ads/banner.gif`, `/ads/ad.js`, `<div class="ad-banner">` (kèm phần tử
+  thêm động bằng JS); nạp luật `||127.0.0.1/ads/` + `##.ad-banner` vào
+  engine; mở trang bằng WebView thật qua TabWebViewManager; khẳng định số
+  đã chặn > 0 và cả hai phần tử đều `display:none`.
+- **Giới hạn WebView ghi trong README/AGENTS.md:** không chặn được quảng
+  cáo trong video YouTube và request Service Worker; quảng cáo cùng tên
+  miền với trang chỉ ẩn được bằng lọc giao diện.
+
 ## [0.6.2] — 2026-12-22 — Mở màn hình tab tức thì + bản release tối ưu (đang triển khai theo 3 PR)
 
 ### PR 1 — Sửa độ trễ khi mở màn hình tab
