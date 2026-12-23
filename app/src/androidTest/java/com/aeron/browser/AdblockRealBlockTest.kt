@@ -127,19 +127,28 @@ class AdblockRealBlockTest {
         try {
             server.start()
             val url = "http://127.0.0.1:${server.port}/"
-            // Engine: only the custom list carrying the test rules.
+            // Engine: only the custom list carrying the test rules. The
+            // app-init coroutine can apply the balanced preset over our
+            // flags once (first run), so repair in a loop until the engine
+            // provably blocks the /ads/ rule.
             val listsDir = File(app.filesDir, "filterlists").apply { mkdirs() }
             File(listsDir, "custom.txt").writeText("||127.0.0.1/ads/\n##.ad-banner\n##.ad-banner-dyn\n")
-            app.storage.setSetting("filter_preset", "custom")
-            app.storage.setSetting("filter_custom_enabled", "1")
-            for (l in AdblockManager.registry()) {
-                if (l.id != "custom") app.storage.setSetting("filter_${l.id}_enabled", "0")
+            val probe = "http://127.0.0.1:${server.port}/ads/banner.gif"
+            val setupDeadline = System.currentTimeMillis() + 20_000
+            var engineReady = false
+            while (!engineReady && System.currentTimeMillis() < setupDeadline) {
+                app.storage.setSetting("filter_preset", "custom")
+                app.storage.setSetting("filter_custom_enabled", "1")
+                for (l in AdblockManager.registry()) {
+                    if (l.id != "custom") app.storage.setSetting("filter_${l.id}_enabled", "0")
+                }
+                AdblockManager.setCosmeticEnabled(true)
+                AdblockManager.rebuildFromDisk(app)
+                engineReady = AdblockManager.shouldBlock(probe, url, "image")
+                if (!engineReady) Thread.sleep(500)
             }
-            AdblockManager.setCosmeticEnabled(true)
-            AdblockManager.rebuildFromDisk(app)
+            assertTrue("engine never picked up the custom rules", engineReady)
             AdblockManager.resetStats()
-
-            Thread.sleep(1_000) // let startup list downloads settle
             manager.events = NoopEvents
             val fakeTab = TabState(
                 id = tabId, url = "", title = "", isIncognito = false, onHome = false,

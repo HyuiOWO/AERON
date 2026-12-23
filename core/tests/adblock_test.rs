@@ -489,7 +489,7 @@ fn engine_cache_round_trip_and_invalidation() {
 fn cosmetic_generic_hides_present_class_and_id() {
     let engine = AdblockEngine::new(vec![
         "##.ad-banner".to_string(),
-        "##adpromo".to_string(),
+        "###adpromo".to_string(),
         "##.keep-me".to_string(),
     ]);
     let css = engine.cosmetic_generic_css(
@@ -513,13 +513,14 @@ fn cosmetic_generic_hides_present_class_and_id() {
 
 #[test]
 fn cosmetic_generic_respects_exceptions_and_generichide() {
-    // Generic exception: .ad-banner is un-hidden everywhere.
+    // Hostname-scoped exception: .ad-banner is un-hidden on example.com
+    // (adblock-rust routes host-scoped #@# into the exceptions set).
     let engine = AdblockEngine::new(vec![
         "##.ad-banner".to_string(),
-        "#@#.ad-banner".to_string(),
+        "example.com#@#.ad-banner".to_string(),
     ]);
     let css = engine.cosmetic_generic_css(
-        "https://site.example/".to_string(),
+        "https://example.com/".to_string(),
         vec!["ad-banner".to_string()],
         vec![],
     );
