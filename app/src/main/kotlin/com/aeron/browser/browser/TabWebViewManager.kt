@@ -235,7 +235,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
         wv.setFindListener(
             object : WebView.FindListener {
-                override fun onFindResult(
+                override fun onFindResultReceived(
                     activeMatchOrdinal: Int,
                     numberOfMatches: Int,
                     isDone: Boolean,
