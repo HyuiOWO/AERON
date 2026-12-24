@@ -93,6 +93,24 @@ pub fn to_search_key(input: &str) -> String {
     normalize_whitespace(&strip_diacritics(input)).to_lowercase()
 }
 
+/// Search variants for WebView find-in-page (v0.7.0): the query as typed
+/// first, then its diacritic-stripped form, so a query typed without
+/// Vietnamese tones still matches accented page text (and vice versa) as far
+/// as the platform find API allows. Whitespace is collapsed; an all-blank
+/// query yields no variants.
+pub fn find_query_variants(query: &str) -> Vec<String> {
+    let original = normalize_whitespace(query);
+    if original.is_empty() {
+        return Vec::new();
+    }
+    let stripped = normalize_whitespace(&strip_diacritics(&original));
+    let mut out = vec![original];
+    if !stripped.is_empty() && stripped != out[0] {
+        out.push(stripped);
+    }
+    out
+}
+
 /// True when `input` is empty or only whitespace.
 pub fn is_blank(input: &str) -> bool {
     input.chars().all(|c| c.is_whitespace())
@@ -261,6 +279,21 @@ mod tests {
     fn strips_diacritics() {
         assert_eq!(strip_diacritics("Tiếng Việt"), "Tieng Viet");
         assert_eq!(strip_diacritics("Đà Nẵng"), "Da Nang");
+    }
+
+    #[test]
+    fn find_variants_both_forms() {
+        assert_eq!(
+            find_query_variants("tìm kiếm"),
+            vec!["tìm kiếm".to_string(), "tim kiem".to_string()]
+        );
+        // Already plain ASCII: a single variant, trimmed/collapsed.
+        assert_eq!(
+            find_query_variants("  hello   world "),
+            vec!["hello world".to_string()]
+        );
+        assert!(find_query_variants("   ").is_empty());
+        assert!(find_query_variants("").is_empty());
     }
 
     #[test]

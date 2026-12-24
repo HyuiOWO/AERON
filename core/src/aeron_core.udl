@@ -270,6 +270,16 @@ interface Action {
     // --- v0.6.1: blank-tab hygiene + preview capture on demand ---
     // Close every blank (on-home, empty-url) tab, keeping at least one tab.
     CloseBlankTabs();
+    // --- Find in page (v0.7.0): Rust owns the bar state; Kotlin runs the
+    // platform find and reports the outcome through FindResult. ---
+    OpenFind();
+    CloseFind();
+    FindQueryChanged(string query);
+    FindNext();
+    FindPrevious();
+    // Platform find outcome: 1-based active match ordinal + match total
+    // (0/0 when nothing matched).
+    FindResult(i32 current, i32 total);
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -296,6 +306,12 @@ dictionary UiState {
     string display_host;
     // Pre-segmented tab sections in display order (v0.6.2).
     sequence<TabSection> tab_sections;
+    // Find-in-page bar (v0.7.0): open flag, typed query, last reported
+    // 1-based match position (0/0 = no matches reported yet).
+    boolean find_open;
+    string find_query;
+    i32 find_current;
+    i32 find_total;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -316,6 +332,13 @@ interface Effect {
     // New-tab tapped while a blank tab of the same kind is already selected:
     // keep it and focus the address bar instead of stacking blank tabs.
     FocusAddressBar();
+    // --- Find in page (v0.7.0): try each query variant in order until one
+    // matches (accented first, diacritic-stripped second — Rust decides). ---
+    FindInPage(sequence<string> queries);
+    FindNext();
+    FindPrevious();
+    // Remove find highlights and detach the find listener.
+    ClearFind();
 };
 
 // Result of dispatching one Action: the new state plus effects to run.

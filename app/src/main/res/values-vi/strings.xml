@@ -164,6 +164,12 @@
     <string name="list_name_adguard_base">AdGuard Base</string>
     <string name="list_name_peterlowe">Peter Lowe\'s Ad servers</string>
     <string name="list_name_custom">Danh sách tùy chỉnh</string>
+    <string name="find_in_page">Tìm trong trang</string>
+    <string name="find_hint">Tìm trong trang</string>
+    <string name="find_not_found">Không tìm thấy</string>
+    <string name="find_position">%1$d/%2$d</string>
+    <string name="find_previous">Kết quả trước</string>
+    <string name="find_next">Kết quả tiếp theo</string>
     <plurals name="rules_count">
         <item quantity="one">%1$d quy tắc</item>
         <item quantity="other">%1$d quy tắc</item>

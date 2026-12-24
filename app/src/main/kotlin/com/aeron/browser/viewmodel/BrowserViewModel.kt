@@ -48,6 +48,11 @@ class BrowserViewModel(app: Application) :
     val sortMode = mutableStateOf("recent")
     val displayHost = mutableStateOf("")
     val focusAddressBar = mutableStateOf(0)
+    // Find-in-page bar (v0.7.0), mirrored from Rust UiState.
+    val findOpen = mutableStateOf(false)
+    val findQuery = mutableStateOf("")
+    val findCurrent = mutableStateOf(0)
+    val findTotal = mutableStateOf(0)
     val isReady = mutableStateOf(false)
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
@@ -71,6 +76,10 @@ class BrowserViewModel(app: Application) :
                     uiState.value.closedCount
                 sortMode.value = uiState.value.sortMode
                 displayHost.value = uiState.value.displayHost
+                findOpen.value = uiState.value.findOpen
+                findQuery.value = uiState.value.findQuery
+                findCurrent.value = uiState.value.findCurrent
+                findTotal.value = uiState.value.findTotal
                 isReady.value =
                     true
             }
@@ -80,24 +89,28 @@ class BrowserViewModel(app: Application) :
     // Snapshot for init/post-restore; load fields are Rust-side defaults at
     // both moments (live values arrive via dispatch Updates in applyUpdate).
     private fun pullUiState(): UiState = UiState(
-        session.tabs(),
-        session.selectedTabId(),
-        session.onHome(),
-        session.displayUrl(),
-        session.addressExpanded(),
-        session.addressText(),
-        session.canGoBackActive(),
-        0,
-        false,
-        "",
-        false,
-        0,
-        session.closedCount(),
-        session.sortMode(),
-        session.groups(),
-        session.addressCompact(),
-        session.displayHost(),
-        session.tabSections(),
+        tabs = session.tabs(),
+        selectedTabId = session.selectedTabId(),
+        onHome = session.onHome(),
+        displayUrl = session.displayUrl(),
+        addressExpanded = session.addressExpanded(),
+        addressText = session.addressText(),
+        canGoBack = session.canGoBackActive(),
+        progress = 0,
+        isLoading = false,
+        loadError = "",
+        canGoForward = false,
+        generation = 0,
+        closedCount = session.closedCount(),
+        sortMode = session.sortMode(),
+        groups = session.groups(),
+        addressCompact = session.addressCompact(),
+        displayHost = session.displayHost(),
+        tabSections = session.tabSections(),
+        findOpen = false,
+        findQuery = "",
+        findCurrent = 0,
+        findTotal = 0,
     )
 
     private fun syncTabs(list: List<TabState>) {
@@ -129,6 +142,10 @@ class BrowserViewModel(app: Application) :
         addressCompact.value = s.addressCompact
         displayHost.value =
             s.displayHost
+        findOpen.value = s.findOpen
+        findQuery.value = s.findQuery
+        findCurrent.value = s.findCurrent
+        findTotal.value = s.findTotal
         tabGroups.clear()
         tabGroups.addAll(s.groups)
         tabSections.clear()
@@ -144,6 +161,10 @@ class BrowserViewModel(app: Application) :
                 is Effect.CaptureThumbnail -> tabManager.captureThumbnail(e.id, e.thumbKey)
                 is Effect.ScheduleCapture -> tabManager.scheduleCapture(e.id, e.thumbKey)
                 is Effect.FocusAddressBar -> focusAddressBar.value += 1
+                is Effect.FindInPage -> tabManager.findInPage(currentTabId.value, e.queries)
+                is Effect.FindNext -> tabManager.findNextInPage(currentTabId.value, true)
+                is Effect.FindPrevious -> tabManager.findNextInPage(currentTabId.value, false)
+                is Effect.ClearFind -> tabManager.clearFind(currentTabId.value)
             }
         }
     }
@@ -322,6 +343,21 @@ class BrowserViewModel(app: Application) :
         popupBlockedUrl.value =
             ""
     }
+
+    // Find in page (v0.7.0): pure forwards; Rust owns the bar state and the
+    // query-variant order, TabWebViewManager runs the platform find.
+    fun openFind() = applyUpdate(session.dispatch(Action.OpenFind))
+
+    fun closeFind() = applyUpdate(session.dispatch(Action.CloseFind))
+
+    fun findQueryChanged(query: String) = applyUpdate(session.dispatch(Action.FindQueryChanged(query)))
+
+    fun findNextMatch() = applyUpdate(session.dispatch(Action.FindNext))
+
+    fun findPreviousMatch() = applyUpdate(session.dispatch(Action.FindPrevious))
+
+    override fun onFindResult(tabId: String, current: Int, total: Int) =
+        applyUpdate(session.dispatch(Action.FindResult(current, total)))
 
     override fun onPageScrolled(tabId: String, y: Int) = applyUpdate(session.dispatch(Action.PageScrolled(tabId, y)))
 

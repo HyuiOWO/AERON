@@ -164,6 +164,12 @@
     <string name="list_name_adguard_base">AdGuard Base</string>
     <string name="list_name_peterlowe">Peter Lowe\'s Ad servers</string>
     <string name="list_name_custom">Custom list</string>
+    <string name="find_in_page">Find in page</string>
+    <string name="find_hint">Find in page</string>
+    <string name="find_not_found">No matches</string>
+    <string name="find_position">%1$d/%2$d</string>
+    <string name="find_previous">Previous match</string>
+    <string name="find_next">Next match</string>
     <plurals name="rules_count">
         <item quantity="one">%1$d rule</item>
         <item quantity="other">%1$d rules</item>
