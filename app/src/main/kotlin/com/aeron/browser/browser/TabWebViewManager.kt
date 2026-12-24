@@ -1142,6 +1142,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         private var brightnessSide = true
         private var startLevel = 0f
         private var lastTapUpTime = 0L
+        private var lastDownTime = -1L
         private var lastTapX = 0f
         private var lastTapY = 0f
 
@@ -1224,6 +1225,10 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
         private fun recordDown(ev: MotionEvent) {
+            // The same DOWN can arrive via intercept AND onTouchEvent;
+            // process it once (screen taps never share an event time).
+            if (ev.eventTime == lastDownTime) return
+            lastDownTime = ev.eventTime
             downX = ev.x
             downY = ev.y
             tracking = false
