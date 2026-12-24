@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
@@ -26,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -74,6 +78,8 @@ fun AddressBar(
     suggestions: List<SuggestionRow> = emptyList(),
     onQueryChange: (String) -> Unit = {},
     onSiteInfo: () -> Unit = {},
+    onSwipeNext: () -> Unit = {},
+    onSwipePrev: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -95,7 +101,11 @@ fun AddressBar(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                if (row.isBookmark) Icons.Filled.Star else Icons.Filled.History,
+                                when {
+                                    row.kind == "search" -> Icons.Filled.Search
+                                    row.isBookmark || row.kind == "bookmark" -> Icons.Filled.Star
+                                    else -> Icons.Filled.History
+                                },
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
@@ -156,6 +166,8 @@ fun AddressBar(
                     onExpand = { onExpandedChange(true) },
                     onReload = onReload,
                     onSiteInfo = onSiteInfo,
+                    onSwipeNext = onSwipeNext,
+                    onSwipePrev = onSwipePrev,
                 )
             }
         }
@@ -171,12 +183,36 @@ private fun CollapsedAddressBar(
     onExpand: () -> Unit,
     onReload: () -> Unit,
     onSiteInfo: () -> Unit,
+    onSwipeNext: () -> Unit,
+    onSwipePrev: () -> Unit,
 ) {
+    // Swipe sideways on the collapsed bar to switch tabs (v0.7.0 PR3): Rust
+    // decides the target tab; this only measures the drag. Left = next.
+    var dragTotal by remember { mutableFloatStateOf(0f) }
+    val swipeModifier =
+        Modifier.pointerInput(onSwipeNext, onSwipePrev) {
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    dragTotal += dragAmount
+                },
+                onDragEnd = {
+                    val threshold = 64.dp.toPx()
+                    when {
+                        dragTotal < -threshold -> onSwipeNext()
+                        dragTotal > threshold -> onSwipePrev()
+                    }
+                    dragTotal = 0f
+                },
+                onDragCancel = { dragTotal = 0f },
+            )
+        }
     Row(
         modifier =
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp)
+            .then(swipeModifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

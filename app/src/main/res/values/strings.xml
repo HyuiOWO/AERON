@@ -178,6 +178,15 @@
     <string name="unknown_origin">Unknown origin</string>
     <string name="blocking_disabled_site">Ad blocking is off for this site</string>
     <string name="enable_blocking_site">Enable blocking for this site</string>
+    <string name="share_page">Share page</string>
+    <string name="share">Share</string>
+    <string name="copy_link">Copy link</string>
+    <string name="link_copied">Link copied</string>
+    <string name="show_qr">Show QR code</string>
+    <string name="qr_title">QR code for this page</string>
+    <string name="qr_unavailable">This page link is too long for a QR code</string>
+    <string name="save_image">Save image</string>
+    <string name="qr_saved">QR image saved</string>
     <plurals name="rules_count">
         <item quantity="one">%1$d rule</item>
         <item quantity="other">%1$d rules</item>

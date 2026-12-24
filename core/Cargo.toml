@@ -58,6 +58,10 @@ thiserror = "1"
 # crates using `rustls` are allowed (AGENTS.md §4); rusqlite bundled pulls no
 # OpenSSL.
 rusqlite = { version = "0.31", features = ["bundled"] }
+# QR encoding for the "show QR of this page" dialog (v0.7.0 PR3). Pure Rust,
+# no mandatory dependencies with default features off (the PNG/image
+# renderers stay out of the APK; Kotlin draws the returned module matrix).
+qrcode = { version = "=0.14.1", default-features = false }
 # Pinned because `rmp-serde` 0.15.x (pulled in by uniffi 0.27) calls
 # `rmp::decode::read_data_*` helpers that were *removed* in rmp 0.8.12+.
 # rmp-serde 0.15.5 was built against rmp 0.8.11, which still exports them.
