@@ -170,6 +170,14 @@
     <string name="find_position">%1$d/%2$d</string>
     <string name="find_previous">Previous match</string>
     <string name="find_next">Next match</string>
+    <string name="desktop_site">Desktop site</string>
+    <string name="site_info">Site information</string>
+    <string name="secure_connection">Secure connection (HTTPS)</string>
+    <string name="insecure_connection">Not secure (HTTP)</string>
+    <string name="local_file">Local file</string>
+    <string name="unknown_origin">Unknown origin</string>
+    <string name="blocking_disabled_site">Ad blocking is off for this site</string>
+    <string name="enable_blocking_site">Enable blocking for this site</string>
     <plurals name="rules_count">
         <item quantity="one">%1$d rule</item>
         <item quantity="other">%1$d rules</item>

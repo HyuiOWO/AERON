@@ -372,6 +372,43 @@ pub fn is_https(input: &str) -> bool {
     }
 }
 
+/// Classify a URL's origin security for the site-info panel (v0.7.0):
+/// "https" | "http" | "file" | "other". Kotlin maps the code to a localized
+/// label and icon; the classification itself is Rust's.
+pub fn site_security(input: &str) -> String {
+    match Url::parse(input.trim()) {
+        Ok(u) => match u.scheme() {
+            "https" => "https".to_string(),
+            "http" => "http".to_string(),
+            "file" => "file".to_string(),
+            _ => "other".to_string(),
+        },
+        Err(_) => "other".to_string(),
+    }
+}
+
+/// Desktop-mode User-Agent (v0.7.0): with `desktop` false the platform UA is
+/// returned untouched; with true an Android mobile UA is rewritten to a
+/// desktop-shaped one — the platform segment becomes "X11; Linux x86_64" and
+/// the WebView tokens ("wv", "Version/4.0", "Mobile") are dropped — so sites
+/// serve their desktop layout. A UA without a parenthesised segment only
+/// loses the " Mobile" token.
+pub fn user_agent_for(mobile_ua: &str, desktop: bool) -> String {
+    if !desktop || mobile_ua.is_empty() {
+        return mobile_ua.to_string();
+    }
+    let mut ua = mobile_ua.to_string();
+    if let Some(open) = ua.find('(') {
+        if let Some(close_rel) = ua[open..].find(')') {
+            let close = open + close_rel;
+            ua = format!("{}X11; Linux x86_64{}", &ua[..=open], &ua[close..]);
+        }
+    }
+    ua = ua.replace("Version/4.0 ", "");
+    ua = ua.replace(" Mobile", "");
+    ua
+}
+
 /// URL-encode a query the way `java.net.URLEncoder.encode(q, "UTF-8")` does:
 /// `application/x-www-form-urlencoded`, i.e. space becomes `+` and everything
 /// outside `[A-Za-z0-9._*-]` is percent-encoded as UTF-8.

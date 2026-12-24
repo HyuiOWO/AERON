@@ -121,6 +121,8 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
         pageUrls.remove(tabId)
         findGenerations.remove(tabId)
+        defaultUas.remove(tabId)
+        desktopTabs.remove(tabId)
         thumbIo.execute {
             try {
                 thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() }
@@ -204,6 +206,27 @@ class TabWebViewManager(private val context: android.content.Context) {
     // superseded search. All steps are posted to the main handler and
     // wrapped in try/catch (a find failure must never crash browsing).
     private val findGenerations = ConcurrentHashMap<String, Int>()
+
+    // Desktop mode (v0.7.0): the platform UA captured before any override,
+    // and the applied flag per tab. Rust decides per host (user_agent_for);
+    // Kotlin only stores the platform string and applies the result.
+    private val defaultUas = ConcurrentHashMap<String, String>()
+    private val desktopTabs = ConcurrentHashMap<String, Boolean>()
+
+    fun setDesktopMode(tabId: String, enabled: Boolean) {
+        mainHandler.post {
+            try {
+                desktopTabs[tabId] = enabled
+                val wv = webViews[tabId] ?: return@post
+                val platformUa = defaultUas[tabId] ?: wv.settings.userAgentString ?: ""
+                wv.settings.userAgentString = uniffi.aeron_core.userAgentFor(platformUa, enabled)
+                wv.settings.useWideViewPort = true
+                wv.settings.loadWithOverviewMode = true
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "setDesktopMode failed", t)
+            }
+        }
+    }
 
     fun findInPage(tabId: String, queries: List<String>) {
         mainHandler.post {
@@ -524,6 +547,15 @@ class TabWebViewManager(private val context: android.content.Context) {
         // full viewport (e.g. Speedometer) then render shifted / clipped.
         wv.layoutParams =
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        defaultUas[tab.id] = wv.settings.userAgentString ?: ""
+        if (desktopTabs[tab.id] == true) {
+            try {
+                wv.settings.userAgentString =
+                    uniffi.aeron_core.userAgentFor(defaultUas[tab.id] ?: "", true)
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "apply desktop UA at create failed", t)
+            }
+        }
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = !tab.isIncognito

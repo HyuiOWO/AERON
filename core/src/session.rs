@@ -194,6 +194,10 @@ struct SessionInner {
     find_query: String,
     find_current: i32,
     find_total: i32,
+    // Desktop-mode sites (v0.7.0): hosts persisted in the `desktop_sites`
+    // storage setting (comma-joined), loaded lazily on first dispatch.
+    desktop_sites: Vec<String>,
+    desktop_loaded: bool,
 }
 
 /// Max tabs kept for one-shot restore (`RestoreClosedTab`).
@@ -241,6 +245,27 @@ fn find_effect(inner: &SessionInner) -> Option<Effect> {
     } else {
         Some(Effect::FindInPage { queries: variants })
     }
+}
+
+/// Storage setting key holding the comma-joined desktop-mode hosts (v0.7.0).
+const DESKTOP_SITES_KEY: &str = "desktop_sites";
+
+/// Whether `url`'s host is in the remembered desktop-mode set.
+fn url_is_desktop(inner: &SessionInner, url: &str) -> bool {
+    match crate::url::host_of(url) {
+        Some(host) => inner.desktop_sites.iter().any(|h| h == &host),
+        None => false,
+    }
+}
+
+/// The desktop-mode flag for the selected tab: its host is remembered.
+fn selected_is_desktop(inner: &SessionInner) -> bool {
+    let idx = inner.selected_index.min(inner.tabs.len().saturating_sub(1));
+    inner
+        .tabs
+        .get(idx)
+        .map(|t| url_is_desktop(inner, t.url.as_str()))
+        .unwrap_or(false)
 }
 
 /// Version the thumbnail key of a tab that is about to leave the foreground
@@ -333,6 +358,8 @@ impl Default for SessionInner {
             find_query: String::new(),
             find_current: 0,
             find_total: 0,
+            desktop_sites: Vec::new(),
+            desktop_loaded: false,
         }
     }
 }
@@ -939,6 +966,49 @@ impl BrowserSession {
         *g = Some(storage);
     }
 
+    /// Load the persisted desktop-mode host list once (v0.7.0), lazily on
+    /// first use. Reads storage only when a handle was set; the flag flips
+    /// either way so the read never repeats.
+    fn load_desktop_sites(&self) {
+        let loaded = self.lock().desktop_loaded;
+        if loaded {
+            return;
+        }
+        let raw = {
+            let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
+            guard
+                .as_ref()
+                .and_then(|s| s.get_setting(DESKTOP_SITES_KEY.to_string()))
+        };
+        let mut inner = self.lock();
+        if !inner.desktop_loaded {
+            inner.desktop_sites = raw
+                .map(|r| {
+                    r.split(',')
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            inner.desktop_loaded = true;
+        }
+    }
+
+    /// Persist the desktop-mode host set to storage (best effort, v0.7.0).
+    fn persist_desktop_sites(&self) {
+        let value = self.lock().desktop_sites.join(",");
+        let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(s) = guard.as_ref() {
+            s.set_setting(DESKTOP_SITES_KEY.to_string(), value);
+        }
+    }
+
+    /// Whether the selected tab's host is in desktop mode (v0.7.0).
+    pub fn desktop_mode(&self) -> bool {
+        self.load_desktop_sites();
+        selected_is_desktop(&self.lock())
+    }
+
     /// Build the renderable [`UiState`] from the current session.
     fn ui_state(&self) -> UiState {
         let inner = self.lock();
@@ -975,6 +1045,7 @@ impl BrowserSession {
             find_query: inner.find_query.clone(),
             find_current: inner.find_current,
             find_total: inner.find_total,
+            desktop_mode: selected_is_desktop(&inner),
         };
         drop(inner);
         state
@@ -985,16 +1056,23 @@ impl BrowserSession {
     /// (non-incognito), and returns the new [`UiState`] plus the one-shot
     /// [`Effect`]s Kotlin must execute (load URL, go back, …).
     pub fn dispatch(&self, action: Action) -> Update {
+        self.load_desktop_sites();
         let mut effects: Vec<Effect> = Vec::new();
         match action {
             Action::Navigate { input, engine_id } => {
                 let id = self.selected_tab_id();
                 let url = self.navigate(id, input, engine_id);
+                // Apply the target host's desktop choice before loading so
+                // the first request already carries the right UA (v0.7.0).
+                let enabled = url_is_desktop(&self.lock(), &url);
+                effects.push(Effect::ApplyDesktopMode { enabled });
                 effects.push(Effect::LoadUrl { url });
             }
             Action::Submit { input, engine_id } => {
                 let id = self.selected_tab_id();
                 let url = self.navigate(id, input, engine_id);
+                let enabled = url_is_desktop(&self.lock(), &url);
+                effects.push(Effect::ApplyDesktopMode { enabled });
                 effects.push(Effect::LoadUrl { url });
             }
             Action::Back => {
@@ -1046,6 +1124,9 @@ impl BrowserSession {
                 };
                 self.select_tab(id);
                 reset_find(&mut self.lock());
+                effects.push(Effect::ApplyDesktopMode {
+                    enabled: selected_is_desktop(&self.lock()),
+                });
                 if !old_thumb.is_empty() {
                     effects.push(Effect::CaptureThumbnail { id: old_id, thumb_key: old_thumb });
                 }
@@ -1097,20 +1178,29 @@ impl BrowserSession {
                 }
             }
             Action::PageStarted { id, url } => {
-                let mut inner = self.lock();
-                if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
-                    t.url = url;
-                    t.on_home = false;
+                let mut desktop_effect = None;
+                {
+                    let mut inner = self.lock();
+                    if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == id) {
+                        t.url = url;
+                        t.on_home = false;
+                    }
+                    let selected = selected_id(&inner);
+                    if selected == id {
+                        inner.progress = 0;
+                        inner.is_loading = true;
+                        inner.load_error.clear();
+                        inner.address_compact = false;
+                        // The page is going away: old match positions are stale
+                        // (the bar and query stay; PageFinished re-runs the find).
+                        reset_find_counts(&mut inner);
+                        desktop_effect = Some(Effect::ApplyDesktopMode {
+                            enabled: selected_is_desktop(&inner),
+                        });
+                    }
                 }
-                let selected = selected_id(&inner);
-                if selected == id {
-                    inner.progress = 0;
-                    inner.is_loading = true;
-                    inner.load_error.clear();
-                    inner.address_compact = false;
-                    // The page is going away: old match positions are stale
-                    // (the bar and query stay; PageFinished re-runs the find).
-                    reset_find_counts(&mut inner);
+                if let Some(e) = desktop_effect {
+                    effects.push(e);
                 }
             }
             Action::UrlChanged { id, url, can_go_back, can_go_forward } => {
@@ -1240,6 +1330,39 @@ impl BrowserSession {
                     current.clamp(1, inner.find_total)
                 };
             }
+            Action::ToggleDesktop => {
+                let toggled: Option<bool> = {
+                    let mut inner = self.lock();
+                    let idx = inner.selected_index.min(inner.tabs.len().saturating_sub(1));
+                    match inner.tabs.get(idx) {
+                        Some(tab) if !tab.is_incognito => {
+                            match crate::url::host_of(tab.url.as_str()) {
+                                Some(host) => {
+                                    let enabled =
+                                        match inner.desktop_sites.iter().position(|h| h == &host) {
+                                            Some(i) => {
+                                                inner.desktop_sites.remove(i);
+                                                false
+                                            }
+                                            None => {
+                                                inner.desktop_sites.push(host);
+                                                true
+                                            }
+                                        };
+                                    Some(enabled)
+                                }
+                                None => None,
+                            }
+                        }
+                        _ => None,
+                    }
+                };
+                if let Some(enabled) = toggled {
+                    self.persist_desktop_sites();
+                    effects.push(Effect::ApplyDesktopMode { enabled });
+                    effects.push(Effect::Reload);
+                }
+            }
         }
         Update {
             state: self.ui_state(),
@@ -1342,6 +1465,9 @@ pub enum Action {
     FindNext,
     FindPrevious,
     FindResult { current: i32, total: i32 },
+    // --- Desktop mode (v0.7.0): toggle the selected tab's host in the
+    // remembered desktop-site set (incognito tabs never persist). ---
+    ToggleDesktop,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1361,6 +1487,9 @@ pub enum Effect {
     FindNext,
     FindPrevious,
     ClearFind,
+    // --- Desktop mode (v0.7.0): apply this host's UA/viewport choice to the
+    // selected tab's WebView before the next load. ---
+    ApplyDesktopMode { enabled: bool },
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1391,6 +1520,9 @@ pub struct UiState {
     pub find_query: String,
     pub find_current: i32,
     pub find_total: i32,
+    // Desktop mode (v0.7.0): the selected tab's host is remembered as a
+    // desktop site.
+    pub desktop_mode: bool,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1409,6 +1541,85 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("aeron_session_test_{}", now_ms()));
         let _ = std::fs::create_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn desktop_toggle_persists_and_drives_effects() {
+        let s = BrowserSession::new();
+        let dir = temp_db_dir();
+        let storage = Storage::new(dir.to_string_lossy().to_string()).expect("storage");
+        s.set_storage(Arc::new(storage));
+        s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        let u = s.dispatch(Action::ToggleDesktop);
+        assert!(u.state.desktop_mode);
+        assert!(
+            u.effects
+                .iter()
+                .any(|e| matches!(e, Effect::ApplyDesktopMode { enabled: true }))
+        );
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::Reload)));
+        let stored = {
+            let guard = s.storage.lock().unwrap_or_else(|e| e.into_inner());
+            guard
+                .as_ref()
+                .and_then(|st| st.get_setting("desktop_sites".to_string()))
+        };
+        assert_eq!(stored, Some("example.com".to_string()));
+        let u = s.dispatch(Action::ToggleDesktop);
+        assert!(!u.state.desktop_mode);
+        assert!(!s.desktop_mode());
+    }
+
+    #[test]
+    fn desktop_toggle_ignored_for_blank_and_incognito() {
+        let s = BrowserSession::new();
+        // Blank tab: no host to remember.
+        let u = s.dispatch(Action::ToggleDesktop);
+        assert!(!u.state.desktop_mode);
+        assert!(
+            u.effects
+                .iter()
+                .all(|e| !matches!(e, Effect::ApplyDesktopMode { .. }))
+        );
+        // Incognito tab with a page: never persisted.
+        s.dispatch(Action::NewTab { incognito: true });
+        s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        let u = s.dispatch(Action::ToggleDesktop);
+        assert!(!u.state.desktop_mode);
+    }
+
+    #[test]
+    fn navigate_applies_desktop_choice_before_load() {
+        let s = BrowserSession::new();
+        s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        s.dispatch(Action::ToggleDesktop);
+        let u = s.dispatch(Action::Navigate {
+            input: "https://example.com/page".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert!(
+            matches!(u.effects.first(), Some(Effect::ApplyDesktopMode { enabled: true })),
+            "desktop UA must be applied before the load effect"
+        );
+        assert!(matches!(u.effects.get(1), Some(Effect::LoadUrl { .. })));
+        // A non-desktop host applies mobile (false) before loading, too.
+        let u = s.dispatch(Action::Navigate {
+            input: "example.org".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert!(matches!(
+            u.effects.first(),
+            Some(Effect::ApplyDesktopMode { enabled: false })
+        ));
     }
 
     #[test]
@@ -1506,8 +1717,13 @@ mod tests {
             input: "example.com".to_string(),
             engine_id: "google".to_string(),
         });
-        assert_eq!(u.effects.len(), 1);
+        // v0.7.0: the desktop choice is applied before the load effect.
+        assert_eq!(u.effects.len(), 2);
         match &u.effects[0] {
+            Effect::ApplyDesktopMode { enabled } => assert!(!enabled),
+            other => panic!("expected ApplyDesktopMode, got {other:?}"),
+        }
+        match &u.effects[1] {
             Effect::LoadUrl { url } => assert!(url.starts_with("http"), "got {url}"),
             other => panic!("expected LoadUrl, got {other:?}"),
         }

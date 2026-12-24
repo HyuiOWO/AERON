@@ -16,11 +16,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -58,6 +61,7 @@ import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
 import kotlinx.coroutines.delay
 import uniffi.aeron_core.prettyHost
+import uniffi.aeron_core.siteSecurity
 
 @Composable
 fun BrowserScreen(
@@ -95,9 +99,14 @@ fun BrowserScreen(
     val bookmarks by bookmarkVm.bookmarks.collectAsStateWithLifecycle()
 
     val isBookmarked = tab?.url?.let { u -> bookmarks.any { it.url == u } } ?: false
-    val isSecure = (tab?.url ?: "").startsWith("https", ignoreCase = true)
+    // Origin class from Rust (v0.7.0): the lock/shield badge and the
+    // site-info panel both consume this code; Kotlin only localizes it.
+    val securityClass = remember(tab?.url) { siteSecurity(tab?.url ?: "") }
+    val isSecure = securityClass == "https"
 
     var menuExpanded by remember { mutableStateOf(false) }
+    var siteInfoOpen by remember { mutableStateOf(false) }
+    val desktopMode by browserVm.desktopMode
     // Single source of truth for the address-bar mode (see AddressBar). Lifted
     // here so the system Back press can collapse it before anything else.
     var addressExpanded by remember { mutableStateOf(false) }
@@ -191,6 +200,7 @@ fun BrowserScreen(
                             displayHost = displayHost,
                             suggestions = browserVm.suggestions,
                             onQueryChange = { browserVm.addressQuery(it) },
+                            onSiteInfo = { if (!tab?.url.isNullOrBlank()) siteInfoOpen = true },
                         )
                         if (tab?.let { app.tabManager.isSavedCopy(it.id) } == true) {
                             Text(
@@ -278,41 +288,17 @@ fun BrowserScreen(
                                     }
                                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                         DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    stringResource(
-                                                        R.string.blocked_on_page,
-                                                        browserVm.blockedCountForCurrent(),
-                                                    ),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                )
+                                            text = { Text(stringResource(R.string.desktop_site)) },
+                                            trailingIcon = {
+                                                if (desktopMode) {
+                                                    Icon(Icons.Filled.Check, contentDescription = null)
+                                                }
                                             },
-                                            onClick = { menuExpanded = false },
-                                        )
-                                        for ((domain, count) in browserVm.blockedDomainsForCurrent().take(5)) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        "$domain · $count",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                    )
-                                                },
-                                                onClick = { menuExpanded = false },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.disable_blocking_site)) },
                                             onClick = {
                                                 menuExpanded = false
-                                                browserVm.disableSiteBlocking()
+                                                browserVm.toggleDesktop()
                                             },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.reload_without_blocking)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                browserVm.reloadWithoutBlocking()
-                                            },
+                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
                                         )
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.find_in_page)) },
@@ -446,6 +432,20 @@ fun BrowserScreen(
                     TextButton(onClick = { browserVm.reload() }) { Text(stringResource(R.string.retry)) }
                     TextButton(onClick = { browserVm.clearLoadError() }) { Text(stringResource(R.string.close)) }
                 }
+            }
+
+            if (siteInfoOpen) {
+                SiteInfoDialog(
+                    url = tab?.url ?: "",
+                    securityClass = securityClass,
+                    blockedCount = browserVm.blockedCountForCurrent(),
+                    blockedDomains = browserVm.blockedDomainsForCurrent().take(5),
+                    blockingDisabled = browserVm.siteBlockingDisabled(),
+                    onDisableBlocking = { browserVm.disableSiteBlocking() },
+                    onEnableBlocking = { browserVm.enableSiteBlocking() },
+                    onReloadWithoutBlocking = { browserVm.reloadWithoutBlocking() },
+                    onDismiss = { siteInfoOpen = false },
+                )
             }
 
             if (showCrash && crashLog != null) {
@@ -584,4 +584,104 @@ private fun FindBar(
             }
         }
     }
+}
+
+/**
+ * Site-information panel (v0.7.0), opened from the address-bar shield/lock:
+ * the Rust-built host name, the Rust origin-security class (localized here),
+ * how many requests were blocked on this page with the top blocked domains,
+ * and the per-site blocking toggle. All decisions stay in Rust; this dialog
+ * only renders values and forwards the three actions.
+ */
+@Composable
+private fun SiteInfoDialog(
+    url: String,
+    securityClass: String,
+    blockedCount: Long,
+    blockedDomains: List<Pair<String, Long>>,
+    blockingDisabled: Boolean,
+    onDisableBlocking: () -> Unit,
+    onEnableBlocking: () -> Unit,
+    onReloadWithoutBlocking: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(prettyHost(url)) },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (securityClass == "https") Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(
+                            when (securityClass) {
+                                "https" -> R.string.secure_connection
+                                "http" -> R.string.insecure_connection
+                                "file" -> R.string.local_file
+                                else -> R.string.unknown_origin
+                            },
+                        ),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.blocked_on_page, blockedCount),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                if (blockingDisabled) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.blocking_disabled_site),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    for ((domain, count) in blockedDomains) {
+                        Text(
+                            "$domain · $count",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (blockingDisabled) {
+                TextButton(
+                    onClick = {
+                        onEnableBlocking()
+                        onDismiss()
+                    },
+                ) { Text(stringResource(R.string.enable_blocking_site)) }
+            } else {
+                TextButton(
+                    onClick = {
+                        onDisableBlocking()
+                        onDismiss()
+                    },
+                ) { Text(stringResource(R.string.disable_blocking_site)) }
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!blockingDisabled) {
+                    TextButton(
+                        onClick = {
+                            onReloadWithoutBlocking()
+                            onDismiss()
+                        },
+                    ) { Text(stringResource(R.string.reload_without_blocking)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
+        },
+    )
 }

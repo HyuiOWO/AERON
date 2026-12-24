@@ -770,6 +770,18 @@ pub fn is_https(input: String) -> bool {
     crate::url::is_https(&input)
 }
 
+/// Origin-security class for the site-info panel (v0.7.0): "https" | "http"
+/// | "file" | "other". Kotlin localizes the returned code.
+pub fn site_security(input: String) -> String {
+    crate::url::site_security(&input)
+}
+
+/// Desktop/mobile User-Agent decision (v0.7.0): `desktop` false returns the
+/// platform UA unchanged; true rewrites it to a desktop-shaped UA.
+pub fn user_agent_for(mobile_ua: String, desktop: bool) -> String {
+    crate::url::user_agent_for(&mobile_ua, desktop)
+}
+
 // Wire the UniFFI scaffolding. The UDL file at `src/aeron_core.udl` describes
 // the exact interface; this macro generates the C-compatible glue and embeds
 // the metadata that `uniffi-bindgen` reads to produce the Kotlin bindings.

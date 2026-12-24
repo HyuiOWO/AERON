@@ -73,6 +73,7 @@ fun AddressBar(
     blockedCount: Long = 0,
     suggestions: List<SuggestionRow> = emptyList(),
     onQueryChange: (String) -> Unit = {},
+    onSiteInfo: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -154,6 +155,7 @@ fun AddressBar(
                     blockedCount = blockedCount,
                     onExpand = { onExpandedChange(true) },
                     onReload = onReload,
+                    onSiteInfo = onSiteInfo,
                 )
             }
         }
@@ -168,6 +170,7 @@ private fun CollapsedAddressBar(
     blockedCount: Long,
     onExpand: () -> Unit,
     onReload: () -> Unit,
+    onSiteInfo: () -> Unit,
 ) {
     Row(
         modifier =
@@ -176,34 +179,47 @@ private fun CollapsedAddressBar(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (blockedCount > 0) {
-            // Shield + count of ads blocked on the page being viewed.
-            Icon(
-                Icons.Filled.Shield,
-                contentDescription = stringResource(R.string.blocked_count, blockedCount),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                blockedCount.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        } else {
-            Icon(
-                if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                contentDescription =
-                if (isSecure) {
-                    stringResource(
-                        R.string.secure,
+        Box(
+            Modifier
+                .clickable(onClick = onSiteInfo)
+                .padding(end = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (blockedCount > 0) {
+                    // Shield + count of ads blocked on the page being viewed.
+                    Icon(
+                        Icons.Filled.Shield,
+                        contentDescription = stringResource(R.string.blocked_count, blockedCount),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        blockedCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 } else {
-                    stringResource(R.string.insecure)
-                },
-                tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
+                    Icon(
+                        if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        contentDescription =
+                        if (isSecure) {
+                            stringResource(
+                                R.string.secure,
+                            )
+                        } else {
+                            stringResource(R.string.insecure)
+                        },
+                        tint =
+                        if (isSecure) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(8.dp))
         // Bare host when a page is loaded; a faint search hint on Home.
@@ -226,7 +242,8 @@ private fun CollapsedAddressBar(
         IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
-                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                contentDescription =
+                if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -333,7 +350,8 @@ private fun ExpandedAddressBar(
         IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
-                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                contentDescription =
+                if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

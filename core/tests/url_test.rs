@@ -37,6 +37,12 @@ fn strip_tracking_params(s: &str) -> String {
 fn is_https(s: &str) -> bool {
     uniffi_aeron_core::is_https(s.to_string())
 }
+fn site_security(s: &str) -> String {
+    uniffi_aeron_core::site_security(s.to_string())
+}
+fn user_agent_for(s: &str, desktop: bool) -> String {
+    uniffi_aeron_core::user_agent_for(s.to_string(), desktop)
+}
 
 #[test]
 fn detects_plain_domain_as_url() {
@@ -199,6 +205,32 @@ fn strips_tracking_parameters() {
         strip_tracking_params("https://example.com/no-query"),
         "https://example.com/no-query"
     );
+}
+
+#[test]
+fn site_security_classes() {
+    assert_eq!(site_security("https://example.com/a"), "https");
+    assert_eq!(site_security("http://example.com"), "http");
+    assert_eq!(site_security("file:///sdcard/a.html"), "file");
+    assert_eq!(site_security("about:blank"), "other");
+    assert_eq!(site_security("not a url"), "other");
+}
+
+#[test]
+fn user_agent_for_desktop() {
+    let mobile = "Mozilla/5.0 (Linux; Android 13; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36";
+    // Mobile mode returns the platform UA untouched.
+    assert_eq!(user_agent_for(mobile, false), mobile);
+    let desktop = user_agent_for(mobile, true);
+    assert!(desktop.contains("X11; Linux x86_64"), "got: {desktop}");
+    assert!(!desktop.contains("Android"), "got: {desktop}");
+    assert!(!desktop.contains("Mobile"), "got: {desktop}");
+    assert!(!desktop.contains("wv"), "got: {desktop}");
+    assert!(!desktop.contains("Version/4.0"), "got: {desktop}");
+    assert!(desktop.contains("Chrome/120.0.0.0"), "engine kept: {desktop}");
+    // Empty UA stays empty; a paren-less UA only loses " Mobile".
+    assert_eq!(user_agent_for("", true), "");
+    assert_eq!(user_agent_for("SomeAgent Mobile", true), "SomeAgent");
 }
 
 #[test]
