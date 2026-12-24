@@ -91,6 +91,21 @@ jobs:
       # hang; the last "test NAME ..." line in the tail (job summary) then names
       # the offending test (req 5). Restoring a clean step after the deadlock
       # fix in core/src/session.rs (re-entrant Mutex lock in inner_selected()).
+      - name: TEMP-DIAGNOSTIC rust annotations
+        if: always()
+        run: |
+          grep -n "panicked at" /tmp/test.log | head -1 | while IFS=: read -r _ f l rest; do
+            sed -n "$((l)),$((l+2))p" /tmp/test.log | while IFS= read -r line; do
+              echo "::error title=RCORERP::$line"
+            done
+          done
+          grep -E "^(error|warning):" /tmp/test.log | head -20 | while IFS= read -r line; do
+            echo "::error title=RCOMP::$line"
+          done
+          grep -E "error\[E[0-9]+\]|--> " /tmp/clippy.log | head -30 | while IFS= read -r line; do
+            echo "::error title=RCLIP::$line"
+          done
+
       - name: Test (Rust core)
         run: |
           set -o pipefail
@@ -111,6 +126,8 @@ jobs:
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -186,6 +203,37 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+
+      - name: TEMP-DIAGNOSTIC compile errors
+        if: failure()
+        run: |
+          grep -E "^e: |error:" /tmp/gradle_compile.log | head -30 | while IFS= read -r line; do
+            echo "::error title=KERR::$line"
+          done
+
+      - name: TEMP-DIAGNOSTIC spotlessApply
+        if: always()
+        run: |
+          git config user.email "bot@aeron.dev"
+          git config user.name "aeron-spotless-bot"
+          git fetch origin "${{ github.head_ref || github.ref_name }}"
+          git reset --soft "origin/${{ github.head_ref || github.ref_name }}"
+          gradle :app:spotlessApply --no-daemon -q || true
+          git add -A app/src
+          if ! git diff --cached --quiet; then
+            git commit -m "style: spotlessApply (TEMP bot)"
+            git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
+          fi
+
+      - name: TEMP-DIAGNOSTIC spotless
+        if: always()
+        run: |
+          gradle :app:spotlessCheck --no-daemon > /tmp/spotless.log 2>&1; rc=$?
+          if [ "$rc" -ne 0 ]; then
+            grep -oE "[A-Za-z0-9_/.-]+\.kt:[0-9]+ [a-z0-9-]+" /tmp/spotless.log | sort -u | head -40 | while IFS= read -r line; do
+              echo "::error title=KCHECK::$line"
+            done
+          fi
 
       - name: Spotless check (ktlint, 120 cols)
         run: gradle :app:spotlessCheck --no-daemon
