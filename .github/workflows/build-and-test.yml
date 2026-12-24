@@ -148,13 +148,6 @@ jobs:
           done
           exit 1
 
-      - name: TEMP-DIAGNOSTIC test apk errors
-        if: failure()
-        run: |
-          grep -E "^e: |error:|FAILED" /tmp/gradle_testapk.log | head -30 | while IFS= read -r line; do
-            echo "::error title=TERR::$line"
-          done
-
 
       # `assembleDebug` only resolves the main compile/runtime classpath, so the
       # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task
