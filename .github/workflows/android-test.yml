@@ -222,6 +222,13 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: TEMP-DIAGNOSTIC gradle annotations
+        if: always()
+        continue-on-error: true
+        run: |
+          grep -E "^e: |error:|Unresolved reference|Type mismatch|Cannot access|No value passed|format violations" /tmp/gradle_compile.log | head -25 | while IFS= read -r l; do echo "::error title=GRADLE::$l"; done
+          grep -B2 -A 15 "What went wrong" /tmp/gradle_compile.log | head -40 | while IFS= read -r l; do echo "::error title=GRADLECTX::$l"; done
+
   i18n:
     name: i18n parity & hardcoded-Vietnamese guard
     runs-on: ubuntu-latest
