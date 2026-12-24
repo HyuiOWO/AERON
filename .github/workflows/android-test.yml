@@ -111,6 +111,8 @@ jobs:
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 25
     steps:
       - name: Checkout
