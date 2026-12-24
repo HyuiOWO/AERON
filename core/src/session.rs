@@ -1603,7 +1603,7 @@ mod tests {
         });
         s.dispatch(Action::ToggleDesktop);
         let u = s.dispatch(Action::Navigate {
-            input: "example.com/page".to_string(),
+            input: "https://example.com/page".to_string(),
             engine_id: "google".to_string(),
         });
         assert!(
