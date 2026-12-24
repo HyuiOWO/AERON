@@ -138,7 +138,7 @@ class FullscreenVideoTest {
         instrumentation.runOnMainSync {
             val v = View(activity)
             viewRef.set(v)
-            wv.webChromeClient.onShowCustomView(v, callback)
+            wv.webChromeClient?.onShowCustomView(v, callback)
         }
         return viewRef
     }
@@ -192,7 +192,7 @@ class FullscreenVideoTest {
             }
 
             instrumentation.runOnMainSync {
-                wvRef.get().webChromeClient.onHideCustomView()
+                wvRef.get().webChromeClient?.onHideCustomView()
             }
             awaitMain(instrumentation, "exit never reported") {
                 recording.exited == 1 && !manager.inFullscreen
