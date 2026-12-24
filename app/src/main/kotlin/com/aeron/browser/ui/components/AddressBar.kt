@@ -73,6 +73,7 @@ fun AddressBar(
     blockedCount: Long = 0,
     suggestions: List<SuggestionRow> = emptyList(),
     onQueryChange: (String) -> Unit = {},
+    onSiteInfo: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -154,6 +155,7 @@ fun AddressBar(
                     blockedCount = blockedCount,
                     onExpand = { onExpandedChange(true) },
                     onReload = onReload,
+                    onSiteInfo = onSiteInfo,
                 )
             }
         }
@@ -168,6 +170,7 @@ private fun CollapsedAddressBar(
     blockedCount: Long,
     onExpand: () -> Unit,
     onReload: () -> Unit,
+    onSiteInfo: () -> Unit,
 ) {
     Row(
         modifier =
@@ -176,6 +179,12 @@ private fun CollapsedAddressBar(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .clickable(onClick = onSiteInfo)
+                .padding(end = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
         if (blockedCount > 0) {
             // Shield + count of ads blocked on the page being viewed.
             Icon(
@@ -204,6 +213,8 @@ private fun CollapsedAddressBar(
                 tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
+        }
+            }
         }
         Spacer(Modifier.width(8.dp))
         // Bare host when a page is loaded; a faint search hint on Home.

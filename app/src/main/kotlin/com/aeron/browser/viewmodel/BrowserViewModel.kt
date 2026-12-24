@@ -54,6 +54,8 @@ class BrowserViewModel(app: Application) :
     val findQuery = mutableStateOf("")
     val findCurrent = mutableStateOf(0)
     val findTotal = mutableStateOf(0)
+    // Desktop mode (v0.7.0), mirrored from Rust UiState.
+    val desktopMode = mutableStateOf(false)
     val isReady = mutableStateOf(false)
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
@@ -81,6 +83,8 @@ class BrowserViewModel(app: Application) :
                 findQuery.value = uiState.value.findQuery
                 findCurrent.value = uiState.value.findCurrent
                 findTotal.value = uiState.value.findTotal
+                desktopMode.value = uiState.value.desktopMode
+                tabManager.setDesktopMode(currentTabId.value, uiState.value.desktopMode)
                 isReady.value =
                     true
             }
@@ -112,6 +116,7 @@ class BrowserViewModel(app: Application) :
         findQuery = "",
         findCurrent = 0,
         findTotal = 0,
+        desktopMode = session.desktopMode(),
     )
 
     private fun syncTabs(list: List<TabState>) {
@@ -147,6 +152,7 @@ class BrowserViewModel(app: Application) :
         findQuery.value = s.findQuery
         findCurrent.value = s.findCurrent
         findTotal.value = s.findTotal
+        desktopMode.value = s.desktopMode
         tabGroups.clear()
         tabGroups.addAll(s.groups)
         tabSections.clear()
@@ -166,6 +172,7 @@ class BrowserViewModel(app: Application) :
                 is Effect.FindNext -> tabManager.findNextInPage(currentTabId.value, true)
                 is Effect.FindPrevious -> tabManager.findNextInPage(currentTabId.value, false)
                 is Effect.ClearFind -> tabManager.clearFind(currentTabId.value)
+                is Effect.ApplyDesktopMode -> tabManager.setDesktopMode(currentTabId.value, e.enabled)
             }
         }
     }
@@ -227,6 +234,14 @@ class BrowserViewModel(app: Application) :
 
     fun disableSiteBlocking() {
         currentHost()?.let { AdblockManager.addWhitelist(it) }
+        reload()
+    }
+
+    fun siteBlockingDisabled(): Boolean =
+        currentTab?.url?.takeIf { it.isNotBlank() }?.let { AdblockManager.isWhitelisted(it) } ?: false
+
+    fun enableSiteBlocking() {
+        currentHost()?.let { AdblockManager.removeWhitelist(it) }
         reload()
     }
 
@@ -356,6 +371,8 @@ class BrowserViewModel(app: Application) :
     fun findNextMatch() = applyUpdate(session.dispatch(Action.FindNext))
 
     fun findPreviousMatch() = applyUpdate(session.dispatch(Action.FindPrevious))
+
+    fun toggleDesktop() = applyUpdate(session.dispatch(Action.ToggleDesktop))
 
     override fun onFindResult(tabId: String, current: Int, total: Int) =
         applyUpdate(session.dispatch(Action.FindResult(current, total)))

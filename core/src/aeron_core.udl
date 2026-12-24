@@ -22,6 +22,12 @@ namespace aeron_core {
     sequence<string> cache_evictions(sequence<CacheEntry> entries, i64 cap_bytes);
     string strip_tracking_params(string input);
     boolean is_https(string input);
+    // Origin-security class for the site-info panel (v0.7.0): "https" |
+    // "http" | "file" | "other". Kotlin localizes the code.
+    string site_security(string input);
+    // Desktop/mobile UA decision (v0.7.0): false returns the platform UA
+    // unchanged; true rewrites it to a desktop-shaped UA.
+    string user_agent_for(string mobile_ua, boolean desktop);
 };
 
 dictionary SearchEngine {
@@ -203,6 +209,8 @@ interface BrowserSession {
 
     // Collapsed-omnibox label of the selected tab (v0.6.1).
     string display_host();
+    // Desktop-mode flag for the selected tab (v0.7.0).
+    boolean desktop_mode();
     // Pre-segmented tab sections for the grid (v0.6.2; init mirroring).
     sequence<TabSection> tab_sections();
     // v0.6.0: tab-organization snapshots for Kotlin init mirroring.
@@ -280,6 +288,9 @@ interface Action {
     // Platform find outcome: 1-based active match ordinal + match total
     // (0/0 when nothing matched).
     FindResult(i32 current, i32 total);
+    // --- Desktop mode (v0.7.0): toggle the selected host in the remembered
+    // desktop-site set (incognito tabs never persist). ---
+    ToggleDesktop();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -312,6 +323,8 @@ dictionary UiState {
     string find_query;
     i32 find_current;
     i32 find_total;
+    // Desktop mode (v0.7.0): selected tab's host is a remembered desktop site.
+    boolean desktop_mode;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -339,6 +352,9 @@ interface Effect {
     FindPrevious();
     // Remove find highlights and detach the find listener.
     ClearFind();
+    // --- Desktop mode (v0.7.0): apply the host's UA/viewport choice to the
+    // selected tab's WebView (emitted before loads). ---
+    ApplyDesktopMode(boolean enabled);
 };
 
 // Result of dispatching one Action: the new state plus effects to run.
