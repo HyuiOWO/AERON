@@ -1131,8 +1131,7 @@ class TabWebViewManager(private val context: android.content.Context) {
      * The shared state machine is idempotent per event: a tap is
      * recorded with the same values whichever hook sees it first.
      */
-    private inner class FullscreenContainer(ctx: android.content.Context) :
-        FrameLayout(ctx) {
+    private inner class FullscreenContainer(ctx: android.content.Context) : FrameLayout(ctx) {
         private val touchSlop: Float =
             android.view.ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         private var downX = 0f
@@ -1192,36 +1191,34 @@ class TabWebViewManager(private val context: android.content.Context) {
             }
         }
 
-        override fun onTouchEvent(ev: MotionEvent): Boolean {
-            return try {
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        recordDown(ev)
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (!consumedTap && !tracking && isVerticalDrag(ev)) {
-                            startTracking()
-                        }
-                        if (tracking) applySwipe(ev.y)
-                        true
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        recordTap(ev)
-                        resetGesture()
-                        true
-                    }
-                    MotionEvent.ACTION_CANCEL -> {
-                        lastTapUpTime = 0L
-                        resetGesture()
-                        true
-                    }
-                    else -> true
+        override fun onTouchEvent(ev: MotionEvent): Boolean = try {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    recordDown(ev)
+                    true
                 }
-            } catch (t: Throwable) {
-                android.util.Log.e("TabWebViewManager", "fullscreen touch failed", t)
-                false
+                MotionEvent.ACTION_MOVE -> {
+                    if (!consumedTap && !tracking && isVerticalDrag(ev)) {
+                        startTracking()
+                    }
+                    if (tracking) applySwipe(ev.y)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    recordTap(ev)
+                    resetGesture()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    lastTapUpTime = 0L
+                    resetGesture()
+                    true
+                }
+                else -> true
             }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "fullscreen touch failed", t)
+            false
         }
 
         private fun recordDown(ev: MotionEvent) {
@@ -1237,7 +1234,8 @@ class TabWebViewManager(private val context: android.content.Context) {
 
         private fun isDoubleTap(ev: MotionEvent): Boolean {
             val gap = ev.eventTime - lastTapUpTime
-            return lastTapUpTime > 0L && gap in 1L..350L &&
+            return lastTapUpTime > 0L &&
+                gap in 1L..350L &&
                 kotlin.math.abs(ev.x - lastTapX) < touchSlop * 2 &&
                 kotlin.math.abs(ev.y - lastTapY) < touchSlop * 2
         }
