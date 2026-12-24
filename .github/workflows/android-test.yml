@@ -76,16 +76,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: TEMP-DIAGNOSTIC clippy annotations
-        if: always()
-        continue-on-error: true
-        run: |
-          grep -A 8 "^error" /tmp/clippy.log | head -90 | while IFS= read -r l; do echo "::error title=CLIPPY::$l"; done
-
-      # Compile the test binaries in their own step so the dependency + test
-      # compile is cached by rust-cache even when the test *run* later fails or
-      # times out. Also emits crate-level `--timings` for the per-step timing
-      # report (req: identify which step dominates the build).
       - name: Compile tests (cached even if tests fail)
         run: cargo test --no-run --timings
 
@@ -121,8 +111,6 @@ jobs:
   android-compile:
     name: Android compile check
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -199,27 +187,6 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      - name: TEMP-DIAGNOSTIC spotlessApply + push formatted commit
-        if: always()
-        continue-on-error: true
-        run: |
-          set +e
-          gradle :app:spotlessApply --no-daemon > /tmp/spotapply.log 2>&1
-          echo "::error title=TEMPAPPLY::spotlessApply exit=$?"
-          grep -A 20 "What went wrong" /tmp/spotapply.log | head -25 | while IFS= read -r l; do echo "::error title=TEMPAPPLY::$l"; done
-          rm -rf app/src/main/kotlin/uniffi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src .editorconfig
-          git fetch origin "${{ github.head_ref }}"
-          git reset --soft "origin/${{ github.head_ref }}"
-          git commit -m "style: spotlessApply formatting (automated, v0.7.0 PR1)" > /tmp/commit.log 2>&1
-          echo "::error title=TEMPAPPLY::commit exit=$?"
-          tail -2 /tmp/commit.log | while IFS= read -r l; do echo "::error title=TEMPAPPLY::$l"; done
-          git push origin "HEAD:${{ github.head_ref }}" > /tmp/push.log 2>&1
-          echo "::error title=TEMPAPPLY::push exit=$?"
-          cat /tmp/push.log | while IFS= read -r l; do echo "::error title=TEMPAPPLY::$l"; done
-
       - name: Spotless check (ktlint, 120 cols)
         run: gradle :app:spotlessCheck --no-daemon
 
@@ -244,13 +211,6 @@ jobs:
             tail -n 200 /tmp/gradle_compile.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: TEMP-DIAGNOSTIC gradle annotations
-        if: always()
-        continue-on-error: true
-        run: |
-          grep -E "^e: |error:|Unresolved reference|Type mismatch|Cannot access|No value passed|format violations" /tmp/gradle_compile.log | head -25 | while IFS= read -r l; do echo "::error title=GRADLE::$l"; done
-          grep -B2 -A 15 "What went wrong" /tmp/gradle_compile.log | head -40 | while IFS= read -r l; do echo "::error title=GRADLECTX::$l"; done
 
   i18n:
     name: i18n parity & hardcoded-Vietnamese guard
