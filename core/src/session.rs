@@ -2217,12 +2217,15 @@ mod tests {
         // Accent-free query matches the accented title; the bookmark wins
         // and the identical history URL is de-duplicated away.
         let sug = st.suggestions("bao moi".to_string());
-        assert_eq!(sug.len(), 1);
-        assert!(sug[0].is_bookmark);
-        assert_eq!(sug[0].host, "baomoi.com");
-        assert_eq!(sug[0].title, "Báo Mới");
+        // v0.7.0 PR3: a non-URL query leads with the search row; the
+        // bookmark follows as the first real entry.
+        assert_eq!(sug.len(), 2);
+        assert_eq!(sug[0].kind, "search");
+        assert!(sug[1].is_bookmark);
+        assert_eq!(sug[1].host, "baomoi.com");
+        assert_eq!(sug[1].title, "Báo Mới");
         // Accented query folds the same way.
-        assert_eq!(st.suggestions("báo".to_string()).len(), 1);
+        assert_eq!(st.suggestions("báo".to_string()).len(), 2);
         // Blank query: bookmarks first, then history visits.
         let sug = st.suggestions("".to_string());
         assert_eq!(sug.len(), 2);

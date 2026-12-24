@@ -91,21 +91,6 @@ jobs:
       # hang; the last "test NAME ..." line in the tail (job summary) then names
       # the offending test (req 5). Restoring a clean step after the deadlock
       # fix in core/src/session.rs (re-entrant Mutex lock in inner_selected()).
-      - name: TEMP-DIAGNOSTIC rust annotations
-        if: always()
-        run: |
-          grep -n "panicked at" /tmp/test.log | head -1 | while IFS=: read -r _ f l rest; do
-            sed -n "$((l)),$((l+2))p" /tmp/test.log | while IFS= read -r line; do
-              echo "::error title=RCORERP::$line"
-            done
-          done
-          grep -E "^(error|warning):" /tmp/test.log | head -20 | while IFS= read -r line; do
-            echo "::error title=RCOMP::$line"
-          done
-          grep -E "error\[E[0-9]+\]|--> " /tmp/clippy.log | head -30 | while IFS= read -r line; do
-            echo "::error title=RCLIP::$line"
-          done
-
       - name: Test (Rust core)
         run: |
           set -o pipefail
@@ -122,6 +107,21 @@ jobs:
             exit 1
           fi
           exit $rc
+
+      - name: TEMP-DIAGNOSTIC rust annotations
+        if: always()
+        run: |
+          grep -n "panicked at" /tmp/test.log | head -1 | while IFS=: read -r _ f l rest; do
+            sed -n "$((l)),$((l+2))p" /tmp/test.log | while IFS= read -r line; do
+              echo "::error title=RCORERP::$line"
+            done
+          done
+          grep -E "^(error|warning):" /tmp/test.log | head -20 | while IFS= read -r line; do
+            echo "::error title=RCOMP::$line"
+          done
+          grep -E "error\[E[0-9]+\]|--> " /tmp/clippy.log | head -30 | while IFS= read -r line; do
+            echo "::error title=RCLIP::$line"
+          done
 
   android-compile:
     name: Android compile check
