@@ -362,7 +362,7 @@ class FullscreenVideoTest {
             val viewRef = showFake(instrumentation, activity, wvRef.get(), FakeCallback())
             val fakeView = viewRef.get()
             awaitMain(instrumentation, "custom view never shown") { manager.inFullscreen }
-            Thread.sleep(500) // let the landscape rotation settle
+            Thread.sleep(700) // let the landscape rotation settle
             val containerRef = AtomicReference<ViewGroup>()
             awaitMain(instrumentation, "container never laid out") {
                 val parent = fakeView.parent as? ViewGroup
@@ -374,11 +374,14 @@ class FullscreenVideoTest {
                 }
             }
             val container = containerRef.get()
-            val w = container.width.toFloat()
-            val h = container.height.toFloat()
 
-            // Single tap passes through: the indicator stays hidden.
+            // Single tap passes through: the indicator stays hidden. Sizes
+            // are read fresh inside each dispatch block: the fullscreen
+            // entry rotates the emulator, so stale width/height would put
+            // the touch points on the wrong half of the container.
             instrumentation.runOnMainSync {
+                val w = container.width.toFloat()
+                val h = container.height.toFloat()
                 dispatchTouch(container, 1000, 1000, MotionEvent.ACTION_DOWN, w * 0.5f, h * 0.5f)
                 dispatchTouch(container, 1000, 1050, MotionEvent.ACTION_UP, w * 0.5f, h * 0.5f)
             }
@@ -393,6 +396,8 @@ class FullscreenVideoTest {
             }
             val volBefore = am.getStreamVolume(AudioManager.STREAM_MUSIC)
             instrumentation.runOnMainSync {
+                val w = container.width.toFloat()
+                val h = container.height.toFloat()
                 dispatchTouch(container, 3000, 3000, MotionEvent.ACTION_DOWN, w * 0.75f, h * 0.85f)
                 dispatchTouch(container, 3000, 3050, MotionEvent.ACTION_MOVE, w * 0.75f, h * 0.35f)
                 dispatchTouch(container, 3000, 3080, MotionEvent.ACTION_MOVE, w * 0.75f, h * 0.25f)
@@ -402,13 +407,18 @@ class FullscreenVideoTest {
             instrumentation.runOnMainSync {
                 volAfter.set(am.getStreamVolume(AudioManager.STREAM_MUSIC))
             }
-            assertTrue("volume swipe must raise volume", volAfter.get() > volBefore)
+            assertTrue(
+                "volume swipe must raise volume (before=$volBefore max=$maxVol)",
+                volAfter.get() > volBefore,
+            )
             val (volVis, volText) = indicatorState(instrumentation, container)
             assertTrue("volume indicator must show", volVis)
             assertTrue("volume indicator text: $volText", volText.contains("%"))
 
             // Left-half vertical swipe raises the window brightness.
             instrumentation.runOnMainSync {
+                val w = container.width.toFloat()
+                val h = container.height.toFloat()
                 dispatchTouch(container, 5000, 5000, MotionEvent.ACTION_DOWN, w * 0.2f, h * 0.85f)
                 dispatchTouch(container, 5000, 5050, MotionEvent.ACTION_MOVE, w * 0.2f, h * 0.5f)
                 dispatchTouch(container, 5000, 5080, MotionEvent.ACTION_MOVE, w * 0.2f, h * 0.4f)
@@ -423,6 +433,8 @@ class FullscreenVideoTest {
             // Double-tap on the right half seeks +10s (indicator proves it;
             // the page has no <video>, so the JS seek itself is a no-op).
             instrumentation.runOnMainSync {
+                val w = container.width.toFloat()
+                val h = container.height.toFloat()
                 dispatchTouch(container, 7000, 7000, MotionEvent.ACTION_DOWN, w * 0.8f, h * 0.5f)
                 dispatchTouch(container, 7000, 7050, MotionEvent.ACTION_UP, w * 0.8f, h * 0.5f)
                 dispatchTouch(container, 7000, 7150, MotionEvent.ACTION_DOWN, w * 0.8f, h * 0.5f)
