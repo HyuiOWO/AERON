@@ -702,6 +702,9 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 
     private fun restoreFullscreenWindow(act: Activity) {
+        // Orientation first: it is the state users actually notice stuck,
+        // and no insets/attrs failure below may strand the Activity sideways.
+        act.requestedOrientation = fsPrevOrientation
         WindowCompat.setDecorFitsSystemWindows(act.window, true)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
             val attrs = act.window.attributes
@@ -711,7 +714,6 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
         WindowInsetsControllerCompat(act.window, act.window.decorView)
             .show(WindowInsetsCompat.Type.systemBars())
-        act.requestedOrientation = fsPrevOrientation
     }
 
     // Fully transparent poster so a fullscreen <video> shows no white flash.

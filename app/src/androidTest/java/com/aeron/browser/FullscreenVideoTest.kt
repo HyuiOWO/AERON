@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aeron.browser.browser.TabWebViewManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -215,10 +216,25 @@ class FullscreenVideoTest {
             awaitMain(instrumentation, "exit never reported") {
                 recording.exited == 1 && !manager.inFullscreen
             }
-            awaitMain(instrumentation, "orientation not restored") {
-                activity.requestedOrientation == prevOrientation.get() &&
-                    fakeView.parent == null
+            // Value-carrying assert: on failure the message names both the
+            // captured previous orientation and the actual restored one.
+            val restoreDeadline = System.currentTimeMillis() + 10_000
+            var actualOrientation = Int.MIN_VALUE
+            while (System.currentTimeMillis() < restoreDeadline) {
+                val cur = AtomicInteger(Int.MIN_VALUE)
+                instrumentation.runOnMainSync { cur.set(activity.requestedOrientation) }
+                actualOrientation = cur.get()
+                if (actualOrientation == prevOrientation.get() && fakeView.parent == null) {
+                    break
+                }
+                Thread.sleep(200)
             }
+            assertEquals(
+                "orientation not restored",
+                prevOrientation.get(),
+                actualOrientation,
+            )
+            assertNull("custom view still parented after hide", fakeView.parent)
         } finally {
             manager.events = realEvents
             instrumentation.runOnMainSync {
