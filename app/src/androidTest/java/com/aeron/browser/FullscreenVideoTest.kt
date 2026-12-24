@@ -132,19 +132,13 @@ class FullscreenVideoTest {
     // Orientation the shared singleTask Activity had before the test
     // showed a custom view; restore must return to exactly this value
     // (asserting a hard-coded UNSPECIFIED leaks between tests).
-    private fun captureOrientation(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicInteger {
+    private fun captureOrientation(instrumentation: Instrumentation, activity: Activity): AtomicInteger {
         val ref = AtomicInteger(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
         instrumentation.runOnMainSync { ref.set(activity.requestedOrientation) }
         return ref
     }
 
-    private fun resetOrientation(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ) {
+    private fun resetOrientation(instrumentation: Instrumentation, activity: Activity) {
         instrumentation.runOnMainSync {
             activity.requestedOrientation =
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
