@@ -48,6 +48,7 @@ class BrowserViewModel(app: Application) :
     val sortMode = mutableStateOf("recent")
     val displayHost = mutableStateOf("")
     val focusAddressBar = mutableStateOf(0)
+
     // Find-in-page bar (v0.7.0), mirrored from Rust UiState.
     val findOpen = mutableStateOf(false)
     val findQuery = mutableStateOf("")
