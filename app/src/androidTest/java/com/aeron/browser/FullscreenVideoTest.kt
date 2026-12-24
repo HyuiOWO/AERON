@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.aeron_core.TabState
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -128,6 +129,28 @@ class FullscreenVideoTest {
         return wvRef
     }
 
+    // Orientation the shared singleTask Activity had before the test
+    // showed a custom view; restore must return to exactly this value
+    // (asserting a hard-coded UNSPECIFIED leaks between tests).
+    private fun captureOrientation(
+        instrumentation: Instrumentation,
+        activity: Activity,
+    ): AtomicInteger {
+        val ref = AtomicInteger(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+        instrumentation.runOnMainSync { ref.set(activity.requestedOrientation) }
+        return ref
+    }
+
+    private fun resetOrientation(
+        instrumentation: Instrumentation,
+        activity: Activity,
+    ) {
+        instrumentation.runOnMainSync {
+            activity.requestedOrientation =
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     private fun showFake(
         instrumentation: Instrumentation,
         activity: Activity,
@@ -159,6 +182,7 @@ class FullscreenVideoTest {
             manager.events = recording
             val wvRef = loadFakeWebView(instrumentation, activity, manager, tabId)
             wvRefHolder = wvRef
+            val prevOrientation = captureOrientation(instrumentation, activity)
             val viewRef = showFake(instrumentation, activity, wvRef.get(), FakeCallback())
             val fakeView = viewRef.get()
 
@@ -198,8 +222,7 @@ class FullscreenVideoTest {
                 recording.exited == 1 && !manager.inFullscreen
             }
             awaitMain(instrumentation, "orientation not restored") {
-                activity.requestedOrientation ==
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED &&
+                activity.requestedOrientation == prevOrientation.get() &&
                     fakeView.parent == null
             }
         } finally {
@@ -208,6 +231,7 @@ class FullscreenVideoTest {
                 runCatching { wvRefHide(wvRefHolder) }
                 manager.destroy(tabId)
             }
+            resetOrientation(instrumentation, activity)
             wvRefHolder = null
         }
     }
@@ -254,6 +278,7 @@ class FullscreenVideoTest {
                 runCatching { wvRefHide(wvRefHolder) }
                 manager.destroy(tabId)
             }
+            resetOrientation(instrumentation, activity)
             wvRefHolder = null
         }
     }
@@ -273,17 +298,18 @@ class FullscreenVideoTest {
             manager.events = RecordingEvents()
             val wvRef = loadFakeWebView(instrumentation, activity, manager, tabId)
             wvRefHolder = wvRef
+            val prevOrientation = captureOrientation(instrumentation, activity)
             showFake(instrumentation, activity, wvRef.get(), FakeCallback())
             awaitMain(instrumentation, "custom view never shown") { manager.inFullscreen }
 
             instrumentation.runOnMainSync { manager.destroy(tabId) }
             awaitMain(instrumentation, "destroy did not exit fullscreen") {
                 !manager.inFullscreen &&
-                    activity.requestedOrientation ==
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    activity.requestedOrientation == prevOrientation.get()
             }
         } finally {
             manager.events = realEvents
+            resetOrientation(instrumentation, activity)
             wvRefHolder = null
         }
     }
@@ -303,23 +329,34 @@ class FullscreenVideoTest {
             Thread.sleep(2_000)
             val wvRef = loadFakeWebView(instrumentation, activity, manager, tabId)
             wvRefHolder = wvRef
+            val prevOrientation = captureOrientation(instrumentation, activity)
             showFake(instrumentation, activity, wvRef.get(), FakeCallback())
             awaitMain(instrumentation, "custom view never shown") {
                 manager.inFullscreen &&
                     activity.requestedOrientation ==
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            // Deliver BACK straight to the Activity: input injection depends
+            // on window focus, which the fake overlay views make flaky; the
+            // dispatcher -> BackHandler -> VM path under test is identical.
+            instrumentation.runOnMainSync {
+                activity.dispatchKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK),
+                )
+                activity.dispatchKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK),
+                )
+            }
             awaitMain(instrumentation, "Back did not exit fullscreen") {
                 !manager.inFullscreen &&
-                    activity.requestedOrientation ==
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    activity.requestedOrientation == prevOrientation.get()
             }
         } finally {
             instrumentation.runOnMainSync {
                 runCatching { wvRefHide(wvRefHolder) }
                 manager.destroy(tabId)
             }
+            resetOrientation(instrumentation, activity)
             wvRefHolder = null
         }
     }
