@@ -57,6 +57,10 @@ class BrowserViewModel(app: Application) :
 
     // Desktop mode (v0.7.0), mirrored from Rust UiState.
     val desktopMode = mutableStateOf(false)
+
+    // Video fullscreen (v0.7.1), mirrored from Rust UiState.
+    val videoFullscreen = mutableStateOf(false)
+    val videoFullscreenTab = mutableStateOf("")
     val isReady = mutableStateOf(false)
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
@@ -118,6 +122,8 @@ class BrowserViewModel(app: Application) :
         findCurrent = 0,
         findTotal = 0,
         desktopMode = session.desktopMode(),
+        videoFullscreen = false,
+        videoFullscreenTab = "",
     )
 
     private fun syncTabs(list: List<TabState>) {
@@ -154,6 +160,8 @@ class BrowserViewModel(app: Application) :
         findCurrent.value = s.findCurrent
         findTotal.value = s.findTotal
         desktopMode.value = s.desktopMode
+        videoFullscreen.value = s.videoFullscreen
+        videoFullscreenTab.value = s.videoFullscreenTab
         tabGroups.clear()
         tabGroups.addAll(s.groups)
         tabSections.clear()
@@ -174,6 +182,7 @@ class BrowserViewModel(app: Application) :
                 is Effect.FindPrevious -> tabManager.findNextInPage(currentTabId.value, false)
                 is Effect.ClearFind -> tabManager.clearFind(currentTabId.value)
                 is Effect.ApplyDesktopMode -> tabManager.setDesktopMode(currentTabId.value, e.enabled)
+                is Effect.ExitFullscreen -> tabManager.exitFullscreen()
             }
         }
     }
@@ -309,6 +318,10 @@ class BrowserViewModel(app: Application) :
         val tab =
             currentTab ?: return false
         return when (session.decideBackAction(false)) {
+            BackAction.EXIT_FULLSCREEN -> {
+                tabManager.exitFullscreen()
+                true
+            }
             BackAction.GO_BACK -> {
                 tabManager.goBack(tab.id)
                 true
@@ -374,6 +387,16 @@ class BrowserViewModel(app: Application) :
     fun findPreviousMatch() = applyUpdate(session.dispatch(Action.FindPrevious))
 
     fun toggleDesktop() = applyUpdate(session.dispatch(Action.ToggleDesktop))
+
+    // Video fullscreen (v0.7.1): pure forwards; Rust owns the marker and
+    // Back priority, TabWebViewManager owns the platform overlay.
+    fun exitFullscreen() = tabManager.exitFullscreen()
+
+    override fun onVideoFullscreenEntered(tabId: String) =
+        applyUpdate(session.dispatch(Action.VideoFullscreenEntered(tabId)))
+
+    override fun onVideoFullscreenExited(tabId: String) =
+        applyUpdate(session.dispatch(Action.VideoFullscreenExited))
 
     // Swipe-to-switch (v0.7.0 PR3): Rust picks the adjacent tab.
     fun nextTab() = applyUpdate(session.dispatch(Action.NextTab))

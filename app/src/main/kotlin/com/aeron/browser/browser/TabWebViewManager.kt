@@ -1,8 +1,10 @@
 package com.aeron.browser.browser
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.*
 import android.graphics.Bitmap
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -13,6 +15,11 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.aeron.browser.AERONApplication
 import uniffi.aeron_core.TabState
 import java.io.*
@@ -27,6 +34,13 @@ import java.util.concurrent.Executors
 //   -2 = ERR_USER_CANCELLED (navigation cancelled, e.g. by the app)
 private const val ERR_ABORTED = -3
 private const val ERR_USER_CANCELLED = -2
+
+// Reads the first <video> shape on the page ('portrait' / 'landscape' / '');
+// runs on the WebView's JS engine, result arrives via the evaluateJavascript
+// callback on the main thread (v0.7.1 fullscreen orientation choice).
+private const val PORTRAIT_VIDEO_JS =
+    "(function(){var v=document.querySelector('video');if(!v)return '';" +
+        "return v.videoHeight>v.videoWidth?'portrait':'landscape';})()"
 
 // Owns one WebView per tab (Rust TabState metadata). WebViews are created
 // lazily and kept alive (detached when their tab is not visible) so each tab
@@ -61,7 +75,26 @@ class TabWebViewManager(private val context: android.content.Context) {
         // Find in page (v0.7.0): the platform search finished a round; Rust
         // keeps the counts. Default no-op so simple fakes stay valid.
         fun onFindResult(tabId: String, current: Int, total: Int) {}
+
+        // Video fullscreen (v0.7.1): the platform custom view appeared /
+        // disappeared for [tabId]; Rust keeps the marker + Back priority.
+        fun onVideoFullscreenEntered(tabId: String) {}
+
+        fun onVideoFullscreenExited(tabId: String) {}
     }
+
+    // Hosting Activity for window/decor operations (fullscreen, PiP),
+    // wired by MainActivity; null before first creation / after destroy.
+    @Volatile var activityRef: Activity? = null
+
+    // HTML5 fullscreen custom-view state (v0.7.1). Main-thread only: the
+    // WebChromeClient callbacks and every mutator below run there.
+    private var fsView: View? = null
+    private var fsCallback: WebChromeClient.CustomViewCallback? = null
+    private var fsContainer: FrameLayout? = null
+    private var fsTabId: String? = null
+    private var fsPrevOrientation: Int =
+        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
     private val webViews = ConcurrentHashMap<String, WebView>()
 
@@ -105,6 +138,15 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
 
     fun destroy(tabId: String) {
+        if (fsTabId == tabId) {
+            // Exit synchronously on the main thread so no black overlay can
+            // outlive its tab; other threads hop over via the handler.
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                exitFullscreen()
+            } else {
+                mainHandler.post { exitFullscreen() }
+            }
+        }
         pendingCaptures.remove(tabId)?.let { mainHandler.removeCallbacks(it) }
         val dead = webViews.remove(tabId)
         cosmeticInjector.detach(tabId)
@@ -539,6 +581,168 @@ class TabWebViewManager(private val context: android.content.Context) {
         webViews.values.forEach { runCatching { it.onResume() } }
     }
 
+    /** Whether a video is currently shown in the fullscreen overlay. */
+    val inFullscreen: Boolean get() = fsView != null
+
+    /**
+     * Show the page-requested fullscreen [view] (v0.7.1): a black container
+     * over the whole Activity window holds it MATCH_PARENT while the app UI
+     * stays composed underneath (removing the Compose host would detach the
+     * WebView that owns the view). Only one custom view at a time: a second
+     * request is refused through its own callback. Main thread only.
+     */
+    fun showCustomView(
+        tabId: String,
+        view: View,
+        callback: WebChromeClient.CustomViewCallback,
+    ) {
+        try {
+            if (fsView != null) {
+                runCatching { callback.onCustomViewHidden() }
+                return
+            }
+            val act =
+                activityRef ?: run {
+                    runCatching { callback.onCustomViewHidden() }
+                    return
+                }
+            val decor = act.window.decorView as? ViewGroup
+            if (decor == null) {
+                runCatching { callback.onCustomViewHidden() }
+                return
+            }
+            fsPrevOrientation = act.requestedOrientation
+            val container = FrameLayout(act)
+            container.setBackgroundColor(android.graphics.Color.BLACK)
+            container.keepScreenOn = true
+            view.keepScreenOn = true
+            container.addView(
+                view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            decor.addView(
+                container,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            fsView = view
+            fsCallback = callback
+            fsContainer = container
+            fsTabId = tabId
+            applyFullscreenWindow(act)
+            // Landscape by default; a portrait video keeps the sensor free
+            // instead of being forced sideways.
+            act.requestedOrientation =
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            webViews[tabId]?.evaluateJavascript(PORTRAIT_VIDEO_JS) { result ->
+                try {
+                    if (result != null && result.contains("portrait")) {
+                        act.requestedOrientation =
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("TabWebViewManager", "portrait check failed", t)
+                }
+            }
+            events?.onVideoFullscreenEntered(tabId)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "showCustomView failed", t)
+            runCatching { callback.onCustomViewHidden() }
+        }
+    }
+
+    /** Tear down the fullscreen overlay (Back / tab gone / renderer died). */
+    fun exitFullscreen() {
+        try {
+            val callback = fsCallback ?: return
+            try {
+                callback.onCustomViewHidden()
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "onCustomViewHidden failed", t)
+            }
+            // The WebView normally answers with onHideCustomView; clean up
+            // here too in case it never does (view already hidden).
+            cleanupFullscreen()
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "exitFullscreen failed", t)
+        }
+    }
+
+    private fun cleanupFullscreen() {
+        val view = fsView ?: return
+        val container = fsContainer
+        val tabId = fsTabId
+        fsView = null
+        fsCallback = null
+        fsContainer = null
+        fsTabId = null
+        try {
+            runCatching { view.keepScreenOn = false }
+            (container?.parent as? ViewGroup)?.removeView(container)
+            activityRef?.let { restoreFullscreenWindow(it) }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "cleanupFullscreen failed", t)
+        }
+        if (!tabId.isNullOrEmpty()) events?.onVideoFullscreenExited(tabId)
+    }
+
+    private fun applyFullscreenWindow(act: Activity) {
+        WindowCompat.setDecorFitsSystemWindows(act.window, false)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val attrs = act.window.attributes
+            attrs.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            act.window.attributes = attrs
+        }
+        val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun restoreFullscreenWindow(act: Activity) {
+        WindowCompat.setDecorFitsSystemWindows(act.window, true)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val attrs = act.window.attributes
+            attrs.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            act.window.attributes = attrs
+        }
+        WindowInsetsControllerCompat(act.window, act.window.decorView)
+            .show(WindowInsetsCompat.Type.systemBars())
+        act.requestedOrientation = fsPrevOrientation
+    }
+
+    // Fully transparent poster so a fullscreen <video> shows no white flash.
+    private fun transparentPoster(): Bitmap =
+        Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+
+    // Small centered spinner over black while the video surface prepares.
+    private fun videoLoadingView(): View? {
+        return try {
+            val ctx = activityRef ?: context
+            val wrap = FrameLayout(ctx)
+            wrap.setBackgroundColor(android.graphics.Color.BLACK)
+            wrap.addView(
+                ProgressBar(ctx),
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER,
+                ),
+            )
+            wrap
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "videoLoadingView failed", t)
+            null
+        }
+    }
+
     private fun createWebView(tab: TabState): WebView {
         val wv = WebView(context)
         // Fill the host container in both dimensions. Without explicit MATCH_PARENT
@@ -811,5 +1015,22 @@ class TabWebViewManager(private val context: android.content.Context) {
         ) {
             callback?.invoke(origin, false, false)
         }
+
+        // Video fullscreen (v0.7.1): hand the page's custom view to the
+        // manager, which overlays it on the Activity window.
+        override fun onShowCustomView(
+            view: View,
+            callback: WebChromeClient.CustomViewCallback,
+        ) {
+            this@TabWebViewManager.showCustomView(tabId, view, callback)
+        }
+
+        override fun onHideCustomView() {
+            this@TabWebViewManager.cleanupFullscreen()
+        }
+
+        override fun getDefaultVideoPoster(): Bitmap = transparentPoster()
+
+        override fun getVideoLoadingProgressView(): View? = videoLoadingView()
     }
 }

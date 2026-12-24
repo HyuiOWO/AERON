@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -130,6 +131,7 @@ fun BrowserScreen(
     var siteInfoOpen by remember { mutableStateOf(false) }
     var qrOpen by remember { mutableStateOf(false) }
     val desktopMode by browserVm.desktopMode
+    val videoFullscreen by browserVm.videoFullscreen
     // Single source of truth for the address-bar mode (see AddressBar). Lifted
     // here so the system Back press can collapse it before anything else.
     var addressExpanded by remember { mutableStateOf(false) }
@@ -142,7 +144,10 @@ fun BrowserScreen(
     val crashLog = remember(showCrash) { if (showCrash) CrashReporter.getLastCrash(app) else null }
 
     BackHandler(enabled = true) {
-        if (findOpen) {
+        if (videoFullscreen) {
+            // 0) Exit video fullscreen before any other Back action (v0.7.1).
+            browserVm.exitFullscreen()
+        } else if (findOpen) {
             // 0) Close the find bar first.
             browserVm.closeFind()
         } else if (addressExpanded) {
@@ -164,6 +169,7 @@ fun BrowserScreen(
                 Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
+                    .alpha(if (videoFullscreen) 0f else 1f)
                     .padding(bottom = 4.dp),
             ) {
                 if (isLoading) {

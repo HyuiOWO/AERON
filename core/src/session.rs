@@ -33,6 +33,7 @@ use crate::storage::Storage;
 // implementations conflict (E0119).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackAction {
+    ExitFullscreen,
     CollapseAddressBar,
     GoBack,
     GoHome,
@@ -198,6 +199,11 @@ struct SessionInner {
     // storage setting (comma-joined), loaded lazily on first dispatch.
     desktop_sites: Vec<String>,
     desktop_loaded: bool,
+    // Video fullscreen (v0.7.1): id of the tab currently showing an HTML5
+    // fullscreen custom view; empty when no tab is fullscreen. Kotlin owns
+    // the platform view; this marker drives Back priority and the
+    // forced-exit paths (tab switch/close, renderer death).
+    video_fullscreen_tab: String,
 }
 
 /// Max tabs kept for one-shot restore (`RestoreClosedTab`).
@@ -360,6 +366,7 @@ impl Default for SessionInner {
             find_total: 0,
             desktop_sites: Vec::new(),
             desktop_loaded: false,
+            video_fullscreen_tab: String::new(),
         }
     }
 }
@@ -462,6 +469,17 @@ impl BrowserSession {
     }
 
     /// Select the tab with `id` (no-op if it does not exist).
+    /// Forget the fullscreen tab (if any) and queue the platform teardown.
+    /// Called when the fullscreen tab goes away (close / close others /
+    /// close all) so the overlay never outlives its tab (v0.7.1).
+    fn exit_fullscreen_effect(&self, effects: &mut Vec<Effect>) {
+        let mut inner = self.lock();
+        if !inner.video_fullscreen_tab.is_empty() {
+            inner.video_fullscreen_tab.clear();
+            effects.push(Effect::ExitFullscreen);
+        }
+    }
+
     /// Shared tab-switch path (v0.7.0 PR3): capture the outgoing tab's
     /// preview, select the target, reset find state, and apply the target
     /// host's desktop choice. Used by `SwitchTab` and swipe navigation.
@@ -478,7 +496,18 @@ impl BrowserSession {
             }
             key
         };
+        // Leaving the fullscreen tab for a different one tears the overlay
+        // down first (v0.7.1); switching to the fullscreen tab itself (or
+        // when nothing is fullscreen) keeps the marker untouched.
+        let exit_fs = {
+            let inner = self.lock();
+            !inner.video_fullscreen_tab.is_empty() && inner.video_fullscreen_tab != id
+        };
         self.select_tab(id);
+        if exit_fs {
+            self.lock().video_fullscreen_tab.clear();
+            effects.push(Effect::ExitFullscreen);
+        }
         reset_find(&mut self.lock());
         effects.push(Effect::ApplyDesktopMode {
             enabled: selected_is_desktop(&self.lock()),
@@ -860,9 +889,12 @@ impl BrowserSession {
     // --- Back policy ---
 
     /// Decide how a system Back press should be handled, following the order:
-    /// collapse an expanded address bar → go back on a real page → go Home →
-    /// minimise the app.
+    /// exit video fullscreen → collapse an expanded address bar → go back on
+    /// a real page → go Home → minimise the app (v0.7.1).
     pub fn decide_back_action(&self, address_bar_expanded: bool) -> BackAction {
+        if !self.lock().video_fullscreen_tab.is_empty() {
+            return BackAction::ExitFullscreen;
+        }
         if address_bar_expanded {
             return BackAction::CollapseAddressBar;
         }
@@ -1088,6 +1120,8 @@ impl BrowserSession {
             find_current: inner.find_current,
             find_total: inner.find_total,
             desktop_mode: selected_is_desktop(&inner),
+            video_fullscreen: !inner.video_fullscreen_tab.is_empty(),
+            video_fullscreen_tab: inner.video_fullscreen_tab.clone(),
         };
         drop(inner);
         state
@@ -1147,7 +1181,11 @@ impl BrowserSession {
                 }
             }
             Action::CloseTab { id } => {
+                let was_fs = self.lock().video_fullscreen_tab == id;
                 self.close_tab(id);
+                if was_fs {
+                    self.exit_fullscreen_effect(&mut effects);
+                }
             }
             Action::SwitchTab { id } => {
                 // Capture the outgoing tab's preview before switching away
@@ -1267,6 +1305,17 @@ impl BrowserSession {
                     inner.load_error = "render_gone".to_string();
                     inner.generation += 1;
                 }
+                // A dead renderer can no longer present the custom view:
+                // drop the marker and have Kotlin tear the overlay down.
+                let mut exit_fs = false;
+                if !id.is_empty() && inner.video_fullscreen_tab == id {
+                    inner.video_fullscreen_tab.clear();
+                    exit_fs = true;
+                }
+                drop(inner);
+                if exit_fs {
+                    effects.push(Effect::ExitFullscreen);
+                }
             }
             Action::ClearLoadError => {
                 self.lock().load_error.clear();
@@ -1275,10 +1324,21 @@ impl BrowserSession {
                 self.toggle_pin(id);
             }
             Action::CloseOthers { id } => {
+                let fs_elsewhere = {
+                    let inner = self.lock();
+                    !inner.video_fullscreen_tab.is_empty() && inner.video_fullscreen_tab != id
+                };
                 self.close_others(id);
+                if fs_elsewhere {
+                    self.exit_fullscreen_effect(&mut effects);
+                }
             }
             Action::CloseAll => {
+                let had_fs = !self.lock().video_fullscreen_tab.is_empty();
                 self.close_all_tabs();
+                if had_fs {
+                    self.exit_fullscreen_effect(&mut effects);
+                }
             }
             Action::RestoreClosedTab => {
                 self.restore_closed();
@@ -1385,6 +1445,12 @@ impl BrowserSession {
                     effects.push(Effect::ApplyDesktopMode { enabled });
                     effects.push(Effect::Reload);
                 }
+            }
+            Action::VideoFullscreenEntered { tab_id } => {
+                self.lock().video_fullscreen_tab = tab_id;
+            }
+            Action::VideoFullscreenExited => {
+                self.lock().video_fullscreen_tab.clear();
             }
             Action::NextTab => {
                 if let Some(id) = self.adjacent_tab_id(true) {
@@ -1505,6 +1571,11 @@ pub enum Action {
     // wrapping around; Rust decides the target. ---
     NextTab,
     PreviousTab,
+    // --- Video fullscreen (v0.7.1): Kotlin reports the platform custom-view
+    // lifecycle; the fullscreen tab marker lives here so Back priority and
+    // the forced-exit paths stay in Rust. ---
+    VideoFullscreenEntered { tab_id: String },
+    VideoFullscreenExited,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1527,6 +1598,9 @@ pub enum Effect {
     // --- Desktop mode (v0.7.0): apply this host's UA/viewport choice to the
     // selected tab's WebView before the next load. ---
     ApplyDesktopMode { enabled: bool },
+    // --- Video fullscreen (v0.7.1): tear down the platform fullscreen
+    // overlay (tab switched/closed or renderer gone while fullscreen). ---
+    ExitFullscreen,
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1560,6 +1634,10 @@ pub struct UiState {
     // Desktop mode (v0.7.0): the selected tab's host is remembered as a
     // desktop site.
     pub desktop_mode: bool,
+    // Video fullscreen (v0.7.1): whether any tab is in HTML5 fullscreen and
+    // which tab it is ("" when none). Compose hides chrome while true.
+    pub video_fullscreen: bool,
+    pub video_fullscreen_tab: String,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1608,6 +1686,62 @@ mod tests {
         // Next from the first goes to the second.
         let u = s.dispatch(Action::NextTab);
         assert_eq!(u.state.selected_tab_id, second);
+    }
+
+    #[test]
+    fn fullscreen_back_priority_and_lifecycle() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::Navigate {
+            input: "https://a.example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert_ne!(s.decide_back_action(false), BackAction::ExitFullscreen);
+        // Entering fullscreen marks the tab and wins Back over everything,
+        // including an expanded address bar.
+        let u = s.dispatch(Action::VideoFullscreenEntered { tab_id: id.clone() });
+        assert!(u.state.video_fullscreen);
+        assert_eq!(u.state.video_fullscreen_tab, id);
+        assert_eq!(s.decide_back_action(true), BackAction::ExitFullscreen);
+        assert_eq!(s.decide_back_action(false), BackAction::ExitFullscreen);
+        // Exiting clears the marker; Back falls back to the normal order.
+        let u = s.dispatch(Action::VideoFullscreenExited);
+        assert!(!u.state.video_fullscreen);
+        assert!(u.state.video_fullscreen_tab.is_empty());
+        assert_ne!(s.decide_back_action(false), BackAction::ExitFullscreen);
+    }
+
+    #[test]
+    fn fullscreen_exits_on_switch_close_and_render_gone() {
+        let s = BrowserSession::new();
+        s.dispatch(Action::Navigate {
+            input: "https://a.example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        let first = s.selected_tab_id();
+        let u2 = s.dispatch(Action::NewTab { incognito: false });
+        let second = u2.state.selected_tab_id.clone();
+        assert_ne!(first, second);
+        let has_exit = |u: &Update| u.effects.iter().any(|e| matches!(e, Effect::ExitFullscreen));
+        // Switch away from the fullscreen tab: teardown queued, marker gone.
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: first.clone() });
+        let u = s.dispatch(Action::SwitchTab { id: second.clone() });
+        assert!(has_exit(&u), "switching away must exit fullscreen");
+        assert!(!u.state.video_fullscreen);
+        // Switching to the fullscreen tab itself keeps fullscreen alive.
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: second.clone() });
+        let u = s.dispatch(Action::SwitchTab { id: second.clone() });
+        assert!(!has_exit(&u), "same-tab switch must not exit fullscreen");
+        assert!(u.state.video_fullscreen);
+        // Closing the fullscreen tab exits cleanly.
+        let u = s.dispatch(Action::CloseTab { id: second.clone() });
+        assert!(has_exit(&u), "closing the fullscreen tab must exit");
+        assert!(!u.state.video_fullscreen);
+        // Renderer death of the fullscreen tab also exits.
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: first.clone() });
+        let u = s.dispatch(Action::RenderGone { id: first.clone() });
+        assert!(has_exit(&u), "render-gone must exit fullscreen");
+        assert!(!u.state.video_fullscreen);
     }
 
     #[test]

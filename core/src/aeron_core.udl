@@ -106,6 +106,7 @@ enum StorageError {
 // variant identifier (cf. the `Animal` fixture: UDL "Dog" -> Rust `Dog`). The
 // Rust `BackAction` enum therefore uses the same PascalCase spellings here.
 enum BackAction {
+    "ExitFullscreen",
     "CollapseAddressBar",
     "GoBack",
     "GoHome",
@@ -305,6 +306,9 @@ interface Action {
     // wrapping; Rust decides the target, Kotlin forwards the gesture. ---
     NextTab();
     PreviousTab();
+    // --- Video fullscreen (v0.7.1): platform custom-view lifecycle reports.
+    VideoFullscreenEntered(string tab_id);
+    VideoFullscreenExited();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -339,6 +343,9 @@ dictionary UiState {
     i32 find_total;
     // Desktop mode (v0.7.0): selected tab's host is a remembered desktop site.
     boolean desktop_mode;
+    // Video fullscreen (v0.7.1): a tab is in HTML5 fullscreen (+ its id).
+    boolean video_fullscreen;
+    string video_fullscreen_tab;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -369,6 +376,8 @@ interface Effect {
     // --- Desktop mode (v0.7.0): apply the host's UA/viewport choice to the
     // selected tab's WebView (emitted before loads). ---
     ApplyDesktopMode(boolean enabled);
+    // --- Video fullscreen (v0.7.1): tear down the platform overlay. ---
+    ExitFullscreen();
 };
 
 // Result of dispatching one Action: the new state plus effects to run.
