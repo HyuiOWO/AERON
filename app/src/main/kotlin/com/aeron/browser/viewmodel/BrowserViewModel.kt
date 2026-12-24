@@ -54,6 +54,7 @@ class BrowserViewModel(app: Application) :
     val findQuery = mutableStateOf("")
     val findCurrent = mutableStateOf(0)
     val findTotal = mutableStateOf(0)
+
     // Desktop mode (v0.7.0), mirrored from Rust UiState.
     val desktopMode = mutableStateOf(false)
     val isReady = mutableStateOf(false)
