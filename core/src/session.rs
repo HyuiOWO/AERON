@@ -1076,7 +1076,7 @@ impl BrowserSession {
                 if !thumb_key.is_empty() {
                     // Idle-time capture (v0.6.2): the platform debounces and
                     // copies pixels in the background — never on UI actions.
-                    effects.push(Effect::ScheduleCapture { id, thumb_key });
+                    effects.push(Effect::ScheduleCapture { id: id.clone(), thumb_key });
                 }
                 if !incognito {
                     let now = now_ms();
