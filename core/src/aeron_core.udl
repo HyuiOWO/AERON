@@ -31,6 +31,10 @@ namespace aeron_core {
     // QR module matrix for the page-QR dialog (v0.7.0 PR3): row-major
     // dark/light modules without the quiet zone; size 0 when not encodable.
     QrMatrix qr_matrix(string text);
+    // --- Video decisions (v0.7.1): pure rules Kotlin executes. ---
+    boolean should_enter_pip(boolean fullscreen, boolean playing, boolean setting_enabled);
+    string orientation_for(string setting, i32 video_width, i32 video_height);
+    float adjust_level(float current, float delta_fraction);
 };
 
 dictionary SearchEngine {

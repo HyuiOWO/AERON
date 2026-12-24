@@ -46,9 +46,14 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
     val adblockEnabled by settingsVm.adblockEnabled.collectAsStateWithLifecycle()
     val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
     val searchEngineId by settingsVm.searchEngineId.collectAsStateWithLifecycle()
+    val allowAutoplay by settingsVm.allowAutoplay.collectAsStateWithLifecycle()
+    val pipEnabled by settingsVm.pipEnabled.collectAsStateWithLifecycle()
+    val fullscreenGestures by settingsVm.fullscreenGestures.collectAsStateWithLifecycle()
+    val videoOrientation by settingsVm.videoOrientation.collectAsStateWithLifecycle()
 
     var showTheme by remember { mutableStateOf(false) }
     var showEngine by remember { mutableStateOf(false) }
+    var showOrientation by remember { mutableStateOf(false) }
     var showCrash by remember { mutableStateOf(false) }
     var crashShown by remember { mutableStateOf(false) }
 
@@ -92,6 +97,43 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                     searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId,
                 ),
             ) { showEngine = true }
+            Spacer8()
+
+            SectionTitle(stringResource(R.string.video))
+            SwitchRow(
+                label = stringResource(R.string.allow_autoplay),
+                checked = allowAutoplay,
+                onChecked = settingsVm::setAllowAutoplay,
+            )
+            Text(
+                stringResource(R.string.allow_autoplay_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+            SwitchRow(
+                label = stringResource(R.string.picture_in_picture),
+                checked = pipEnabled,
+                onChecked = settingsVm::setPipEnabled,
+            )
+            Text(
+                stringResource(R.string.picture_in_picture_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+            SwitchRow(
+                label = stringResource(R.string.fullscreen_gestures),
+                checked = fullscreenGestures,
+                onChecked = settingsVm::setFullscreenGestures,
+            )
+            Text(
+                stringResource(R.string.fullscreen_gestures_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+            ClickableRow(orientationRowLabel(videoOrientation)) { showOrientation = true }
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
@@ -151,6 +193,23 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                 showTheme = false
             },
             onDismiss = { showTheme = false },
+        )
+    }
+    if (showOrientation) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.video_orientation),
+            options =
+            listOf(
+                "auto" to stringResource(R.string.orientation_auto),
+                "landscape" to stringResource(R.string.orientation_landscape),
+                "portrait" to stringResource(R.string.orientation_portrait),
+            ),
+            current = videoOrientation,
+            onChoose = {
+                settingsVm.setVideoOrientation(it)
+                showOrientation = false
+            },
+            onDismiss = { showOrientation = false },
         )
     }
     if (showEngine) {
@@ -237,6 +296,17 @@ private fun SingleChoiceDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
+}
+
+@Composable
+private fun orientationRowLabel(setting: String): String {
+    val label =
+        when (setting) {
+            "landscape" -> stringResource(R.string.orientation_landscape)
+            "portrait" -> stringResource(R.string.orientation_portrait)
+            else -> stringResource(R.string.orientation_auto)
+        }
+    return stringResource(R.string.video_orientation) + ": " + label
 }
 
 @Composable

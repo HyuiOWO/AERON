@@ -90,6 +90,20 @@ class BrowserViewModel(app: Application) :
                 findTotal.value = uiState.value.findTotal
                 desktopMode.value = uiState.value.desktopMode
                 tabManager.setDesktopMode(currentTabId.value, uiState.value.desktopMode)
+                // Video settings (v0.7.1 PR2) from Rust-backed storage; the
+                // defaults here mirror StorageViewModel's exactly.
+                tabManager.applyAllowAutoplay(
+                    storage.getSetting("allow_autoplay")?.toBooleanStrictOrNull() ?: false,
+                )
+                tabManager.applyPipEnabled(
+                    storage.getSetting("pip_enabled")?.toBooleanStrictOrNull() ?: true,
+                )
+                tabManager.applyFullscreenGestures(
+                    storage.getSetting("fullscreen_gestures")?.toBooleanStrictOrNull() ?: true,
+                )
+                tabManager.applyVideoOrientationSetting(
+                    storage.getSetting("video_orientation") ?: "auto",
+                )
                 isReady.value =
                     true
             }
@@ -391,6 +405,9 @@ class BrowserViewModel(app: Application) :
     // Video fullscreen (v0.7.1): pure forwards; Rust owns the marker and
     // Back priority, TabWebViewManager owns the platform overlay.
     fun exitFullscreen() = tabManager.exitFullscreen()
+
+    // PiP menu entry (v0.7.1 PR2): the manager asks Rust before entering.
+    fun enterPip() = tabManager.enterPip()
 
     override fun onVideoFullscreenEntered(tabId: String) =
         applyUpdate(session.dispatch(Action.VideoFullscreenEntered(tabId)))

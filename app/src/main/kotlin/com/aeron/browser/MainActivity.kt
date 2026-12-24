@@ -54,6 +54,30 @@ class MainActivity : ComponentActivity() {
         intent.data?.toString()?.let { DeepLinkHandler.pendingUrl = it }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Home / recents while a fullscreen video plays: the manager asks
+        // Rust whether PiP may start (v0.7.1 PR2).
+        (applicationContext as? AERONApplication)?.tabManager?.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        (applicationContext as? AERONApplication)?.tabManager?.onPipModeChanged(
+            isInPictureInPictureMode,
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // PiP dismissed (its close button stops the Activity): the manager
+        // ends the source video there (v0.7.1 PR2).
+        (applicationContext as? AERONApplication)?.tabManager?.onActivityStop()
+    }
+
     override fun onPause() {
         super.onPause()
         // Pause every WebView so timers / media stop while the app is hidden.

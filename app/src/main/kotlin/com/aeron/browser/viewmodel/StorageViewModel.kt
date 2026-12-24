@@ -51,6 +51,24 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
     private val _searchEngineId = MutableStateFlow(storage.getSetting("search_engine") ?: "google")
     val searchEngineId = _searchEngineId.asStateFlow()
 
+    // --- video (v0.7.1 PR2): persisted here, pushed to the tab manager ---
+    private val _allowAutoplay =
+        MutableStateFlow(
+            storage.getSetting("allow_autoplay")?.toBooleanStrictOrNull() ?: false,
+        )
+    val allowAutoplay = _allowAutoplay.asStateFlow()
+    private val _pipEnabled =
+        MutableStateFlow(storage.getSetting("pip_enabled")?.toBooleanStrictOrNull() ?: true)
+    val pipEnabled = _pipEnabled.asStateFlow()
+    private val _fullscreenGestures =
+        MutableStateFlow(
+            storage.getSetting("fullscreen_gestures")?.toBooleanStrictOrNull() ?: true,
+        )
+    val fullscreenGestures = _fullscreenGestures.asStateFlow()
+    private val _videoOrientation =
+        MutableStateFlow(storage.getSetting("video_orientation") ?: "auto")
+    val videoOrientation = _videoOrientation.asStateFlow()
+
     // --- adblock ---
     private val _whitelist = MutableStateFlow<Set<String>>(emptySet())
     val whitelist = _whitelist.asStateFlow()
@@ -169,6 +187,30 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
     fun setSearchEngine(id: String) = viewModelScope.launch(Dispatchers.IO) {
         storage.setSetting("search_engine", id)
         _searchEngineId.value = id
+    }
+
+    fun setAllowAutoplay(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("allow_autoplay", value.toString())
+        _allowAutoplay.value = value
+        aeronApp.tabManager.applyAllowAutoplay(value)
+    }
+
+    fun setPipEnabled(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("pip_enabled", value.toString())
+        _pipEnabled.value = value
+        aeronApp.tabManager.applyPipEnabled(value)
+    }
+
+    fun setFullscreenGestures(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("fullscreen_gestures", value.toString())
+        _fullscreenGestures.value = value
+        aeronApp.tabManager.applyFullscreenGestures(value)
+    }
+
+    fun setVideoOrientation(value: String) = viewModelScope.launch(Dispatchers.IO) {
+        storage.setSetting("video_orientation", value)
+        _videoOrientation.value = value
+        aeronApp.tabManager.applyVideoOrientationSetting(value)
     }
 
     // --- adblock ---
