@@ -28,6 +28,9 @@ namespace aeron_core {
     // Desktop/mobile UA decision (v0.7.0): false returns the platform UA
     // unchanged; true rewrites it to a desktop-shaped UA.
     string user_agent_for(string mobile_ua, boolean desktop);
+    // QR module matrix for the page-QR dialog (v0.7.0 PR3): row-major
+    // dark/light modules without the quiet zone; size 0 when not encodable.
+    QrMatrix qr_matrix(string text);
 };
 
 dictionary SearchEngine {
@@ -78,6 +81,13 @@ dictionary CacheEntry {
 };
 
 // Engine counters for the in-app diagnostics (v0.6.3 PR2).
+// One encoded QR symbol (v0.7.0 PR3): modules is size*size bytes, row-major,
+// 1 = dark, 0 = light, no quiet zone. size 0 = could not encode.
+dictionary QrMatrix {
+    i32 size;
+    bytes modules;
+};
+
 dictionary EngineStats {
     i64 inspected;
     i64 blocked;
@@ -291,6 +301,10 @@ interface Action {
     // --- Desktop mode (v0.7.0): toggle the selected host in the remembered
     // desktop-site set (incognito tabs never persist). ---
     ToggleDesktop();
+    // --- Swipe-to-switch tabs (v0.7.0 PR3): adjacent tab in display order,
+    // wrapping; Rust decides the target, Kotlin forwards the gesture. ---
+    NextTab();
+    PreviousTab();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -385,6 +399,9 @@ dictionary SuggestionRow {
     string title;
     string host;
     boolean is_bookmark;
+    // v0.7.0 PR3: "bookmark" | "history" | "search" (a web search for the
+    // typed text, only when the text itself is not a URL) — drives the icon.
+    string kind;
 };
 
 // Persistent on-disk storage (history, bookmarks, settings, adblock

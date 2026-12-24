@@ -462,6 +462,48 @@ impl BrowserSession {
     }
 
     /// Select the tab with `id` (no-op if it does not exist).
+    /// Shared tab-switch path (v0.7.0 PR3): capture the outgoing tab's
+    /// preview, select the target, reset find state, and apply the target
+    /// host's desktop choice. Used by `SwitchTab` and swipe navigation.
+    fn apply_switch(&self, id: String, effects: &mut Vec<Effect>) {
+        let old_id = self.selected_tab_id();
+        let old_thumb = {
+            let mut inner = self.lock();
+            let mut key = String::new();
+            if old_id != id {
+                if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == old_id) {
+                    bump_thumb(t);
+                    key = t.thumb_key.clone();
+                }
+            }
+            key
+        };
+        self.select_tab(id);
+        reset_find(&mut self.lock());
+        effects.push(Effect::ApplyDesktopMode {
+            enabled: selected_is_desktop(&self.lock()),
+        });
+        if !old_thumb.is_empty() {
+            effects.push(Effect::CaptureThumbnail { id: old_id, thumb_key: old_thumb });
+        }
+    }
+
+    /// The tab after (`forward`) or before the selected one in display
+    /// order, wrapping around; `None` with fewer than two tabs (v0.7.0 PR3).
+    fn adjacent_tab_id(&self, forward: bool) -> Option<String> {
+        let inner = self.lock();
+        if inner.tabs.len() < 2 {
+            return None;
+        }
+        let idx = inner.selected_index.min(inner.tabs.len() - 1);
+        let next = if forward {
+            (idx + 1) % inner.tabs.len()
+        } else {
+            (idx + inner.tabs.len() - 1) % inner.tabs.len()
+        };
+        inner.tabs.get(next).map(|t| t.id.clone())
+    }
+
     pub fn select_tab(&self, id: String) {
         let mut inner = self.lock();
         if let Some(i) = inner.tabs.iter().position(|t| t.id == id) {
@@ -1110,26 +1152,7 @@ impl BrowserSession {
             Action::SwitchTab { id } => {
                 // Capture the outgoing tab's preview before switching away
                 // (its WebView is still attached at this point).
-                let old_id = self.selected_tab_id();
-                let old_thumb = {
-                    let mut inner = self.lock();
-                    let mut key = String::new();
-                    if old_id != id {
-                        if let Some(t) = inner.tabs.iter_mut().find(|t| t.id == old_id) {
-                            bump_thumb(t);
-                            key = t.thumb_key.clone();
-                        }
-                    }
-                    key
-                };
-                self.select_tab(id);
-                reset_find(&mut self.lock());
-                effects.push(Effect::ApplyDesktopMode {
-                    enabled: selected_is_desktop(&self.lock()),
-                });
-                if !old_thumb.is_empty() {
-                    effects.push(Effect::CaptureThumbnail { id: old_id, thumb_key: old_thumb });
-                }
+                self.apply_switch(id, &mut effects);
             }
             Action::PageFinished { id, url } => {
                 // Resolve the tab's current title (kept fresh by TitleChanged)
@@ -1363,6 +1386,16 @@ impl BrowserSession {
                     effects.push(Effect::Reload);
                 }
             }
+            Action::NextTab => {
+                if let Some(id) = self.adjacent_tab_id(true) {
+                    self.apply_switch(id, &mut effects);
+                }
+            }
+            Action::PreviousTab => {
+                if let Some(id) = self.adjacent_tab_id(false) {
+                    self.apply_switch(id, &mut effects);
+                }
+            }
         }
         Update {
             state: self.ui_state(),
@@ -1468,6 +1501,10 @@ pub enum Action {
     // --- Desktop mode (v0.7.0): toggle the selected tab's host in the
     // remembered desktop-site set (incognito tabs never persist). ---
     ToggleDesktop,
+    // --- Swipe-to-switch tabs (v0.7.0 PR3): adjacent tab in display order,
+    // wrapping around; Rust decides the target. ---
+    NextTab,
+    PreviousTab,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1541,6 +1578,36 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("aeron_session_test_{}", now_ms()));
         let _ = std::fs::create_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn next_previous_tab_wraps_and_noops_single() {
+        let s = BrowserSession::new();
+        // Single tab: both directions are no-ops with no effects.
+        let u = s.dispatch(Action::NextTab);
+        assert!(u.effects.is_empty());
+        let u = s.dispatch(Action::PreviousTab);
+        assert!(u.effects.is_empty());
+        s.dispatch(Action::Navigate {
+            input: "https://a.example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        let u2 = s.dispatch(Action::NewTab { incognito: false });
+        let second = u2.state.selected_tab_id.clone();
+        let first = u2.state.tabs[0].id.clone();
+        assert_ne!(first, second);
+        // Next from the second tab wraps to the first.
+        let u = s.dispatch(Action::NextTab);
+        assert_eq!(u.state.selected_tab_id, first);
+        // Previous from the first wraps back to the second.
+        let u = s.dispatch(Action::PreviousTab);
+        assert_eq!(u.state.selected_tab_id, second);
+        // Previous from the second goes straight to the first.
+        let u = s.dispatch(Action::PreviousTab);
+        assert_eq!(u.state.selected_tab_id, first);
+        // Next from the first goes to the second.
+        let u = s.dispatch(Action::NextTab);
+        assert_eq!(u.state.selected_tab_id, second);
     }
 
     #[test]
@@ -2150,12 +2217,15 @@ mod tests {
         // Accent-free query matches the accented title; the bookmark wins
         // and the identical history URL is de-duplicated away.
         let sug = st.suggestions("bao moi".to_string());
-        assert_eq!(sug.len(), 1);
-        assert!(sug[0].is_bookmark);
-        assert_eq!(sug[0].host, "baomoi.com");
-        assert_eq!(sug[0].title, "Báo Mới");
+        // v0.7.0 PR3: a non-URL query leads with the search row; the
+        // bookmark follows as the first real entry.
+        assert_eq!(sug.len(), 2);
+        assert_eq!(sug[0].kind, "search");
+        assert!(sug[1].is_bookmark);
+        assert_eq!(sug[1].host, "baomoi.com");
+        assert_eq!(sug[1].title, "Báo Mới");
         // Accented query folds the same way.
-        assert_eq!(st.suggestions("báo".to_string()).len(), 1);
+        assert_eq!(st.suggestions("báo".to_string()).len(), 2);
         // Blank query: bookmarks first, then history visits.
         let sug = st.suggestions("".to_string());
         assert_eq!(sug.len(), 2);

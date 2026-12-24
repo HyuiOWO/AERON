@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.6.3** (the Latest release). Most logic has moved to Rust and CI
+> Status: **version 0.7.0** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -74,6 +74,23 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   on tab close). Settings → Cache shows sizes per type and can clear the
   web cache / previews / everything without touching history, bookmarks,
   settings or cookies.
+- **Find in page**: a sliding find bar (menu → "Find in page") with match
+  counts ("3/12"), previous/next stepping, and Back-to-close. The bar state
+  lives in Rust; the search tries the query as typed first, then its
+  diacritic-stripped form, so Vietnamese text is findable with or without
+  tones.
+- **Desktop site**: per-host toggle in the menu (remembered in Rust, never
+  for incognito tabs). Rust decides the desktop User-Agent; the page reloads
+  with a wide viewport.
+- **Site information panel**: tap the shield/lock in the address bar for the
+  host name, the connection security class (HTTPS/HTTP/local file, classified
+  in Rust), how many requests were blocked on the page with the top blocked
+  domains, and a per-site blocking on/off toggle.
+- **Share & QR**: share the page via the system share sheet, copy the link,
+  or show a QR code of the current page (the matrix is generated in Rust with
+  the `qrcode` crate and drawn by Kotlin) with save/share-image actions.
+- **Swipe the address bar sideways to switch tabs** (wraps around; Rust picks
+  the target tab).
 - History: browse, search (works for Vietnamese without diacritics), delete.
   Bookmarks: add, rename, search.
 - JSON backup and restore; bookmark import from Chrome's HTML export.
@@ -90,9 +107,9 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Data from version 0.5.3 is migrated automatically on update.
 
 ### Planned (logic written in Rust)
-Tab grid with animations, bottom-sheet menu, find in page, desktop site, reader
-mode, QR scanning, download queue, a home page with shortcuts. See
-[`TODO.md`](TODO.md).
+Reader mode (article extraction), QR scanning with the camera, a full
+downloads screen, backup/restore to a user-chosen file, a home page with
+shortcuts. See [`TODO.md`](TODO.md).
 
 ## Tech stack
 
@@ -117,6 +134,7 @@ AERON/
 │   ├── src/storage.rs    #   SQLite: history, bookmarks, settings, backup
 │   ├── src/url.rs        #   URL / search-term parsing, search engines
 │   ├── src/text.rs       #   Vietnamese text normalization, fuzzy search
+│   ├── src/qr.rs         #   QR module matrix for the page-QR dialog
 │   ├── src/aeron_core.udl
 │   └── tests/
 ├── docs/ARCHITECTURE.md

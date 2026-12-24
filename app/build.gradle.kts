@@ -33,8 +33,8 @@ android {
         // launcher icons without per-density PNGs.
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.6.3"
+        versionCode = 20
+        versionName = "0.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

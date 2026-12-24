@@ -3,6 +3,82 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.7.0] — 2026-12-24 — Trong trang, chế độ máy tính, chia sẻ (3 PR tuần tự, phát hành ở PR cuối)
+
+### PR 1 — Tìm trong trang
+- **Trạng thái thanh tìm nằm ở Rust:** `BrowserSession` có `find_open` /
+  `find_query` / `find_current` / `find_total` trong `UiState` và các Action
+  `OpenFind` / `CloseFind` / `FindQueryChanged` / `FindNext` /
+  `FindPrevious` / `FindResult`. Effect mới: `FindInPage(queries)` /
+  `FindNext` / `FindPrevious` / `ClearFind`.
+- **Tìm không phân biệt dấu tiếng Việt trong khả năng của nền tảng:**
+  `text::find_query_variants` cho thứ tự thử — truy vấn như đã gõ trước,
+  bản bỏ dấu (`strip_diacritics`) sau; Kotlin chạy `WebView.findAllAsync`
+  theo từng biến thể (luồng chính, generation guard, try/catch) và báo kết
+  quả về Rust. Chuyển trang quên số đếm nhưng giữ thanh + truy vấn,
+  `PageFinished` tìm lại; đổi tab đóng thanh tìm.
+- **UI:** mục "Tìm trong trang" trong menu + thanh tìm nổi trượt xuống trên
+  thanh địa chỉ (ô nhập, nhãn "hiện tại/tổng" hoặc "Không tìm thấy",
+  nút trước/sau/đóng); Back đóng thanh tìm trước mọi hành động khác;
+  tôn trọng giảm chuyển động. Test Rust 3 ca + instrumented
+  `FindInPageTest` (trang cục bộ: đếm đúng, findNext bước đúng, biến thể
+  bỏ dấu khớp văn bản không dấu).
+
+### PR 2 — Chế độ máy tính + bảng thông tin trang
+- **Desktop site theo từng tên miền, nhớ ở Rust:** tập miền lưu trong
+  setting `desktop_sites` (nối bằng dấu phẩy, nạp lười lần đầu dispatch).
+  `Action::ToggleDesktop` đổi trạng thái miền của tab đang chọn (tab ẩn
+  danh không bao giờ lưu), ghi bền và phát `ApplyDesktopMode` + `Reload`.
+  `UiState.desktop_mode` + `BrowserSession.desktop_mode()` cho Kotlin vẽ
+  dấu tích.
+- **UA do Rust quyết định:** hàm UniFFI mới `user_agent_for(ua, desktop)` —
+  tắt thì giữ nguyên UA nền tảng, bật thì viết lại UA Android thành dạng
+  máy tính (`X11; Linux x86_64`, bỏ `wv`/`Version/4.0`/`Mobile`). Effect
+  `ApplyDesktopMode` được phát trước khi tải (Navigate/Submit/SwitchTab/
+  PageStarted) để request đầu tiên đã mang đúng UA; Kotlin áp
+  `userAgentString` + `useWideViewPort`/`loadWithOverviewMode`
+  (`TabWebViewManager.setDesktopMode`, chụp UA nền tảng lúc tạo WebView).
+- **Bảng thông tin trang từ khiên/ổ khóa:** chạm biểu tượng khiên (kèm số
+  chặn) hoặc ổ khóa ở thanh địa chỉ mở dialog gọn trong một chỗ (thay cho
+  khối thông tin cũ trong menu): tên miền (Rust `pretty_host`), phân loại
+  bảo mật từ Rust `site_security` (`https`/`http`/`file`/`other` → nhãn
+  đã bản địa hóa), số yêu cầu đã chặn + các miền bị chặn nhiều nhất, nút
+  "Tắt chặn cho trang này"/"Bật chặn cho trang này" (theo trạng thái
+  whitelist) và "Tải lại không chặn quảng cáo". Ổ khóa ở thanh địa chỉ
+  cũng dùng `site_security` thay cho kiểm tra chuỗi ở Kotlin.
+- Test Rust: biến đổi UA (giữ nguyên khi tắt, viết lại khi bật, trường hợp
+  biên), phân loại bảo mật, luồng toggle (ghi bền + effect + reload),
+  no-op cho tab trống/ẩn danh, desktop áp trước `LoadUrl`. Instrumented
+  `DesktopModeTest`: WebView thật đổi sang UA desktop rồi khôi phục đúng
+  UA nền tảng.
+
+### PR 3 — Chia sẻ, mã QR của trang, gợi ý tìm kiếm, vuốt đổi tab — PHÁT HÀNH 0.7.0
+- **Chia sẻ trang** (Intent gửi văn bản link + tiêu đề), **sao chép liên
+  kết** (clipboard + toast "Đã sao chép liên kết"), và **"Hiện mã QR"**:
+  Rust dùng crate `qrcode` (0.14.1, tắt tính năng ảnh để không phình APK)
+  sinh ma trận module (`qr_matrix(text) -> QrMatrix{size, modules}` không
+  gồm quiet zone, giới hạn 2048 ký tự); Kotlin vẽ Canvas (thêm viền), có
+  nút chia sẻ ảnh (FileProvider + cache) và lưu ảnh (MediaStore Pictures
+  từ API 29, thư mục ảnh của app ở bản thấp hơn). Link quá dài thì hiện
+  nhãn "quá dài cho mã QR" thay vì mã lỗi.
+- **Gợi ý thanh địa chỉ có biểu tượng theo loại:** `SuggestionRow.kind`
+  (`bookmark`/`history`/`search`); truy vấn không phải URL được dẫn đầu
+  bằng hàng "tìm kiếm" (điều hướng đi qua `normalize` như thường nên dùng
+  đúng công cụ tìm kiếm trong Cài đặt). Icon: sao = dấu trang, đồng hồ =
+  lịch sử, kính lúp = tìm kiếm.
+- **Vuốt ngang trên thanh địa chỉ (đang thu gọn) để đổi tab:** Rust quyết
+  định tab đích (`NextTab`/`PreviousTab` theo thứ tự hiển thị, vòng tròn;
+  lõi dùng chung `apply_switch` với `SwitchTab`); Kotlin chỉ đo cử chỉ kéo
+  (>64dp, trái = tab kế). Một tab thì không làm gì.
+- versionName **0.7.0** / versionCode **20**, phát hành Latest kèm
+  `app-debug.apk` + `app-release.apk`. README (chỉ tiếng Anh) cập nhật
+  Status/Features; `TODO.md` viết lại gọn (lịch sử cũ dời sang
+  `docs/HISTORY.md`).
+- Kiểm thử: Rust (QR finder/shape/biên, `kind` + hàng tìm kiếm, next/prev
+  vòng + no-op), instrumented `QrMatrixTest` qua FFI trên emulator.
+  **Chưa kiểm chứng trên máy thật**: cảm giác cử chỉ vuốt, hiển thị QR/lưu
+  ảnh thật, desktop trên trang thật (xem TODO.md).
+
 ## [0.6.3] — 2026-12-23 — Sửa hiển thị + chặn quảng cáo thật + đa ngôn ngữ + định dạng mã (đang triển khai theo 4 PR, chỉ phát hành ở PR cuối)
 
 ### PR 1 — Sửa lỗi hiển thị và các lỗi nhỏ (từ ảnh chụp máy thật)

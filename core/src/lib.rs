@@ -58,6 +58,11 @@ pub use crate::session::{
 mod url;
 pub use crate::url::SearchEngine;
 
+// QR matrix generation for the page-QR dialog (v0.7.0 PR3). Rust builds the
+// module matrix; Kotlin only draws it.
+mod qr;
+pub use crate::qr::QrMatrix;
+
 // Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
 // backed by rusqlite. Replaces the old Android Room / DataStore layer.
 mod storage;
@@ -780,6 +785,12 @@ pub fn site_security(input: String) -> String {
 /// platform UA unchanged; true rewrites it to a desktop-shaped UA.
 pub fn user_agent_for(mobile_ua: String, desktop: bool) -> String {
     crate::url::user_agent_for(&mobile_ua, desktop)
+}
+
+/// QR module matrix for `text` (v0.7.0 PR3): row-major dark/light modules
+/// without the quiet zone; size 0 when the input cannot be encoded.
+pub fn qr_matrix(text: String) -> QrMatrix {
+    crate::qr::qr_matrix(&text)
 }
 
 // Wire the UniFFI scaffolding. The UDL file at `src/aeron_core.udl` describes

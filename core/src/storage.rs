@@ -46,6 +46,8 @@ pub struct SuggestionRow {
     pub title: String,
     pub host: String,
     pub is_bookmark: bool,
+    // "bookmark" | "history" | "search" (v0.7.0 PR3) — drives the icon.
+    pub kind: String,
 }
 
 
@@ -93,6 +95,11 @@ impl SuggestionEntry {
             host: self.host.clone(),
             url: self.url.clone(),
             is_bookmark: self.is_bookmark,
+            kind: if self.is_bookmark {
+                "bookmark".to_string()
+            } else {
+                "history".to_string()
+            },
         }
     }
 }
@@ -608,6 +615,19 @@ impl Storage {
             key.is_empty() || e.key_title.contains(key.as_str()) || e.key_url.contains(key.as_str())
         };
         let mut out: Vec<SuggestionRow> = Vec::new();
+        // Search row (v0.7.0 PR3): when the typed text is not itself a URL,
+        // the first suggestion is a web search for it. Kotlin navigates via
+        // the usual normalize path, which applies the chosen engine.
+        let trimmed = query.trim();
+        if !trimmed.is_empty() && !crate::url::looks_like_url(trimmed) {
+            out.push(SuggestionRow {
+                url: trimmed.to_string(),
+                title: trimmed.to_string(),
+                host: String::new(),
+                is_bookmark: false,
+                kind: "search".to_string(),
+            });
+        }
         for e in idx.iter() {
             if e.is_bookmark && hit(e) {
                 out.push(e.row());

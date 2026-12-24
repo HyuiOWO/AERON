@@ -375,6 +375,11 @@ class BrowserViewModel(app: Application) :
 
     fun toggleDesktop() = applyUpdate(session.dispatch(Action.ToggleDesktop))
 
+    // Swipe-to-switch (v0.7.0 PR3): Rust picks the adjacent tab.
+    fun nextTab() = applyUpdate(session.dispatch(Action.NextTab))
+
+    fun previousTab() = applyUpdate(session.dispatch(Action.PreviousTab))
+
     override fun onFindResult(tabId: String, current: Int, total: Int) =
         applyUpdate(session.dispatch(Action.FindResult(current, total)))
 

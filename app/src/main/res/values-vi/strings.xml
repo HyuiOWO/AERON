@@ -178,6 +178,15 @@
     <string name="unknown_origin">Nguồn không xác định</string>
     <string name="blocking_disabled_site">Đang tắt chặn quảng cáo cho trang này</string>
     <string name="enable_blocking_site">Bật chặn cho trang này</string>
+    <string name="share_page">Chia sẻ trang</string>
+    <string name="share">Chia sẻ</string>
+    <string name="copy_link">Sao chép liên kết</string>
+    <string name="link_copied">Đã sao chép liên kết</string>
+    <string name="show_qr">Hiện mã QR</string>
+    <string name="qr_title">Mã QR của trang này</string>
+    <string name="qr_unavailable">Liên kết quá dài cho mã QR</string>
+    <string name="save_image">Lưu ảnh</string>
+    <string name="qr_saved">Đã lưu ảnh QR</string>
     <plurals name="rules_count">
         <item quantity="one">%1$d quy tắc</item>
         <item quantity="other">%1$d quy tắc</item>

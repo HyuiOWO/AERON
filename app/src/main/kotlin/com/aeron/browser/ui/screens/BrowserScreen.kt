@@ -1,5 +1,13 @@
 package com.aeron.browser.ui.screens
 
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -11,6 +19,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -32,20 +41,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
@@ -59,9 +75,14 @@ import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import uniffi.aeron_core.QrMatrix
 import uniffi.aeron_core.prettyHost
+import uniffi.aeron_core.qrMatrix
 import uniffi.aeron_core.siteSecurity
+import java.io.File
 
 @Composable
 fun BrowserScreen(
@@ -72,6 +93,7 @@ fun BrowserScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as AERONApplication
+    val clipboard = LocalClipboardManager.current
 
     val tab = browserVm.currentTab
     val addressCompact by browserVm.addressCompact
@@ -106,6 +128,7 @@ fun BrowserScreen(
 
     var menuExpanded by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
+    var qrOpen by remember { mutableStateOf(false) }
     val desktopMode by browserVm.desktopMode
     // Single source of truth for the address-bar mode (see AddressBar). Lifted
     // here so the system Back press can collapse it before anything else.
@@ -201,6 +224,8 @@ fun BrowserScreen(
                             suggestions = browserVm.suggestions,
                             onQueryChange = { browserVm.addressQuery(it) },
                             onSiteInfo = { if (!tab?.url.isNullOrBlank()) siteInfoOpen = true },
+                            onSwipeNext = { browserVm.nextTab() },
+                            onSwipePrev = { browserVm.previousTab() },
                         )
                         if (tab?.let { app.tabManager.isSavedCopy(it.id) } == true) {
                             Text(
@@ -305,6 +330,53 @@ fun BrowserScreen(
                                             onClick = {
                                                 menuExpanded = false
                                                 browserVm.openFind()
+                                            },
+                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.share_page)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                val pageUrl = tab?.url
+                                                if (!pageUrl.isNullOrBlank()) {
+                                                    try {
+                                                        val send =
+                                                            Intent(Intent.ACTION_SEND).apply {
+                                                                type = "text/plain"
+                                                                putExtra(Intent.EXTRA_TEXT, pageUrl)
+                                                                putExtra(
+                                                                    Intent.EXTRA_SUBJECT,
+                                                                    tab?.title?.ifBlank { null },
+                                                                )
+                                                            }
+                                                        context.startActivity(Intent.createChooser(send, null))
+                                                    } catch (t: Throwable) {
+                                                        android.util.Log.e("BrowserScreen", "share page failed", t)
+                                                    }
+                                                }
+                                            },
+                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.copy_link)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                tab?.url?.takeIf { it.isNotBlank() }?.let { pageUrl ->
+                                                    clipboard.setText(AnnotatedString(pageUrl))
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(R.string.link_copied),
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                            },
+                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.show_qr)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                qrOpen = true
                                             },
                                             enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
                                         )
@@ -445,6 +517,13 @@ fun BrowserScreen(
                     onEnableBlocking = { browserVm.enableSiteBlocking() },
                     onReloadWithoutBlocking = { browserVm.reloadWithoutBlocking() },
                     onDismiss = { siteInfoOpen = false },
+                )
+            }
+
+            if (qrOpen) {
+                QrDialog(
+                    url = tab?.url ?: "",
+                    onDismiss = { qrOpen = false },
                 )
             }
 
@@ -684,4 +763,162 @@ private fun SiteInfoDialog(
             }
         },
     )
+}
+
+/**
+ * "QR code for this page" dialog (v0.7.0 PR3): Rust encodes the URL into a
+ * module matrix (`qr_matrix`, off the main thread); this only draws it on a
+ * Canvas with a quiet-zone border, and offers image share/save. Failures
+ * (too-long URL) render as an unavailable label, never a broken code.
+ */
+@Composable
+private fun QrDialog(url: String, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val matrix by produceState<QrMatrix?>(null, url) {
+        value = withContext(Dispatchers.IO) { qrMatrix(url) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.qr_title)) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val m = matrix
+                if (m == null) {
+                    CircularProgressIndicator()
+                } else if (m.size == 0) {
+                    Text(stringResource(R.string.qr_unavailable))
+                } else {
+                    QrCanvas(m)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        url,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val m = matrix
+                    if (m != null && m.size > 0) shareQrImage(context, m, url)
+                },
+                enabled = matrix != null && matrix!!.size > 0,
+            ) { Text(stringResource(R.string.share)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = {
+                        val m = matrix
+                        if (m != null && m.size > 0) saveQrImage(context, m)
+                    },
+                    enabled = matrix != null && matrix!!.size > 0,
+                ) { Text(stringResource(R.string.save_image)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
+        },
+    )
+}
+
+/** Draws the Rust module matrix with a two-module quiet zone. */
+@Composable
+private fun QrCanvas(matrix: QrMatrix) {
+    val modules = matrix.modules
+    val size = matrix.size
+    Canvas(modifier = Modifier.size(240.dp)) {
+        val quiet = 2
+        val cells = size + quiet * 2
+        val cell = this.size.minDimension / cells
+        drawRect(Color.White, size = this.size)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                if (modules[y * size + x].toInt() != 0) {
+                    drawRect(
+                        Color.Black,
+                        topLeft = Offset((x + quiet) * cell, (y + quiet) * cell),
+                        size = Size(cell, cell),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Renders the matrix to a shareable/savable PNG bitmap (white quiet zone included). */
+private fun renderQrBitmap(matrix: QrMatrix): Bitmap {
+    val quiet = 4
+    val cells = matrix.size + quiet * 2
+    val px = 640
+    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    canvas.drawColor(android.graphics.Color.WHITE)
+    val paint = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+    val cell = px.toFloat() / cells
+    val modules = matrix.modules
+    val size = matrix.size
+    for (y in 0 until size) {
+        for (x in 0 until size) {
+            if (modules[y * size + x].toInt() != 0) {
+                canvas.drawRect(
+                    (x + quiet) * cell,
+                    (y + quiet) * cell,
+                    (x + quiet + 1) * cell,
+                    (y + quiet + 1) * cell,
+                    paint,
+                )
+            }
+        }
+    }
+    return bmp
+}
+
+/** Shares the QR image (FileProvider over the cache copy) with the page URL as text. */
+private fun shareQrImage(context: Context, matrix: QrMatrix, url: String) {
+    try {
+        val dir = File(context.cacheDir, "qr-share").apply { mkdirs() }
+        val file = File(dir, "page-qr.png")
+        file.outputStream().use { out -> renderQrBitmap(matrix).compress(Bitmap.CompressFormat.PNG, 100, out) }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, url)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        context.startActivity(Intent.createChooser(send, null))
+    } catch (t: Throwable) {
+        android.util.Log.e("BrowserScreen", "share QR image failed", t)
+    }
+}
+
+/** Saves the QR PNG to Pictures (MediaStore on API 29+, app pictures dir below). */
+private fun saveQrImage(context: Context, matrix: QrMatrix) {
+    try {
+        val bmp = renderQrBitmap(matrix)
+        val name = "aeron-page-qr.png"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values =
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AERON")
+                }
+            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            uri?.let { u ->
+                context.contentResolver.openOutputStream(u)?.use { out ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+        } else {
+            val dir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.cacheDir
+            File(dir, name).outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        }
+        Toast.makeText(context, context.getString(R.string.qr_saved), Toast.LENGTH_SHORT).show()
+    } catch (t: Throwable) {
+        android.util.Log.e("BrowserScreen", "save QR image failed", t)
+    }
 }

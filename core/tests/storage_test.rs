@@ -311,7 +311,12 @@ fn suggestions_bookmarks_first_and_mutations_reflected() {
 
     let rows = storage.suggestions("news".to_string());
     assert!(!rows.is_empty(), "index must find the news rows");
-    assert!(rows[0].is_bookmark, "bookmarks come first");
+    // v0.7.0 PR3: a non-URL query leads with the search row; the bookmark
+    // still comes first among the real entries.
+    assert_eq!(rows[0].kind, "search");
+    let first_real = rows.iter().find(|r| r.kind != "search").expect("bookmark row");
+    assert!(first_real.is_bookmark, "bookmarks come first");
+    assert_eq!(first_real.kind, "bookmark");
     // dedupe: history row with the bookmark's URL must not repeat it.
     let news_urls: Vec<&str> = rows.iter().map(|r| r.url.as_str()).collect();
     assert_eq!(news_urls.iter().filter(|u| **u == "https://news.example.com/a").count(), 1);
@@ -324,7 +329,13 @@ fn suggestions_bookmarks_first_and_mutations_reflected() {
     // Mutations are reflected after the generation bump.
     storage.remove_bookmark("https://news.example.com/a".to_string());
     let rows = storage.suggestions("my news bookmark".to_string());
-    assert!(rows.is_empty(), "removed bookmark must leave the index: {rows:?}");
+    assert!(
+        rows.iter().all(|r| r.kind == "search"),
+        "removed bookmark must leave the index (only the search row may remain): {rows:?}"
+    );
+    // A URL-shaped query gets no search row.
+    let rows = storage.suggestions("https://news.example.com/a".to_string());
+    assert!(rows.iter().all(|r| r.kind != "search"), "no search row for URLs: {rows:?}");
 
     storage.clear_history(0);
     let rows = storage.suggestions("".to_string());
