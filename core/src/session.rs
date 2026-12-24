@@ -1717,8 +1717,13 @@ mod tests {
             input: "example.com".to_string(),
             engine_id: "google".to_string(),
         });
-        assert_eq!(u.effects.len(), 1);
+        // v0.7.0: the desktop choice is applied before the load effect.
+        assert_eq!(u.effects.len(), 2);
         match &u.effects[0] {
+            Effect::ApplyDesktopMode { enabled } => assert!(!enabled),
+            other => panic!("expected ApplyDesktopMode, got {other:?}"),
+        }
+        match &u.effects[1] {
             Effect::LoadUrl { url } => assert!(url.starts_with("http"), "got {url}"),
             other => panic!("expected LoadUrl, got {other:?}"),
         }
