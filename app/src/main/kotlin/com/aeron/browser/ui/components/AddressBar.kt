@@ -185,40 +185,40 @@ private fun CollapsedAddressBar(
                 .padding(end = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-        if (blockedCount > 0) {
-            // Shield + count of ads blocked on the page being viewed.
-            Icon(
-                Icons.Filled.Shield,
-                contentDescription = stringResource(R.string.blocked_count, blockedCount),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                blockedCount.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        } else {
-            Icon(
-                if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                contentDescription =
-                if (isSecure) {
-                    stringResource(
-                        R.string.secure,
+                if (blockedCount > 0) {
+                    // Shield + count of ads blocked on the page being viewed.
+                    Icon(
+                        Icons.Filled.Shield,
+                        contentDescription = stringResource(R.string.blocked_count, blockedCount),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        blockedCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 } else {
-                    stringResource(R.string.insecure)
-                },
-                tint =
-                    if (isSecure) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier = Modifier.size(18.dp),
-            )
-        }
+                    Icon(
+                        if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        contentDescription =
+                        if (isSecure) {
+                            stringResource(
+                                R.string.secure,
+                            )
+                        } else {
+                            stringResource(R.string.insecure)
+                        },
+                        tint =
+                        if (isSecure) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -243,7 +243,7 @@ private fun CollapsedAddressBar(
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
                 contentDescription =
-                    if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -351,7 +351,7 @@ private fun ExpandedAddressBar(
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
                 contentDescription =
-                    if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
