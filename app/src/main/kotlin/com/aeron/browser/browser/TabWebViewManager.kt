@@ -680,6 +680,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         try {
             runCatching { view.keepScreenOn = false }
             (container?.parent as? ViewGroup)?.removeView(container)
+            (view.parent as? ViewGroup)?.removeView(view)
             activityRef?.let { restoreFullscreenWindow(it) }
         } catch (t: Throwable) {
             android.util.Log.e("TabWebViewManager", "cleanupFullscreen failed", t)

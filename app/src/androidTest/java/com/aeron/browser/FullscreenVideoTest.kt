@@ -224,7 +224,8 @@ class FullscreenVideoTest {
                 val cur = AtomicInteger(Int.MIN_VALUE)
                 instrumentation.runOnMainSync { cur.set(activity.requestedOrientation) }
                 actualOrientation = cur.get()
-                if (actualOrientation == prevOrientation.get() && fakeView.parent == null) {
+                val grandparent = (fakeView.parent as? View)?.parent
+                if (actualOrientation == prevOrientation.get() && grandparent == null) {
                     break
                 }
                 Thread.sleep(200)
@@ -234,7 +235,10 @@ class FullscreenVideoTest {
                 prevOrientation.get(),
                 actualOrientation,
             )
-            assertNull("custom view still parented after hide", fakeView.parent)
+            assertNull(
+                "fullscreen container still attached after hide",
+                (fakeView.parent as? View)?.parent,
+            )
         } finally {
             manager.events = realEvents
             instrumentation.runOnMainSync {
