@@ -1,11 +1,16 @@
 package com.aeron.browser.browser
 
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.graphics.*
 import android.graphics.Bitmap
+import android.media.AudioManager
+import android.util.Rational
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -24,6 +29,7 @@ import com.aeron.browser.AERONApplication
 import uniffi.aeron_core.TabState
 import java.io.*
 import java.io.ByteArrayInputStream
+import kotlin.math.roundToInt
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -35,12 +41,20 @@ import java.util.concurrent.Executors
 private const val ERR_ABORTED = -3
 private const val ERR_USER_CANCELLED = -2
 
-// Reads the first <video> shape on the page ('portrait' / 'landscape' / '');
-// runs on the WebView's JS engine, result arrives via the evaluateJavascript
-// callback on the main thread (v0.7.1 fullscreen orientation choice).
-private const val PORTRAIT_VIDEO_JS =
-    "(function(){var v=document.querySelector('video');if(!v)return '';" +
-        "return v.videoHeight>v.videoWidth?'portrait':'landscape';})()"
+// Probes the first <video> on the page while fullscreen: returns
+// 'playing|videoWidth|videoHeight' ('' when there is no video). Runs on the
+// WebView's JS engine; the result arrives on the main thread and feeds the
+// Rust orientation/PiP decisions (v0.7.1 PR2).
+private const val VIDEO_PROBE_JS =
+    "(function(){try{var v=document.querySelector('video');if(!v)return '';" +
+        "return (!v.paused&&!v.ended)+'|'+v.videoWidth+'|'+v.videoHeight;}catch(e){return '';}})()"
+
+// Pause the first <video> (PiP dismissed / activity stopped in PiP).
+private const val PAUSE_VIDEO_JS =
+    "(function(){try{var v=document.querySelector('video');if(v){v.pause();}}catch(e){}})()"
+
+// While fullscreen, re-probe the player every 2s for PiP/orientation state.
+private const val PROBE_INTERVAL_MS = 2_000L
 
 // Owns one WebView per tab (Rust TabState metadata). WebViews are created
 // lazily and kept alive (detached when their tab is not visible) so each tab
@@ -95,6 +109,28 @@ class TabWebViewManager(private val context: android.content.Context) {
     private var fsTabId: String? = null
     private var fsPrevOrientation: Int =
         android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+    // Video settings (v0.7.1 PR2), pushed from Rust-backed storage by the
+    // ViewModels; field defaults mirror the storage defaults. Volatile: the
+    // setters run on UI/IO threads, createWebView reads on the main thread.
+    @Volatile var allowAutoplay: Boolean = false
+
+    @Volatile var pipEnabled: Boolean = true
+
+    @Volatile var fullscreenGestures: Boolean = true
+
+    @Volatile var videoOrientationSetting: String = "auto"
+
+    // Last probed <video> state while fullscreen (main-thread writes).
+    @Volatile private var videoPlaying: Boolean = false
+
+    @Volatile private var videoWidth: Int = 0
+
+    @Volatile private var videoHeight: Int = 0
+    private var probeAnswered: Boolean = false
+    private var pipTabId: String? = null
+    private var indicatorView: TextView? = null
+    private var indicatorHide: Runnable? = null
 
     private val webViews = ConcurrentHashMap<String, WebView>()
 
@@ -569,11 +605,19 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     /** Pause every WebView (Activity moved to the background). */
     fun pauseAll() {
-        foregroundThumb?.invoke()?.let { (id, key) ->
-            pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }
-            captureThumbnail(id, key)
+        // A tab streaming into PiP keeps playing: WebView.onPause would
+        // freeze it inside the floating window (v0.7.1 PR2). The source is
+        // marked before onPause is dispatched, so this skip is reliable.
+        val pipSource = pipTabId
+        if (pipSource == null) {
+            foregroundThumb?.invoke()?.let { (id, key) ->
+                pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }
+                captureThumbnail(id, key)
+            }
         }
-        webViews.values.forEach { runCatching { it.onPause() } }
+        webViews.entries.forEach { (id, wv) ->
+            if (id != pipSource) runCatching { wv.onPause() }
+        }
     }
 
     /** Resume every WebView (Activity returned to the foreground). */
@@ -608,7 +652,7 @@ class TabWebViewManager(private val context: android.content.Context) {
                 return
             }
             fsPrevOrientation = act.requestedOrientation
-            val container = FrameLayout(act)
+            val container = FullscreenContainer(act)
             container.setBackgroundColor(android.graphics.Color.BLACK)
             container.keepScreenOn = true
             view.keepScreenOn = true
@@ -619,6 +663,23 @@ class TabWebViewManager(private val context: android.content.Context) {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 ),
             )
+            val indicator = TextView(act)
+            indicator.setTextColor(android.graphics.Color.WHITE)
+            indicator.setBackgroundColor(0x80000000.toInt())
+            indicator.textSize = 18f
+            indicator.gravity = android.view.Gravity.CENTER
+            val pad = (16 * act.resources.displayMetrics.density).toInt()
+            indicator.setPadding(pad, pad / 2, pad, pad / 2)
+            indicator.visibility = View.GONE
+            container.addView(
+                indicator,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER,
+                ),
+            )
+            indicatorView = indicator
             decor.addView(
                 container,
                 ViewGroup.LayoutParams(
@@ -631,20 +692,12 @@ class TabWebViewManager(private val context: android.content.Context) {
             fsContainer = container
             fsTabId = tabId
             applyFullscreenWindow(act)
-            // Landscape by default; a portrait video keeps the sensor free
-            // instead of being forced sideways.
+            // Orientation is a Rust decision over the user setting + video
+            // dims; dims are unknown synchronously, so apply the setting's
+            // default now and correct it when the first probe answers.
             act.requestedOrientation =
-                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            webViews[tabId]?.evaluateJavascript(PORTRAIT_VIDEO_JS) { result ->
-                try {
-                    if (result != null && result.contains("portrait")) {
-                        act.requestedOrientation =
-                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                } catch (t: Throwable) {
-                    android.util.Log.e("TabWebViewManager", "portrait check failed", t)
-                }
-            }
+                orientationConstantFor(videoOrientationSetting, 0, 0)
+            startVideoProbe(tabId)
             events?.onVideoFullscreenEntered(tabId)
         } catch (t: Throwable) {
             android.util.Log.e("TabWebViewManager", "showCustomView failed", t)
@@ -678,9 +731,14 @@ class TabWebViewManager(private val context: android.content.Context) {
         fsContainer = null
         fsTabId = null
         try {
+            stopVideoProbe()
+            indicatorHide?.let { mainHandler.removeCallbacks(it) }
+            indicatorHide = null
+            indicatorView = null
             runCatching { view.keepScreenOn = false }
             (container?.parent as? ViewGroup)?.removeView(container)
             (view.parent as? ViewGroup)?.removeView(view)
+            if (pipTabId == tabId) pipTabId = null
             activityRef?.let { restoreFullscreenWindow(it) }
         } catch (t: Throwable) {
             android.util.Log.e("TabWebViewManager", "cleanupFullscreen failed", t)
@@ -715,6 +773,11 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
         WindowInsetsControllerCompat(act.window, act.window.decorView)
             .show(WindowInsetsCompat.Type.systemBars())
+        // Drop any brightness override the fullscreen gestures applied.
+        val brightAttrs = act.window.attributes
+        brightAttrs.screenBrightness =
+            android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        act.window.attributes = brightAttrs
     }
 
     // Fully transparent poster so a fullscreen <video> shows no white flash.
@@ -737,6 +800,461 @@ class TabWebViewManager(private val context: android.content.Context) {
     } catch (t: Throwable) {
         android.util.Log.e("TabWebViewManager", "videoLoadingView failed", t)
         null
+    }
+
+    /** Autoplay gate flip (v0.7.1 PR2): applies to every live WebView. */
+    fun setAllowAutoplay(enabled: Boolean) {
+        allowAutoplay = enabled
+        try {
+            mainHandler.post {
+                webViews.values.forEach { wv ->
+                    runCatching {
+                        wv.settings.mediaPlaybackRequiresUserGesture = !enabled
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "setAllowAutoplay failed", t)
+        }
+    }
+
+    fun setPipEnabled(enabled: Boolean) {
+        pipEnabled = enabled
+        try {
+            if (inFullscreen &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+            ) {
+                activityRef?.let { updatePipAutoEnter(it) }
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "setPipEnabled failed", t)
+        }
+    }
+
+    fun setFullscreenGestures(enabled: Boolean) {
+        fullscreenGestures = enabled
+        if (!enabled) scheduleIndicatorHide()
+    }
+
+    fun setVideoOrientationSetting(setting: String) {
+        videoOrientationSetting = setting
+        try {
+            if (inFullscreen) {
+                activityRef?.requestedOrientation =
+                    orientationConstantFor(setting, videoWidth, videoHeight)
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "setVideoOrientationSetting failed", t)
+        }
+    }
+
+    // Rust decides the orientation code (v0.7.1 PR2); Kotlin only maps it.
+    private fun orientationConstantFor(
+        setting: String,
+        width: Int,
+        height: Int,
+    ): Int {
+        val code =
+            try {
+                uniffi.aeron_core.orientationFor(setting, width, height)
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "orientationFor failed", t)
+                "unspecified"
+            }
+        return when (code) {
+            "landscape" ->
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "portrait" ->
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    private data class VideoProbe(
+        val playing: Boolean,
+        val width: Int,
+        val height: Int,
+    )
+
+    private fun parseProbe(result: String?): VideoProbe? {
+        // evaluateJavascript JSON-encodes the string result (quoted).
+        val clean = result?.trim()?.trim('"') ?: return null
+        if (clean.isEmpty()) return null
+        val parts = clean.split('|')
+        if (parts.size != 3) return null
+        return VideoProbe(
+            playing = parts[0] == "true",
+            width = parts[1].toIntOrNull() ?: 0,
+            height = parts[2].toIntOrNull() ?: 0,
+        )
+    }
+
+    private fun onProbeResult(result: String?) {
+        val parsed = parseProbe(result) ?: return
+        val changed =
+            parsed.playing != videoPlaying || parsed.width != videoWidth ||
+                parsed.height != videoHeight
+        videoPlaying = parsed.playing
+        videoWidth = parsed.width
+        videoHeight = parsed.height
+        val act = activityRef ?: return
+        val isSPlus =
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        if (!probeAnswered) {
+            probeAnswered = true
+            // Correct the entry-default orientation with the real dims.
+            act.requestedOrientation =
+                orientationConstantFor(
+                    videoOrientationSetting,
+                    parsed.width,
+                    parsed.height,
+                )
+            if (isSPlus) updatePipAutoEnter(act)
+        } else if (changed && isSPlus) {
+            updatePipAutoEnter(act)
+        }
+    }
+
+    private fun startVideoProbe(tabId: String) {
+        videoPlaying = false
+        videoWidth = 0
+        videoHeight = 0
+        probeAnswered = false
+        mainHandler.removeCallbacks(videoProbeRunnable)
+        mainHandler.post(videoProbeRunnable)
+    }
+
+    private fun stopVideoProbe() {
+        mainHandler.removeCallbacks(videoProbeRunnable)
+    }
+
+    // Re-probes the player every PROBE_INTERVAL_MS while fullscreen so the
+    // cached playing/dims state (PiP gating + aspect) stays fresh. The
+    // evaluateJavascript callback lands back on the main thread.
+    private val videoProbeRunnable: Runnable =
+        object : Runnable {
+            override fun run() {
+                try {
+                    val tabId = fsTabId
+                    val wv = tabId?.let { webViews[it] }
+                    if (tabId == null || fsView == null || wv == null) return
+                    wv.evaluateJavascript(VIDEO_PROBE_JS) { result ->
+                        try {
+                            if (fsView != null) onProbeResult(result)
+                        } catch (t: Throwable) {
+                            android.util.Log.e(
+                                "TabWebViewManager",
+                                "video probe callback failed",
+                                t,
+                            )
+                        }
+                    }
+                    mainHandler.postDelayed(this, PROBE_INTERVAL_MS)
+                } catch (t: Throwable) {
+                    android.util.Log.e("TabWebViewManager", "video probe failed", t)
+                }
+            }
+        }
+
+    /** Enter PiP if the Rust gate allows it for the current state. */
+    fun enterPip() {
+        try {
+            val act = activityRef ?: return
+            val allowed =
+                uniffi.aeron_core.shouldEnterPip(
+                    inFullscreen,
+                    videoPlaying,
+                    pipEnabled,
+                )
+            if (!allowed) return
+            act.enterPictureInPictureMode(buildPipParams(autoEnter = false))
+            pipTabId = fsTabId
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "enterPip failed", t)
+        }
+    }
+
+    /** Home / recents while watching: auto-enter PiP when Rust allows. */
+    fun onUserLeaveHint() = enterPip()
+
+    /** PiP visibility report from the Activity (marks the source tab). */
+    fun onPipModeChanged(inPip: Boolean) {
+        if (inPip) pipTabId = fsTabId
+    }
+
+    /**
+     * Activity stopped (PiP dismissed via its close affordance stops the
+     * Activity): end the source video. Expand-from-PiP resumes instead of
+     * stopping, so playback correctly continues there.
+     */
+    fun onActivityStop() {
+        try {
+            pipTabId?.let { stopVideo(it) }
+            pipTabId = null
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "onActivityStop failed", t)
+        }
+    }
+
+    private fun stopVideo(tabId: String) {
+        try {
+            webViews[tabId]?.evaluateJavascript(PAUSE_VIDEO_JS, null)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "stopVideo JS failed", t)
+        }
+        runCatching { webViews[tabId]?.onPause() }
+    }
+
+    private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+        builder.setAspectRatio(pipAspectRatio())
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    // PiP aspect must stay inside the platform bounds [0.418410, 2.390000].
+    private fun pipAspectRatio(): Rational {
+        val w = videoWidth
+        val h = videoHeight
+        if (w <= 0 || h <= 0) return Rational(16, 9)
+        val ratio = w.toFloat() / h.toFloat()
+        return when {
+            ratio > 2.39f -> Rational(239, 100)
+            ratio < 0.41841f -> Rational(41841, 100000)
+            else -> Rational(w, h)
+        }
+    }
+
+    private fun updatePipAutoEnter(act: Activity) {
+        try {
+            val enable =
+                uniffi.aeron_core.shouldEnterPip(
+                    inFullscreen,
+                    videoPlaying,
+                    pipEnabled,
+                )
+            act.setPictureInPictureParams(buildPipParams(autoEnter = enable))
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "updatePipAutoEnter failed", t)
+        }
+    }
+
+    // --- Fullscreen gestures (v0.7.1 PR2): levels are mapped in Rust ---
+
+    private fun currentBrightnessLevel(): Float {
+        val attr = activityRef?.window?.attributes?.screenBrightness ?: -1f
+        return if (attr >= 0f) attr else 0.5f
+    }
+
+    private fun applyBrightnessLevel(level: Float) {
+        try {
+            val act = activityRef ?: return
+            val attrs = act.window.attributes
+            attrs.screenBrightness = level.coerceIn(0.05f, 1f)
+            act.window.attributes = attrs
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "applyBrightnessLevel failed", t)
+        }
+    }
+
+    private fun currentVolumeLevel(): Float {
+        return try {
+            val am =
+                context.getSystemService(AudioManager::class.java) ?: return 0.5f
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (max <= 0) {
+                0f
+            } else {
+                am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "currentVolumeLevel failed", t)
+            0.5f
+        }
+    }
+
+    private fun applyVolumeLevel(level: Float) {
+        try {
+            val am = context.getSystemService(AudioManager::class.java) ?: return
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val value = (level * max).roundToInt().coerceIn(0, max)
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "applyVolumeLevel failed", t)
+        }
+    }
+
+    private fun seekVideoBy(deltaSeconds: Int) {
+        try {
+            val tabId = fsTabId ?: return
+            val delta = if (deltaSeconds >= 0) "+$deltaSeconds" else "$deltaSeconds"
+            val js =
+                "(function(){try{var v=document.querySelector('video');" +
+                    "if(v){v.currentTime=Math.max(0,v.currentTime" + delta +
+                    ");}}catch(e){}})()"
+            webViews[tabId]?.evaluateJavascript(js, null)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "seekVideoBy failed", t)
+        }
+    }
+
+    private fun showIndicator(text: String) {
+        try {
+            val tv = indicatorView ?: return
+            tv.text = text
+            tv.visibility = View.VISIBLE
+            scheduleIndicatorHide()
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "showIndicator failed", t)
+        }
+    }
+
+    private fun scheduleIndicatorHide() {
+        try {
+            val tv = indicatorView ?: return
+            indicatorHide?.let { mainHandler.removeCallbacks(it) }
+            val hide = Runnable { runCatching { tv.visibility = View.GONE } }
+            indicatorHide = hide
+            mainHandler.postDelayed(hide, 900)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "scheduleIndicatorHide failed", t)
+        }
+    }
+
+    /**
+     * Fullscreen touch surface (v0.7.1 PR2): intercepts only vertical
+     * swipes (brightness on the left half, volume on the right) and
+     * double-taps (seek -10s/+10s by side). Single taps and horizontal
+     * drags pass through untouched so the page player's own controls keep
+     * working. Fully inert when the gestures setting is off.
+     */
+    private inner class FullscreenContainer(ctx: android.content.Context) :
+        FrameLayout(ctx) {
+        private val touchSlop: Float =
+            android.view.ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
+        private var downX = 0f
+        private var downY = 0f
+        private var tracking = false
+        private var consumedTap = false
+        private var brightnessSide = true
+        private var startLevel = 0f
+        private var lastTapUpTime = 0L
+        private var lastTapX = 0f
+        private var lastTapY = 0f
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (!fullscreenGestures) return false
+            return try {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = ev.x
+                        downY = ev.y
+                        tracking = false
+                        consumedTap = false
+                        val gap = ev.eventTime - lastTapUpTime
+                        val isDoubleTap =
+                            lastTapUpTime > 0L && gap in 1L..350L &&
+                                kotlin.math.abs(ev.x - lastTapX) < touchSlop * 2 &&
+                                kotlin.math.abs(ev.y - lastTapY) < touchSlop * 2
+                        if (isDoubleTap) {
+                            consumedTap = true
+                            lastTapUpTime = 0L
+                            seekBySide(ev.x)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (tracking) {
+                            true
+                        } else {
+                            val dy = ev.y - downY
+                            val dx = ev.x - downX
+                            val verticalDrag =
+                                kotlin.math.abs(dy) > touchSlop &&
+                                    kotlin.math.abs(dy) > kotlin.math.abs(dx)
+                            if (verticalDrag) {
+                                tracking = true
+                                brightnessSide = downX < width / 2f
+                                startLevel =
+                                    if (brightnessSide) {
+                                        currentBrightnessLevel()
+                                    } else {
+                                        currentVolumeLevel()
+                                    }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!consumedTap && !tracking) {
+                            lastTapUpTime = ev.eventTime
+                            lastTapX = downX
+                            lastTapY = downY
+                        }
+                        consumedTap || tracking
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        lastTapUpTime = 0L
+                        consumedTap || tracking
+                    }
+                    else -> false
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e(
+                    "TabWebViewManager",
+                    "fullscreen intercept failed",
+                    t,
+                )
+                false
+            }
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            return try {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> {
+                        if (tracking) applySwipe(ev.y)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        tracking = false
+                        consumedTap = false
+                        scheduleIndicatorHide()
+                        true
+                    }
+                    else -> true
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "fullscreen touch failed", t)
+                false
+            }
+        }
+
+        private fun applySwipe(y: Float) {
+            val fraction = (downY - y) / height.coerceAtLeast(1)
+            val level = uniffi.aeron_core.adjustLevel(startLevel, fraction)
+            val pct = (level * 100).roundToInt()
+            if (brightnessSide) {
+                applyBrightnessLevel(level)
+                showIndicator("☀ $pct%")
+            } else {
+                applyVolumeLevel(level)
+                showIndicator("🔊 $pct%")
+            }
+        }
+
+        private fun seekBySide(x: Float) {
+            val delta = if (x < width / 2f) -10 else 10
+            seekVideoBy(delta)
+            showIndicator(if (delta > 0) "+10s" else "-10s")
+        }
     }
 
     private fun createWebView(tab: TabState): WebView {
@@ -765,8 +1283,9 @@ class TabWebViewManager(private val context: android.content.Context) {
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
-            // Privacy: don't let pages autoplay media, don't save form data.
-            mediaPlaybackRequiresUserGesture = true
+            // Autoplay gate (v0.7.1 PR2): user setting decides; default off
+            // keeps the privacy posture (tap-to-play) for every tab kind.
+            mediaPlaybackRequiresUserGesture = !allowAutoplay
             saveFormData = false
             setSupportMultipleWindows(true)
             // Allow HTTPS pages to load mixed insecure content only in

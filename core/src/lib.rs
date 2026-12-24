@@ -61,6 +61,7 @@ pub use crate::url::SearchEngine;
 // QR matrix generation for the page-QR dialog (v0.7.0 PR3). Rust builds the
 // module matrix; Kotlin only draws it.
 mod qr;
+mod video;
 pub use crate::qr::QrMatrix;
 
 // Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
@@ -789,6 +790,23 @@ pub fn user_agent_for(mobile_ua: String, desktop: bool) -> String {
 
 /// QR module matrix for `text` (v0.7.0 PR3): row-major dark/light modules
 /// without the quiet zone; size 0 when the input cannot be encoded.
+/// Whether PiP may be entered (v0.7.1): fullscreen + playing + setting on.
+pub fn should_enter_pip(fullscreen: bool, playing: bool, setting_enabled: bool) -> bool {
+    crate::video::should_enter_pip(fullscreen, playing, setting_enabled)
+}
+
+/// Fullscreen orientation code from setting + video dims (v0.7.1):
+/// `"landscape"` / `"portrait"` / `"unspecified"` (Kotlin maps to ActivityInfo).
+pub fn orientation_for(setting: String, video_width: i32, video_height: i32) -> String {
+    crate::video::orientation_for(&setting, video_width, video_height)
+}
+
+/// Gesture level after a vertical swipe (v0.7.1): start + drag fraction,
+/// clamped to [0, 1].
+pub fn adjust_level(current: f32, delta_fraction: f32) -> f32 {
+    crate::video::adjust_level(current, delta_fraction)
+}
+
 pub fn qr_matrix(text: String) -> QrMatrix {
     crate::qr::qr_matrix(&text)
 }

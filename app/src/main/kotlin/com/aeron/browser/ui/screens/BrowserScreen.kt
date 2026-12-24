@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -385,6 +386,20 @@ fun BrowserScreen(
                                                 qrOpen = true
                                             },
                                             enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.picture_in_picture)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Filled.PlayArrow,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            enabled = videoFullscreen,
+                                            onClick = {
+                                                menuExpanded = false
+                                                browserVm.enterPip()
+                                            },
                                         )
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.add_bookmark)) },
