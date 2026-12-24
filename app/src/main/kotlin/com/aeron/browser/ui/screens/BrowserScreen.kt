@@ -61,9 +61,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import androidx.core.content.FileProvider
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.browser.AdblockManager
@@ -772,10 +772,7 @@ private fun SiteInfoDialog(
  * (too-long URL) render as an unavailable label, never a broken code.
  */
 @Composable
-private fun QrDialog(
-    url: String,
-    onDismiss: () -> Unit,
-) {
+private fun QrDialog(url: String, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val matrix by produceState<QrMatrix?>(null, url) {
         value = withContext(Dispatchers.IO) { qrMatrix(url) }
