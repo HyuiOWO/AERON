@@ -188,6 +188,12 @@ struct SessionInner {
     groups: Vec<TabGroup>,
     sort_mode: String,
     address_compact: bool,
+    // Find-in-page bar (v0.7.0): the query and the last reported match
+    // position (1-based current of total; 0/0 = no matches reported yet).
+    find_open: bool,
+    find_query: String,
+    find_current: i32,
+    find_total: i32,
 }
 
 /// Max tabs kept for one-shot restore (`RestoreClosedTab`).
@@ -205,6 +211,36 @@ fn reset_load(inner: &mut SessionInner) {
     inner.is_loading = false;
     inner.load_error.clear();
     inner.address_compact = false;
+}
+
+/// Close the find-in-page bar and forget its state (v0.7.0).
+fn reset_find(inner: &mut SessionInner) {
+    inner.find_open = false;
+    inner.find_query.clear();
+    inner.find_current = 0;
+    inner.find_total = 0;
+}
+
+/// Forget match counts only (bar and query survive): a fresh navigation
+/// invalidates the previous match positions.
+fn reset_find_counts(inner: &mut SessionInner) {
+    inner.find_current = 0;
+    inner.find_total = 0;
+}
+
+/// The find effect for the current query, when the bar is open and the query
+/// is non-blank: Rust decides the variant order (as typed, then
+/// diacritic-stripped) and Kotlin only runs the platform search.
+fn find_effect(inner: &SessionInner) -> Option<Effect> {
+    if !inner.find_open {
+        return None;
+    }
+    let variants = crate::text::find_query_variants(&inner.find_query);
+    if variants.is_empty() {
+        None
+    } else {
+        Some(Effect::FindInPage { queries: variants })
+    }
 }
 
 /// Version the thumbnail key of a tab that is about to leave the foreground
@@ -293,6 +329,10 @@ impl Default for SessionInner {
             groups: Vec::new(),
             sort_mode: "recent".to_string(),
             address_compact: false,
+            find_open: false,
+            find_query: String::new(),
+            find_current: 0,
+            find_total: 0,
         }
     }
 }
@@ -931,6 +971,10 @@ impl BrowserSession {
                 inner.tabs.get(idx).map(|t| t.url.as_str()).unwrap_or(""),
             ),
             tab_sections: tab_sections(&inner),
+            find_open: inner.find_open,
+            find_query: inner.find_query.clone(),
+            find_current: inner.find_current,
+            find_total: inner.find_total,
         };
         drop(inner);
         state
@@ -1001,6 +1045,7 @@ impl BrowserSession {
                     key
                 };
                 self.select_tab(id);
+                reset_find(&mut self.lock());
                 if !old_thumb.is_empty() {
                     effects.push(Effect::CaptureThumbnail { id: old_id, thumb_key: old_thumb });
                 }
@@ -1031,13 +1076,23 @@ impl BrowserSession {
                 if !thumb_key.is_empty() {
                     // Idle-time capture (v0.6.2): the platform debounces and
                     // copies pixels in the background — never on UI actions.
-                    effects.push(Effect::ScheduleCapture { id, thumb_key });
+                    effects.push(Effect::ScheduleCapture { id: id.clone(), thumb_key });
                 }
                 if !incognito {
                     let now = now_ms();
                     let guard = self.storage.lock().unwrap_or_else(|e| e.into_inner());
                     if let Some(s) = guard.as_ref() {
                         s.add_visit(url, title, now);
+                    }
+                }
+                let is_selected = {
+                    let inner = self.lock();
+                    selected_id(&inner) == id
+                };
+                if is_selected {
+                    let inner = self.lock();
+                    if let Some(e) = find_effect(&inner) {
+                        effects.push(e);
                     }
                 }
             }
@@ -1053,6 +1108,9 @@ impl BrowserSession {
                     inner.is_loading = true;
                     inner.load_error.clear();
                     inner.address_compact = false;
+                    // The page is going away: old match positions are stale
+                    // (the bar and query stay; PageFinished re-runs the find).
+                    reset_find_counts(&mut inner);
                 }
             }
             Action::UrlChanged { id, url, can_go_back, can_go_forward } => {
@@ -1132,6 +1190,55 @@ impl BrowserSession {
             }
             Action::CloseBlankTabs => {
                 self.close_blank_tabs();
+            }
+            Action::OpenFind => {
+                let mut inner = self.lock();
+                inner.find_open = true;
+                if let Some(e) = find_effect(&inner) {
+                    effects.push(e);
+                }
+            }
+            Action::CloseFind => {
+                let was_open = {
+                    let mut inner = self.lock();
+                    let was = inner.find_open;
+                    reset_find(&mut inner);
+                    was
+                };
+                if was_open {
+                    effects.push(Effect::ClearFind);
+                }
+            }
+            Action::FindQueryChanged { query } => {
+                let mut inner = self.lock();
+                inner.find_query = query;
+                reset_find_counts(&mut inner);
+                if let Some(e) = find_effect(&inner) {
+                    effects.push(e);
+                } else {
+                    effects.push(Effect::ClearFind);
+                }
+            }
+            Action::FindNext => {
+                let inner = self.lock();
+                if inner.find_open && inner.find_total > 0 {
+                    effects.push(Effect::FindNext);
+                }
+            }
+            Action::FindPrevious => {
+                let inner = self.lock();
+                if inner.find_open && inner.find_total > 0 {
+                    effects.push(Effect::FindPrevious);
+                }
+            }
+            Action::FindResult { current, total } => {
+                let mut inner = self.lock();
+                inner.find_total = total.max(0);
+                inner.find_current = if inner.find_total == 0 {
+                    0
+                } else {
+                    current.clamp(1, inner.find_total)
+                };
             }
         }
         Update {
@@ -1227,6 +1334,14 @@ pub enum Action {
     DeleteTabGroup { group_id: String },
     PageScrolled { id: String, y: i32 },
     CloseBlankTabs,
+    // --- Find in page (v0.7.0): bar state lives here; Kotlin runs the
+    // platform find and reports counts back through FindResult. ---
+    OpenFind,
+    CloseFind,
+    FindQueryChanged { query: String },
+    FindNext,
+    FindPrevious,
+    FindResult { current: i32, total: i32 },
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1240,6 +1355,12 @@ pub enum Effect {
     CaptureThumbnail { id: String, thumb_key: String },
     ScheduleCapture { id: String, thumb_key: String },
     FocusAddressBar,
+    // --- Find in page (v0.7.0): run the platform search for each query
+    // variant in order until one matches; step between matches; clear. ---
+    FindInPage { queries: Vec<String> },
+    FindNext,
+    FindPrevious,
+    ClearFind,
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1264,6 +1385,12 @@ pub struct UiState {
     pub address_compact: bool,
     pub display_host: String,
     pub tab_sections: Vec<TabSection>,
+    // Find-in-page bar (v0.7.0): open flag, the typed query, and the last
+    // reported 1-based match position (0/0 when nothing matched yet).
+    pub find_open: bool,
+    pub find_query: String,
+    pub find_current: i32,
+    pub find_total: i32,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1282,6 +1409,74 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("aeron_session_test_{}", now_ms()));
         let _ = std::fs::create_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn find_in_page_open_query_result_close() {
+        let s = BrowserSession::new();
+        let u = s.dispatch(Action::OpenFind);
+        assert!(u.state.find_open);
+        let u = s.dispatch(Action::FindQueryChanged {
+            query: "tìm kiếm".to_string(),
+        });
+        assert_eq!(u.state.find_query, "tìm kiếm");
+        assert_eq!(u.state.find_total, 0);
+        let mut variants: Vec<String> = Vec::new();
+        for e in &u.effects {
+            if let Effect::FindInPage { queries } = e {
+                variants = queries.clone();
+            }
+        }
+        assert_eq!(
+            variants,
+            vec!["tìm kiếm".to_string(), "tim kiem".to_string()],
+            "accented form first, stripped form second"
+        );
+        let u = s.dispatch(Action::FindResult { current: 3, total: 12 });
+        assert_eq!(u.state.find_current, 3);
+        assert_eq!(u.state.find_total, 12);
+        let u = s.dispatch(Action::FindNext);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::FindNext)));
+        let u = s.dispatch(Action::FindResult { current: 99, total: 12 });
+        assert_eq!(u.state.find_current, 12, "current clamps to total");
+        let u = s.dispatch(Action::CloseFind);
+        assert!(!u.state.find_open);
+        assert_eq!(u.state.find_total, 0);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ClearFind)));
+    }
+
+    #[test]
+    fn find_in_page_resets_on_navigation_and_tab_switch() {
+        let s = BrowserSession::new();
+        s.dispatch(Action::Navigate {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        s.dispatch(Action::OpenFind);
+        s.dispatch(Action::FindQueryChanged {
+            query: "hello".to_string(),
+        });
+        s.dispatch(Action::FindResult { current: 1, total: 4 });
+        let sel = s.selected_tab_id();
+        let u = s.dispatch(Action::PageStarted {
+            id: sel.clone(),
+            url: "https://example.com/2".to_string(),
+        });
+        assert_eq!(u.state.find_total, 0, "navigation forgets match counts");
+        assert!(u.state.find_open, "bar and query survive navigation");
+        assert_eq!(u.state.find_query, "hello");
+        let u = s.dispatch(Action::PageFinished {
+            id: sel.clone(),
+            url: "https://example.com/2".to_string(),
+        });
+        assert!(
+            u.effects.iter().any(|e| matches!(e, Effect::FindInPage { .. })),
+            "find re-runs after the new page loads"
+        );
+        let u2 = s.dispatch(Action::NewTab { incognito: false });
+        let first = u2.state.tabs[0].id.clone();
+        let u = s.dispatch(Action::SwitchTab { id: first });
+        assert!(!u.state.find_open, "switching tabs closes find");
     }
 
     #[test]

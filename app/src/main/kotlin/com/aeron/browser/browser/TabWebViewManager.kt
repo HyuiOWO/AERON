@@ -57,6 +57,10 @@ class TabWebViewManager(private val context: android.content.Context) {
 
         // A non-gesture window.open was blocked as a popup (v0.6.3 PR2).
         fun onPopupBlocked(tabId: String, url: String)
+
+        // Find in page (v0.7.0): the platform search finished a round; Rust
+        // keeps the counts. Default no-op so simple fakes stay valid.
+        fun onFindResult(tabId: String, current: Int, total: Int) {}
     }
 
     private val webViews = ConcurrentHashMap<String, WebView>()
@@ -116,6 +120,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             }
         }
         pageUrls.remove(tabId)
+        findGenerations.remove(tabId)
         thumbIo.execute {
             try {
                 thumbsDir().listFiles()?.forEach { if (it.name.startsWith("$tabId-")) it.delete() }
@@ -190,6 +195,81 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun allWebViews(): List<WebView> = webViews.values.toList()
 
     fun allowPopupOnce(tabId: String) = PopupGuard.allowOnce(tabId)
+
+    // Find in page (v0.7.0): Rust owns the bar state and supplies the query
+    // variants (as typed, then diacritic-stripped); this runs the platform
+    // WebView find on the main thread, trying variants in order until one
+    // matches, then reports (current, total) via BrowserEvents.onFindResult.
+    // A per-tab generation guards against stale listener callbacks from a
+    // superseded search. All steps are posted to the main handler and
+    // wrapped in try/catch (a find failure must never crash browsing).
+    private val findGenerations = ConcurrentHashMap<String, Int>()
+
+    fun findInPage(tabId: String, queries: List<String>) {
+        mainHandler.post {
+            try {
+                val wv = webViews[tabId] ?: return@post
+                if (queries.isEmpty()) {
+                    events?.onFindResult(tabId, 0, 0)
+                    return@post
+                }
+                val generation =
+                    findGenerations.merge(tabId, 1) { old, _ -> old + 1 } ?: 1
+                findInWebView(tabId, wv, queries, 0, generation)
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "findInPage failed", t)
+            }
+        }
+    }
+
+    private fun findInWebView(tabId: String, wv: WebView, queries: List<String>, index: Int, generation: Int) {
+        if (index >= queries.size) {
+            events?.onFindResult(tabId, 0, 0)
+            return
+        }
+        wv.setFindListener(
+            object : WebView.FindListener {
+                override fun onFindResultReceived(activeMatchOrdinal: Int, numberOfMatches: Int, isDone: Boolean) {
+                    try {
+                        if (!isDone) return
+                        if (findGenerations[tabId] != generation) return
+                        if (numberOfMatches > 0) {
+                            events?.onFindResult(tabId, activeMatchOrdinal + 1, numberOfMatches)
+                        } else {
+                            findInWebView(tabId, wv, queries, index + 1, generation)
+                        }
+                    } catch (t: Throwable) {
+                        android.util.Log.e("TabWebViewManager", "find listener failed", t)
+                    }
+                }
+            },
+        )
+        wv.findAllAsync(queries[index])
+    }
+
+    fun findNextInPage(tabId: String, forward: Boolean) {
+        mainHandler.post {
+            try {
+                webViews[tabId]?.findNext(forward)
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "findNext failed", t)
+            }
+        }
+    }
+
+    fun clearFind(tabId: String) {
+        mainHandler.post {
+            try {
+                findGenerations.merge(tabId, 1) { old, _ -> old + 1 }
+                webViews[tabId]?.apply {
+                    clearMatches()
+                    setFindListener(null)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "clearFind failed", t)
+            }
+        }
+    }
 
     private fun applyCacheMode(id: String, wv: WebView) {
         try {

@@ -12,12 +12,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,8 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -46,6 +56,7 @@ import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
+import kotlinx.coroutines.delay
 import uniffi.aeron_core.prettyHost
 
 @Composable
@@ -71,6 +82,10 @@ fun BrowserScreen(
     val blocked by adblockVm.blockedCount.collectAsStateWithLifecycle()
     val displayHost by browserVm.displayHost
     val focusCount by browserVm.focusAddressBar
+    // Find-in-page bar state (v0.7.0), owned by Rust UiState.
+    val findOpen by browserVm.findOpen
+    val findCurrent by browserVm.findCurrent
+    val findTotal by browserVm.findTotal
     // Ads blocked on the page being viewed (engine keyed by source host);
     // recomputed whenever the polled total ticks or the tab URL changes.
     val blockedForPage =
@@ -95,7 +110,10 @@ fun BrowserScreen(
     val crashLog = remember(showCrash) { if (showCrash) CrashReporter.getLastCrash(app) else null }
 
     BackHandler(enabled = true) {
-        if (addressExpanded) {
+        if (findOpen) {
+            // 0) Close the find bar first.
+            browserVm.closeFind()
+        } else if (addressExpanded) {
             // 1) Collapse an expanded address bar first.
             addressExpanded = false
         } else {
@@ -130,6 +148,18 @@ fun BrowserScreen(
                             .height(2.dp),
                     )
                 }
+
+                FindBar(
+                    open = findOpen,
+                    query = browserVm.findQuery.value,
+                    current = findCurrent,
+                    total = findTotal,
+                    animMillis = animMillis,
+                    onQueryChange = { browserVm.findQueryChanged(it) },
+                    onNext = { browserVm.findNextMatch() },
+                    onPrevious = { browserVm.findPreviousMatch() },
+                    onClose = { browserVm.closeFind() },
+                )
 
                 // Scrolling down hides both bars (Rust decides via
                 // PageScrolled -> addressCompact); editing always shows them.
@@ -285,6 +315,14 @@ fun BrowserScreen(
                                             },
                                         )
                                         DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.find_in_page)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                browserVm.openFind()
+                                            },
+                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                        )
+                                        DropdownMenuItem(
                                             text = { Text(stringResource(R.string.add_bookmark)) },
                                             onClick = {
                                                 menuExpanded = false
@@ -418,6 +456,131 @@ fun BrowserScreen(
                         showCrash = false
                     },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Find-in-page bar (v0.7.0): slides down above the address bar while open.
+ * Rust owns the open flag, the query and the match counts; this composable
+ * only edits a local field value, forwards debounced changes, and draws the
+ * "current/total" (or not-found) label. Animation respects reduced motion
+ * through [animMillis] (0 = instant).
+ */
+@Composable
+private fun FindBar(
+    open: Boolean,
+    query: String,
+    current: Int,
+    total: Int,
+    animMillis: Int,
+    onQueryChange: (String) -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var field by remember(open) { mutableStateOf(TextFieldValue(query, TextRange(0, query.length))) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(open) {
+        if (open) focusRequester.requestFocus()
+    }
+    LaunchedEffect(field.text) {
+        delay(150)
+        if (field.text != query) onQueryChange(field.text)
+    }
+    AnimatedVisibility(
+        visible = open,
+        enter =
+        expandVertically(
+            expandFrom = Alignment.Top,
+            animationSpec = tween(durationMillis = animMillis),
+        ) +
+            fadeIn(animationSpec = tween(durationMillis = animMillis)),
+        exit =
+        shrinkVertically(
+            shrinkTowards = Alignment.Top,
+            animationSpec = tween(durationMillis = animMillis),
+        ) +
+            fadeOut(animationSpec = tween(durationMillis = animMillis)),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 3.dp,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(
+                    value = field,
+                    onValueChange = { field = it },
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    singleLine = true,
+                    textStyle =
+                    MaterialTheme.typography.bodyMedium
+                        .copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth()) {
+                            if (field.text.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.find_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                if (query.isNotBlank()) {
+                    Text(
+                        if (total == 0) {
+                            stringResource(R.string.find_not_found)
+                        } else {
+                            stringResource(R.string.find_position, current, total)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+                IconButton(onClick = onPrevious, enabled = total > 0, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.find_previous),
+                    )
+                }
+                IconButton(onClick = onNext, enabled = total > 0, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.find_next),
+                    )
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.close),
+                    )
+                }
             }
         }
     }

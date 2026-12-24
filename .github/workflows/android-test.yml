@@ -76,10 +76,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Compile the test binaries in their own step so the dependency + test
-      # compile is cached by rust-cache even when the test *run* later fails or
-      # times out. Also emits crate-level `--timings` for the per-step timing
-      # report (req: identify which step dominates the build).
       - name: Compile tests (cached even if tests fail)
         run: cargo test --no-run --timings
 
