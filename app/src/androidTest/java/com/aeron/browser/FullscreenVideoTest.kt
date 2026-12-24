@@ -261,23 +261,13 @@ class FullscreenVideoTest {
         ref?.get()?.webChromeClient?.onHideCustomView()
     }
 
-    private fun dispatchTouch(
-        container: View,
-        downTime: Long,
-        eventTime: Long,
-        action: Int,
-        x: Float,
-        y: Float,
-    ) {
+    private fun dispatchTouch(container: View, downTime: Long, eventTime: Long, action: Int, x: Float, y: Float) {
         val ev = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
         container.dispatchTouchEvent(ev)
         ev.recycle()
     }
 
-    private fun indicatorState(
-        instrumentation: Instrumentation,
-        container: ViewGroup,
-    ): Pair<Boolean, String> {
+    private fun indicatorState(instrumentation: Instrumentation, container: ViewGroup): Pair<Boolean, String> {
         val visible = AtomicBoolean(false)
         val text = AtomicReference("")
         instrumentation.runOnMainSync {

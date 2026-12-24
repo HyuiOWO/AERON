@@ -10,7 +10,6 @@ import android.util.Rational
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -22,6 +21,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -29,10 +29,10 @@ import com.aeron.browser.AERONApplication
 import uniffi.aeron_core.TabState
 import java.io.*
 import java.io.ByteArrayInputStream
-import kotlin.math.roundToInt
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 // Chromium net error codes returned by WebResourceError.errorCode. These are not
 // exposed as named constants on android.webkit.WebViewClient.
@@ -849,11 +849,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 
     // Rust decides the orientation code (v0.7.1 PR2); Kotlin only maps it.
-    private fun orientationConstantFor(
-        setting: String,
-        width: Int,
-        height: Int,
-    ): Int {
+    private fun orientationConstantFor(setting: String, width: Int, height: Int): Int {
         val code =
             try {
                 uniffi.aeron_core.orientationFor(setting, width, height)
@@ -870,11 +866,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
     }
 
-    private data class VideoProbe(
-        val playing: Boolean,
-        val width: Int,
-        val height: Int,
-    )
+    private data class VideoProbe(val playing: Boolean, val width: Int, val height: Int)
 
     private fun parseProbe(result: String?): VideoProbe? {
         // evaluateJavascript JSON-encodes the string result (quoted).
@@ -892,7 +884,8 @@ class TabWebViewManager(private val context: android.content.Context) {
     private fun onProbeResult(result: String?) {
         val parsed = parseProbe(result) ?: return
         val changed =
-            parsed.playing != videoPlaying || parsed.width != videoWidth ||
+            parsed.playing != videoPlaying ||
+                parsed.width != videoWidth ||
                 parsed.height != videoHeight
         videoPlaying = parsed.playing
         videoWidth = parsed.width
@@ -1131,8 +1124,7 @@ class TabWebViewManager(private val context: android.content.Context) {
      * drags pass through untouched so the page player's own controls keep
      * working. Fully inert when the gestures setting is off.
      */
-    private inner class FullscreenContainer(ctx: android.content.Context) :
-        FrameLayout(ctx) {
+    private inner class FullscreenContainer(ctx: android.content.Context) : FrameLayout(ctx) {
         private val touchSlop: Float =
             android.view.ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         private var downX = 0f
@@ -1156,7 +1148,8 @@ class TabWebViewManager(private val context: android.content.Context) {
                         consumedTap = false
                         val gap = ev.eventTime - lastTapUpTime
                         val isDoubleTap =
-                            lastTapUpTime > 0L && gap in 1L..350L &&
+                            lastTapUpTime > 0L &&
+                                gap in 1L..350L &&
                                 kotlin.math.abs(ev.x - lastTapX) < touchSlop * 2 &&
                                 kotlin.math.abs(ev.y - lastTapY) < touchSlop * 2
                         if (isDoubleTap) {
@@ -1216,25 +1209,23 @@ class TabWebViewManager(private val context: android.content.Context) {
             }
         }
 
-        override fun onTouchEvent(ev: MotionEvent): Boolean {
-            return try {
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_MOVE -> {
-                        if (tracking) applySwipe(ev.y)
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        tracking = false
-                        consumedTap = false
-                        scheduleIndicatorHide()
-                        true
-                    }
-                    else -> true
+        override fun onTouchEvent(ev: MotionEvent): Boolean = try {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    if (tracking) applySwipe(ev.y)
+                    true
                 }
-            } catch (t: Throwable) {
-                android.util.Log.e("TabWebViewManager", "fullscreen touch failed", t)
-                false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    tracking = false
+                    consumedTap = false
+                    scheduleIndicatorHide()
+                    true
+                }
+                else -> true
             }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "fullscreen touch failed", t)
+            false
         }
 
         private fun applySwipe(y: Float) {
