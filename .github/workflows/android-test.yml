@@ -121,6 +121,13 @@ jobs:
       contents: write
     timeout-minutes: 25
     steps:
+      - name: TEMP-DIAGNOSTIC rust test annotations
+        if: always()
+        continue-on-error: true
+        run: |
+          grep -E "^test .* FAILED|failures:$" -A 40 /tmp/test.log | head -60 | while IFS= read -r l; do echo "::error title=RUSTTEST::$l"; done
+          grep -B2 -A 12 "panicked at" /tmp/test.log | head -50 | while IFS= read -r l; do echo "::error title=RUSTPANIC::$l"; done
+
       - name: Checkout
         uses: actions/checkout@v4
 

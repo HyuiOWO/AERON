@@ -210,7 +210,12 @@ private fun CollapsedAddressBar(
                 } else {
                     stringResource(R.string.insecure)
                 },
-                tint = if (isSecure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint =
+                    if (isSecure) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -237,7 +242,8 @@ private fun CollapsedAddressBar(
         IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
-                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                contentDescription =
+                    if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -344,7 +350,8 @@ private fun ExpandedAddressBar(
         IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
-                contentDescription = if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
+                contentDescription =
+                    if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
