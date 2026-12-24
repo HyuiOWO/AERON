@@ -3,6 +3,89 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.7.1] — 2026-12-24 — Nâng cấp trải nghiệm xem video (2 PR + phát hành)
+
+### PR 1 — Toàn màn hình và xoay ngang
+- **Trình phát của trang giờ vào được toàn màn hình thật:** `onShowCustomView`
+  phủ một `FrameLayout` nền đen lên toàn bộ `decorView` của Activity (trên
+  Compose), `onHideCustomView` gỡ sạch. Chỉ một custom view tại một thời
+  điểm; yêu cầu thứ hai bị từ chối qua callback của chính nó.
+  `getDefaultVideoPoster` trả ảnh trong suốt 2×2 (không nháy trắng),
+  `getVideoLoadingProgressView` là vòng xoay nhỏ giữa nền đen.
+- **Immersive đúng chuẩn:** ẩn `systemBars` với
+  `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, `layoutInDisplayCutoutMode =
+  SHORT_EDGES` (API 28+), `keepScreenOn`, `setDecorFitsSystemWindows(false)`;
+  thoát khôi phục đủ (kể cả độ sáng ghi đè của cử chỉ ở PR 2).
+- **Hướng:** `SENSOR_LANDSCAPE` mặc định khi vào; thăm dò JS
+  (`videoWidth/videoHeight`) hiệu chỉnh video dọc về `UNSPECIFIED` để không
+  ép xoay ngang (PR 2 chuyển quyết định này sang Rust `orientation_for`).
+- **Rust giữ trạng thái:** `UiState.video_fullscreen` + `video_fullscreen_tab`,
+  `Action::VideoFullscreenEntered/Exited`, `Effect::ExitFullscreen`;
+  `BackAction::ExitFullscreen` ưu tiên cao nhất (trước đóng thanh địa chỉ).
+  Đổi tab khỏi tab toàn màn hình, đóng tab đó (Close/CloseOthers/CloseAll)
+  hoặc renderer chết đều phát `ExitFullscreen` để không kẹt màn đen.
+  UI Compose giữ nguyên bố cục bên dưới lớp phủ (gỡ host sẽ tách WebView
+  đang giữ custom view); thanh dưới bị ẩn bằng alpha khi toàn màn hình.
+- **Manifest:** `configChanges` thêm `smallestScreenSize|screenLayout|
+  density|layoutDirection`, `hardwareAccelerated="true"` (xoay máy không
+  tạo lại Activity).
+- Test: Rust (ưu tiên Back, vào/ra toàn màn hình, thoát bắt buộc khi
+  chuyển/đóng tab và render-gone, không thoát khi chuyển sang chính tab
+  đó) + instrumented `FullscreenVideoTest` (lớp phủ nằm trên decorView,
+  `keepScreenOn`, `SENSOR_LANDSCAPE`, cutout `SHORT_EDGES`, từ chối view
+  thứ hai, khôi phục đủ khi ẩn, đóng tab thoát sạch, phím Back thật thoát
+  qua Compose handler).
+
+### PR 2 — Hình trong hình, tự phát, điều khiển, mục Cài đặt → Video
+- **Quyết định ở Rust (`core/src/video.rs`):** `should_enter_pip(fullscreen,
+  playing, setting)`, `orientation_for(setting, width, height)` trả mã
+  `landscape|portrait|unspecified` (cài đặt tường minh thắng; `auto` theo
+  hình dạng video, chiều chưa biết mặc định ngang rồi thăm dò hiệu chỉnh),
+  `adjust_level(current, delta)` ánh xạ vuốt → mức (kẹp [0,1], an toàn NaN).
+  Test Rust đầy đủ bảng chân trị.
+- **PiP:** manifest `supportsPictureInPicture` + `resizeableActivity`.
+  Khi toàn màn hình, thăm dò JS mỗi 2 giây cập nhật trạng thái phát/dims;
+  bấm Home/chuyển app (`onUserLeaveHint`) vào PiP chỉ khi Rust cho phép;
+  Android 12+ dùng thêm `setAutoEnterEnabled` + seamless resize, tỉ lệ
+  khung theo video kẹp trong biên nền tảng [0.41841, 2.39]. Mục menu
+  "Hình trong hình" (bật khi đang toàn màn hình; khi toàn màn hình lớp phủ
+  che menu nên đường Home tự động mới là đường dùng thật). `pauseAll()` bỏ
+  qua tab nguồn PiP (nếu không video đóng băng trong cửa sổ nổi); đóng PiP
+  (Activity dừng) thì dừng video qua JS + `onPause`, mở rộng từ PiP thì
+  phát tiếp.
+- **Tự phát:** công tắc Video → "Cho phép tự phát video" (mặc định tắt,
+  lưu Rust `allow_autoplay`), áp `mediaPlaybackRequiresUserGesture` cho
+  mọi WebView kể cả ẩn danh, có hiệu lực ngay với tab đang mở.
+- **Cử chỉ toàn màn hình:** vuốt nửa trái = độ sáng (`screenBrightness`,
+  khôi phục khi thoát), nửa phải = âm lượng (`STREAM_MUSIC`), chạm đúp
+  hai bên tua ∓10s (JS bọc try/catch). Chạm đơn và kéo ngang chuyển tiếp
+  cho trình phát của trang. Chỉ báo nhỏ thoáng qua (☀%/🔊%/±10s). Tắt được
+  trong Cài đặt → Video. Lưu ý: lần vuốt sáng đầu tiên bắt đầu từ 0.5 khi
+  chưa có ghi đè cửa sổ (không đọc được độ sáng hệ thống).
+- **Cài đặt → Video:** Tự phát, Hình trong hình, Cử chỉ toàn màn hình,
+  Hướng toàn màn hình (Tự động/Ngang/Dọc) — 11 khóa chuỗi mới EN+VI (199
+  khóa/mỗi ngôn ngữ). Lưu ở Rust settings (`allow_autoplay`, `pip_enabled`,
+  `fullscreen_gestures`, `video_orientation`).
+- Test: instrumented (chốt quyết định FFI, công tắc tự phát áp thật lên
+  WebView hai chiều, cử chỉ dispatched thật lên container: chạm đơn đi
+  xuyên không hiện chỉ báo, vuốt phải tăng âm lượng, vuốt trái đặt độ
+  sáng, chạm đúp hiện +10s; PiP bị từ chối khi trình phát tạm dừng).
+
+### Tách hạng mục — Phát nền chuyển sang v0.7.2
+- Hạng mục 11 (phát âm thanh khi thu nhỏ/tắt màn hình bằng Foreground
+  Service `mediaPlayback` + MediaSession) **tách khỏi 0.7.1** theo điều
+  khoản dự phòng đã thống nhất: cơ chế khởi động FGS từ nền và hành vi
+  media khi trang bị ẩn khác nhau mạnh giữa các bản Android/OEM, không
+  kiểm chứng được bằng emulator. Đưa vào đầu kế hoạch v0.7.2 trong
+  TODO.md, làm cùng đợt thử máy thật.
+- versionName **0.7.1** / versionCode **21**, Latest kèm cả hai APK.
+  README (chỉ tiếng Anh), CHANGELOG, TODO.md cập nhật; TODO viết lại gọn
+  cho mốc mới.
+- **Chưa kiểm chứng trên máy thật:** xoay cảm biến thật và tai thỏ; cử chỉ
+  vuốt (độ nhạy mép màn hình); PiP bằng cử chỉ Home trên Android 12+;
+  các màn hình ở chế độ ngang (chỉ rà soát mã: bố cục cuộn/thích ứng).
+  Xem TODO.md.
+
 ## [0.7.0] — 2026-12-24 — Trong trang, chế độ máy tính, chia sẻ (3 PR tuần tự, phát hành ở PR cuối)
 
 ### PR 1 — Tìm trong trang

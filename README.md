@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.7.0** (the Latest release). Most logic has moved to Rust and CI
+> Status: **version 0.7.1** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -91,6 +91,14 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   the `qrcode` crate and drawn by Kotlin) with save/share-image actions.
 - **Swipe the address bar sideways to switch tabs** (wraps around; Rust picks
   the target tab).
+- **Video experience**: HTML5 fullscreen done properly — immersive system
+  bars, display-cutout support, screen stays on, sensor-landscape (portrait
+  videos are never forced sideways), and Back exits fullscreen first.
+  **Picture-in-picture** when you leave the app while a fullscreen video
+  plays (the gate is decided in Rust), an **autoplay toggle**, and
+  fullscreen **touch gestures** (left-half swipe = brightness, right-half
+  swipe = volume, double-tap sides = ∓10s seek; all optional in
+  Settings → Video, where the fullscreen orientation lock also lives).
 - History: browse, search (works for Vietnamese without diacritics), delete.
   Bookmarks: add, rename, search.
 - JSON backup and restore; bookmark import from Chrome's HTML export.
@@ -107,9 +115,11 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Data from version 0.5.3 is migrated automatically on update.
 
 ### Planned (logic written in Rust)
-Reader mode (article extraction), QR scanning with the camera, a full
-downloads screen, backup/restore to a user-chosen file, a home page with
-shortcuts. See [`TODO.md`](TODO.md).
+Background audio playback (foreground service + media session; split out of
+0.7.1 because its behaviour varies too much across Android versions/OEMs to
+verify on an emulator), reader mode (article extraction), QR scanning with
+the camera, a full downloads screen, backup/restore to a user-chosen file, a
+home page with shortcuts. See [`TODO.md`](TODO.md).
 
 ## Tech stack
 
@@ -135,6 +145,7 @@ AERON/
 │   ├── src/url.rs        #   URL / search-term parsing, search engines
 │   ├── src/text.rs       #   Vietnamese text normalization, fuzzy search
 │   ├── src/qr.rs         #   QR module matrix for the page-QR dialog
+│   ├── src/video.rs      #   PiP gate, fullscreen orientation, gesture levels
 │   ├── src/aeron_core.udl
 │   └── tests/
 ├── docs/ARCHITECTURE.md
@@ -201,3 +212,8 @@ Licensed under **MPL-2.0**. Third-party libraries keep their original licenses; 
 Some requests (from Service Workers, preload) do not pass through WebView's
 interception API, so they cannot be blocked with the current approach. Details in
 [`AGENTS.md`](AGENTS.md).
+
+Video notes: background playback (keeping audio going with the screen off)
+is **not** in 0.7.1 — it is planned for the next release. In-stream video ads
+(e.g. YouTube) cannot be blocked, because media requests do not pass through
+WebView's interception API.
