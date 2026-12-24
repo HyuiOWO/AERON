@@ -189,19 +189,19 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         _searchEngineId.value = id
     }
 
-    fun applyAllowAutoplay(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+    fun setAllowAutoplay(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         storage.setSetting("allow_autoplay", value.toString())
         _allowAutoplay.value = value
         aeronApp.tabManager.applyAllowAutoplay(value)
     }
 
-    fun applyPipEnabled(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+    fun setPipEnabled(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         storage.setSetting("pip_enabled", value.toString())
         _pipEnabled.value = value
         aeronApp.tabManager.applyPipEnabled(value)
     }
 
-    fun applyFullscreenGestures(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+    fun setFullscreenGestures(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         storage.setSetting("fullscreen_gestures", value.toString())
         _fullscreenGestures.value = value
         aeronApp.tabManager.applyFullscreenGestures(value)
