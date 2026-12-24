@@ -92,16 +92,16 @@ class BrowserViewModel(app: Application) :
                 tabManager.setDesktopMode(currentTabId.value, uiState.value.desktopMode)
                 // Video settings (v0.7.1 PR2) from Rust-backed storage; the
                 // defaults here mirror StorageViewModel's exactly.
-                tabManager.setAllowAutoplay(
+                tabManager.applyAllowAutoplay(
                     storage.getSetting("allow_autoplay")?.toBooleanStrictOrNull() ?: false,
                 )
-                tabManager.setPipEnabled(
+                tabManager.applyPipEnabled(
                     storage.getSetting("pip_enabled")?.toBooleanStrictOrNull() ?: true,
                 )
-                tabManager.setFullscreenGestures(
+                tabManager.applyFullscreenGestures(
                     storage.getSetting("fullscreen_gestures")?.toBooleanStrictOrNull() ?: true,
                 )
-                tabManager.setVideoOrientationSetting(
+                tabManager.applyVideoOrientationSetting(
                     storage.getSetting("video_orientation") ?: "auto",
                 )
                 isReady.value =

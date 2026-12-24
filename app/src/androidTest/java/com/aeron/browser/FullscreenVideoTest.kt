@@ -326,18 +326,18 @@ class FullscreenVideoTest {
             }
             assertTrue("default must require a user gesture", before.get())
 
-            instrumentation.runOnMainSync { manager.setAllowAutoplay(true) }
+            instrumentation.runOnMainSync { manager.applyAllowAutoplay(true) }
             awaitMain(instrumentation, "autoplay=true never applied to WebView") {
                 !wvRef.get().settings.mediaPlaybackRequiresUserGesture
             }
-            instrumentation.runOnMainSync { manager.setAllowAutoplay(false) }
+            instrumentation.runOnMainSync { manager.applyAllowAutoplay(false) }
             awaitMain(instrumentation, "autoplay=false never re-applied") {
                 wvRef.get().settings.mediaPlaybackRequiresUserGesture
             }
         } finally {
             manager.events = realEvents
             instrumentation.runOnMainSync {
-                manager.setAllowAutoplay(false)
+                manager.applyAllowAutoplay(false)
                 manager.destroy(tabId)
             }
             wvRefHolder = null

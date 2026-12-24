@@ -803,7 +803,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 
     /** Autoplay gate flip (v0.7.1 PR2): applies to every live WebView. */
-    fun setAllowAutoplay(enabled: Boolean) {
+    fun applyAllowAutoplay(enabled: Boolean) {
         allowAutoplay = enabled
         try {
             mainHandler.post {
@@ -814,11 +814,11 @@ class TabWebViewManager(private val context: android.content.Context) {
                 }
             }
         } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "setAllowAutoplay failed", t)
+            android.util.Log.e("TabWebViewManager", "applyAllowAutoplay failed", t)
         }
     }
 
-    fun setPipEnabled(enabled: Boolean) {
+    fun applyPipEnabled(enabled: Boolean) {
         pipEnabled = enabled
         try {
             if (inFullscreen &&
@@ -827,16 +827,16 @@ class TabWebViewManager(private val context: android.content.Context) {
                 activityRef?.let { updatePipAutoEnter(it) }
             }
         } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "setPipEnabled failed", t)
+            android.util.Log.e("TabWebViewManager", "applyPipEnabled failed", t)
         }
     }
 
-    fun setFullscreenGestures(enabled: Boolean) {
+    fun applyFullscreenGestures(enabled: Boolean) {
         fullscreenGestures = enabled
         if (!enabled) scheduleIndicatorHide()
     }
 
-    fun setVideoOrientationSetting(setting: String) {
+    fun applyVideoOrientationSetting(setting: String) {
         videoOrientationSetting = setting
         try {
             if (inFullscreen) {
@@ -844,7 +844,7 @@ class TabWebViewManager(private val context: android.content.Context) {
                     orientationConstantFor(setting, videoWidth, videoHeight)
             }
         } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "setVideoOrientationSetting failed", t)
+            android.util.Log.e("TabWebViewManager", "applyVideoOrientationSetting failed", t)
         }
     }
 
