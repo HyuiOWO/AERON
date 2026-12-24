@@ -79,11 +79,7 @@ class FullscreenVideoTest {
         }
     }
 
-    private fun awaitMain(
-        instrumentation: Instrumentation,
-        description: String,
-        cond: () -> Boolean,
-    ) {
+    private fun awaitMain(instrumentation: Instrumentation, description: String, cond: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline) {
             val ok = AtomicBoolean(false)
@@ -94,18 +90,17 @@ class FullscreenVideoTest {
         fail(description)
     }
 
-    private fun fakeTab(id: String) =
-        TabState(
-            id = id,
-            url = "",
-            title = "",
-            isIncognito = false,
-            onHome = false,
-            pinned = false,
-            groupId = "",
-            thumbKey = "",
-            lastActiveMs = 0,
-        )
+    private fun fakeTab(id: String) = TabState(
+        id = id,
+        url = "",
+        title = "",
+        isIncognito = false,
+        onHome = false,
+        pinned = false,
+        groupId = "",
+        thumbKey = "",
+        lastActiveMs = 0,
+    )
 
     private fun loadFakeWebView(
         instrumentation: Instrumentation,

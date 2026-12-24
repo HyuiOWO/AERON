@@ -591,11 +591,7 @@ class TabWebViewManager(private val context: android.content.Context) {
      * WebView that owns the view). Only one custom view at a time: a second
      * request is refused through its own callback. Main thread only.
      */
-    fun showCustomView(
-        tabId: String,
-        view: View,
-        callback: WebChromeClient.CustomViewCallback,
-    ) {
+    fun showCustomView(tabId: String, view: View, callback: WebChromeClient.CustomViewCallback) {
         try {
             if (fsView != null) {
                 runCatching { callback.onCustomViewHidden() }
@@ -719,28 +715,25 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 
     // Fully transparent poster so a fullscreen <video> shows no white flash.
-    private fun transparentPoster(): Bitmap =
-        Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+    private fun transparentPoster(): Bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
 
     // Small centered spinner over black while the video surface prepares.
-    private fun videoLoadingView(): View? {
-        return try {
-            val ctx = activityRef ?: context
-            val wrap = FrameLayout(ctx)
-            wrap.setBackgroundColor(android.graphics.Color.BLACK)
-            wrap.addView(
-                ProgressBar(ctx),
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    android.view.Gravity.CENTER,
-                ),
-            )
-            wrap
-        } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "videoLoadingView failed", t)
-            null
-        }
+    private fun videoLoadingView(): View? = try {
+        val ctx = activityRef ?: context
+        val wrap = FrameLayout(ctx)
+        wrap.setBackgroundColor(android.graphics.Color.BLACK)
+        wrap.addView(
+            ProgressBar(ctx),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER,
+            ),
+        )
+        wrap
+    } catch (t: Throwable) {
+        android.util.Log.e("TabWebViewManager", "videoLoadingView failed", t)
+        null
     }
 
     private fun createWebView(tab: TabState): WebView {
@@ -1018,10 +1011,7 @@ class TabWebViewManager(private val context: android.content.Context) {
 
         // Video fullscreen (v0.7.1): hand the page's custom view to the
         // manager, which overlays it on the Activity window.
-        override fun onShowCustomView(
-            view: View,
-            callback: WebChromeClient.CustomViewCallback,
-        ) {
+        override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
             this@TabWebViewManager.showCustomView(tabId, view, callback)
         }
 

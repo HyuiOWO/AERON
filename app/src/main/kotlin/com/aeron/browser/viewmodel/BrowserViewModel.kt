@@ -395,8 +395,7 @@ class BrowserViewModel(app: Application) :
     override fun onVideoFullscreenEntered(tabId: String) =
         applyUpdate(session.dispatch(Action.VideoFullscreenEntered(tabId)))
 
-    override fun onVideoFullscreenExited(tabId: String) =
-        applyUpdate(session.dispatch(Action.VideoFullscreenExited))
+    override fun onVideoFullscreenExited(tabId: String) = applyUpdate(session.dispatch(Action.VideoFullscreenExited))
 
     // Swipe-to-switch (v0.7.0 PR3): Rust picks the adjacent tab.
     fun nextTab() = applyUpdate(session.dispatch(Action.NextTab))
