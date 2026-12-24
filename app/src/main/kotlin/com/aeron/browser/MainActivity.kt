@@ -35,6 +35,9 @@ class MainActivity : ComponentActivity() {
         DownloadCoordinator.activity = this
         DownloadCoordinator.storageLauncher = storagePermissionLauncher
 
+        // Window-level features (video fullscreen, PiP) need the Activity.
+        (applicationContext as? AERONApplication)?.tabManager?.activityRef = this
+
         // On Android 13+ the download-completion notification needs permission.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -55,6 +58,12 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         // Pause every WebView so timers / media stop while the app is hidden.
         (applicationContext as? AERONApplication)?.tabManager?.pauseAll()
+    }
+
+    override fun onDestroy() {
+        val manager = (applicationContext as? AERONApplication)?.tabManager
+        if (manager?.activityRef === this) manager.activityRef = null
+        super.onDestroy()
     }
 
     override fun onResume() {
