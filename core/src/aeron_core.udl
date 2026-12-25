@@ -32,9 +32,6 @@ namespace aeron_core {
     // dark/light modules without the quiet zone; size 0 when not encodable.
     QrMatrix qr_matrix(string text);
     // --- Video decisions (v0.7.1): pure rules Kotlin executes. ---
-    boolean should_enter_pip(boolean fullscreen, boolean playing, boolean setting_enabled);
-    // PiP flavour (v0.7.2): "fullscreen" | "video_only" | "none".
-    string pip_mode(boolean fullscreen, boolean playing, boolean setting_enabled);
     string orientation_for(string setting, i32 video_width, i32 video_height);
     float adjust_level(float current, float delta_fraction);
     // --- Video UX (v0.7.2 PR3): speed menu options + direct-media check. ---
@@ -118,16 +115,6 @@ enum StorageError {
 // NOTE: in UDL mode UniFFI uses the variant *string* verbatim as the Rust enum
 // variant identifier (cf. the `Animal` fixture: UDL "Dog" -> Rust `Dog`). The
 // Rust `BackAction` enum therefore uses the same PascalCase spellings here.
-// Picture-in-picture lifecycle (v0.7.2): Kotlin reports Entering right
-// with the enterPictureInPictureMode() call, Entered from
-// onPictureInPictureModeChanged(true), Exited when the window is gone
-// (expanded back into the app or closed via the PiP close affordance).
-enum PipState {
-    "Inactive",
-    "Entering",
-    "Active",
-};
-
 enum BackAction {
     "ExitFullscreen",
     "CollapseAddressBar",
@@ -334,24 +321,9 @@ interface Action {
     // --- Video fullscreen (v0.7.1): platform custom-view lifecycle reports.
     VideoFullscreenEntered(string tab_id);
     VideoFullscreenExited();
-    // --- Picture-in-picture (v0.7.2): platform lifecycle reports. ---
-    // Kotlin dispatches Entering immediately before calling
-    // enterPictureInPictureMode (video_only=true when the JS fallback
-    // makes an inline <video> fill the window instead of a custom view).
-    PipEntering(string tab_id, boolean video_only);
-    // onPictureInPictureModeChanged(true) landed: the window is visible.
-    PipEntered();
-    // The PiP window is gone: reason "expanded" (back in the app) |
-    // "closed" (PiP close affordance: stop the video) | "failed"
-    // (platform refused the entry: unwind quietly).
-    PipExited(string reason);
     // --- Video UX (v0.7.2 PR3) ---
     SetSpeed(float speed);
     ToggleOrientationLock(string setting, i32 width, i32 height);
-    // The page asked to leave HTML5 fullscreen (onHideCustomView). While
-    // PiP is Entering/Active Rust answers KeepFullscreenView so the
-    // overlay survives into the PiP window (v0.7.2 fix).
-    PageExitedFullscreen();
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -389,13 +361,8 @@ dictionary UiState {
     // Video fullscreen (v0.7.1): a tab is in HTML5 fullscreen (+ its id).
     boolean video_fullscreen;
     string video_fullscreen_tab;
-    // Picture-in-picture (v0.7.2): lifecycle state + source tab + whether
-    // the JS video-only fallback is presenting the video.
-    PipState pip_state;
-    string pip_tab_id;
-    boolean pip_video_only;
-    // Chrome (address bar, toolbar, banners) is visible only outside
-    // fullscreen and PiP: !(video_fullscreen || pip_state != Inactive).
+    // Chrome (address bar, toolbar, banners) is hidden only while a
+    // video is fullscreen: !video_fullscreen.
     boolean chrome_visible;
     // --- Video UX (v0.7.2 PR3). ---
     float video_speed;
@@ -432,14 +399,6 @@ interface Effect {
     ApplyDesktopMode(boolean enabled);
     // --- Video fullscreen (v0.7.1): tear down the platform overlay. ---
     ExitFullscreen();
-    // --- Picture-in-picture (v0.7.2) ---
-    // The page exited fullscreen while PiP is entering/active: keep the
-    // platform overlay exactly as it is (do not tear it down).
-    KeepFullscreenView();
-    // PiP closed (or its tab closed/died): pause that tab's video.
-    StopVideo(string tab_id);
-    // Undo the JS video-only presentation for that tab (expand/close).
-    EndVideoOnly(string tab_id);
     // --- Video UX (v0.7.2 PR3) ---
     ApplyPlaybackRate(float rate);
     ApplyOrientation(string value);

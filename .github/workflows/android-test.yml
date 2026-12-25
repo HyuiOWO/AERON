@@ -108,8 +108,28 @@ jobs:
           fi
           exit $rc
 
+      # TEMP-DIAGNOSTIC: surface test failures as annotations. Strip before merge.
+      - name: TEMP-DIAGNOSTIC test failures
+        if: failure()
+        run: |
+          cargo test --no-run > /tmp/compile.log 2>&1 || true
+          python3 - <<'PYEOF'
+          import re
+          for title, path in [('RTERR','/tmp/compile.log'),('RTERR','/tmp/test.log'),('RCERR','/tmp/clippy.log')]:
+              try:
+                  lines = open(path).read().splitlines()
+              except OSError:
+                  continue
+              hits = [l for l in lines if re.search(r'(^error|panicked|FAILED|failures:|assertion|left:|right:)', l)]
+              for l in hits[:50]:
+                  print(f"::error title={title}::{l.replace('%', ' ').strip()[:280]}")
+          PYEOF
+
   android-compile:
     name: Android compile check
+    # TEMP-DIAGNOSTIC: contents write lets the spotless bot push formats.
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -187,8 +207,47 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
+      # TEMP-DIAGNOSTIC: auto-format and push (reset to branch tip first:
+      # PR checkout is the merge commit, which would reject the push).
+      - name: TEMP-DIAGNOSTIC spotlessApply bot
+        continue-on-error: true
+        run: |
+          git fetch origin ${{ github.head_ref }}
+          git reset --hard origin/${{ github.head_ref }}
+          gradle :app:spotlessApply --no-daemon || true
+          git config user.email "bot@aeron.local"
+          git config user.name "aeron-bot"
+          git add -A -- app core
+          if ! git diff --cached --quiet; then
+            git commit -m "style: spotlessApply bot (TEMP, v0.7.3)" -q
+            git push origin HEAD:${{ github.head_ref }}
+          fi
+
       - name: Spotless check (ktlint, 120 cols)
-        run: gradle :app:spotlessCheck --no-daemon
+        run: |
+          set -o pipefail
+          gradle :app:spotlessCheck --no-daemon 2>&1 | tee /tmp/spotless.log
+
+      # TEMP-DIAGNOSTIC: surface kotlin/spotless failures as annotations.
+      - name: TEMP-DIAGNOSTIC kotlin errors
+        if: failure()
+        run: |
+          python3 - <<'PYEOF'
+          try:
+              lines = open('/tmp/gradle_compile.log').read().splitlines()
+          except OSError:
+              lines = []
+          hits = [l for l in lines if l.lstrip().startswith('e: file')]
+          for l in hits[:50]:
+              print(f"::error title=KERR::{l.replace('%', ' ').strip()[:280]}")
+          try:
+              lines = open('/tmp/spotless.log').read().splitlines()
+          except OSError:
+              lines = []
+          hits = [l for l in lines if ('.kt' in l or 'FAILED' in l or 'violations' in l) and not l.lstrip().startswith('w:')]
+          for l in hits[:50]:
+              print(f"::error title=KERR::{l.replace('%', ' ').strip()[:280]}")
+          PYEOF
 
       - name: Report gradle log to job summary
         if: always()

@@ -4,7 +4,19 @@
 > [`docs/HISTORY.md`](docs/HISTORY.md); lịch sử phát hành theo bản nằm ở
 > [`CHANGELOG.md`](CHANGELOG.md). Cập nhật sau mỗi phiên làm việc.
 
-## Hiện tại: v0.7.2 — PiP nâng cao, mở từ app khác, tính năng web (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
+## Hiện tại: v0.7.3 — gỡ PiP, sửa điều khiển fullscreen, đại tu UI/animation (đang triển khai, chưa phát hành)
+
+- Thứ tự: PR1 gỡ PiP hoàn toàn (không để mã chết) → PR2 sửa chip tốc độ +
+  nút khoá hướng (chỉ hiện khi chạm, tự ẩn ~3s, biểu tượng vector thay
+  emoji) → PR3 đại tu Material 3/token/animation → phát hành 0.7.3 Latest
+  rồi dừng chờ thử máy thật.
+- **PR1** (nhánh này): xoá `PipController`/`PipParamsFactory`/
+  `PipActionReceiver`, toàn bộ state PiP ở Rust, `supportsPictureInPicture`,
+  8 chuỗi/locale (nay 210), test PiP; migrate khoá `pip_enabled` cũ ở Rust
+  kèm test. Các mục v0.7.3 cũ (phát nền + chế độ đọc) dời xuống v0.7.4,
+  QR/tải xuống/sao lưu thành v0.7.5 (đánh số lại ở mục Tiếp theo).
+
+## v0.7.2 — PiP nâng cao, mở từ app khác, tính năng web (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
 
 - Release **v0.7.2** là Latest, kèm `app-debug.apk` + `app-release.apk`
   (versionName 0.7.2 / versionCode 22). Cài đè từ 0.7.1 giữ tab, lịch sử,
@@ -23,8 +35,8 @@
     alert/confirm/prompt, kéo-để-tải-lại, quyền camera/mic/vị trí theo
     trang mặc định HỎI (module `permissions` ở Rust), in/Lưu PDF.
   - **PR5 Phát hành:** bump 0.7.2 + README/CHANGELOG/TODO (đánh số lại
-    mục Tiếp theo: phát nền/chế độ đọc thành v0.7.3, QR/tải xuống/sao lưu
-    thành v0.7.4).
+    mục Tiếp theo: phát nền/chế độ đọc, QR/tải xuống/sao lưu — đã đánh
+    số lại lần nữa ở v0.7.3 thành v0.7.4/v0.7.5).
 - **LOC** (`scripts/loc.sh`): Rust src 4422, Kotlin logic 969, UI 3849,
   platform 3229, tỉ lệ 4.56 ≥ 3.0.
 - **Chưa kiểm chứng trên máy thật** (danh sách tồn đọng cuối file; cần
@@ -47,7 +59,7 @@
 
 ## Tiếp theo
 
-### v0.7.3 — Phát nền + Chế độ đọc (chưa bắt đầu; chỉ bắt đầu sau khi thử bản mới nhất trên máy thật, gồm các mục 0.7.2 ở cuối file)
+### v0.7.4 — Phát nền + Chế độ đọc (chưa bắt đầu; chỉ bắt đầu sau khi thử bản mới nhất trên máy thật, gồm các mục tồn đọng ở cuối file)
 
 - **Phát nền (tách từ v0.7.1, hạng mục 11):** công tắc "Phát âm thanh khi
   thu nhỏ hoặc tắt màn hình" (mặc định tắt); khi bật và đang phát,
@@ -72,7 +84,7 @@
   bề rộng cột) lưu ở Rust settings; ảnh tải được, liên kết mở bằng trình
   duyệt chính.
 
-### v0.7.4 — QR quét, tải xuống, sao lưu (chưa bắt đầu)
+### v0.7.5 — QR quét, tải xuống, sao lưu (chưa bắt đầu)
 
 - Quét QR: CameraX + `ImageAnalysis`, gửi mặt phẳng độ sáng cho Rust giải
   bằng crate `rqrr`; phân loại URL/văn bản/Wi-Fi/email/SĐT/vCard; xin quyền

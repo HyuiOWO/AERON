@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -132,7 +131,7 @@ fun BrowserScreen(
     var qrOpen by remember { mutableStateOf(false) }
     val desktopMode by browserVm.desktopMode
     val videoFullscreen by browserVm.videoFullscreen
-    // Chrome hides entirely in fullscreen and PiP (v0.7.2): the bottom bar
+    // Chrome hides entirely while a video is fullscreen: the bottom bar
     // is not composed at all, so the video keeps the full window.
     val chromeVisible by browserVm.chromeVisible
     // Single source of truth for the address-bar mode (see AddressBar). Lifted
@@ -433,20 +432,6 @@ fun BrowserScreen(
                                                     qrOpen = true
                                                 },
                                                 enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.picture_in_picture)) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.Filled.PlayArrow,
-                                                        contentDescription = null,
-                                                    )
-                                                },
-                                                enabled = videoFullscreen,
-                                                onClick = {
-                                                    menuExpanded = false
-                                                    browserVm.enterPip()
-                                                },
                                             )
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.print_page)) },

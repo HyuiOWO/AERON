@@ -379,3 +379,20 @@ fn suggestions_index_perf_10k() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn legacy_pip_enabled_setting_is_migrated_away() {
+    // v0.7.3 removed PiP: opening storage deletes the legacy key so a
+    // pre-0.7.3 install upgrades cleanly (and never crashes on it).
+    let dir = temp_dir("pip_migration");
+    {
+        let storage = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+        storage.set_setting("pip_enabled".to_string(), "false".to_string());
+        assert_eq!(
+            storage.get_setting("pip_enabled".to_string()).as_deref(),
+            Some("false")
+        );
+    }
+    let reopened = Storage::new(dir.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(reopened.get_setting("pip_enabled".to_string()), None);
+}

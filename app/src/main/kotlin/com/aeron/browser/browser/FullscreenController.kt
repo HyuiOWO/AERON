@@ -21,8 +21,8 @@ import kotlin.math.roundToInt
 // holds the page's custom view MATCH_PARENT while the app UI stays
 // composed underneath. Window chrome (immersive bars, cutout, brightness
 // override, orientation restore) is applied/restored here; Rust decides
-// everything stateful (orientation code, PiP keep, Back priority) and
-// this class only executes + reports through [Host].
+// everything stateful (orientation code, Back priority) and this class
+// only executes + reports through [Host].
 //
 // Main-thread only: WebChromeClient callbacks and every mutator run there.
 class FullscreenController(
@@ -43,16 +43,11 @@ class FullscreenController(
 
         fun orientationSetting(): String
 
-        // PiP source tab (fullscreen seek fallback when the overlay is
-        // already gone but PiP is entering/active).
-        fun pipSourceTabId(): String?
-
         fun onFullscreenEntered(tabId: String)
 
         fun onFullscreenExited(tabId: String)
 
-        // The overlay for [tabId] was torn down; the PiP mirror clears
-        // its stale tab id here (same point as the old inline code).
+        // The overlay for [tabId] was torn down.
         fun onFullscreenCleaned(tabId: String?)
 
         // The fullscreen container is on the decorView; the facade hangs
@@ -76,9 +71,6 @@ class FullscreenController(
 
     // The tab shown fullscreen (null when none).
     val tabId: String? get() = fsTabId
-
-    // The page's custom view (PiP source-rect hint reads it).
-    val view: View? get() = fsView
 
     fun applyGesturesEnabled(enabled: Boolean) {
         gesturesEnabled = enabled
@@ -358,7 +350,7 @@ class FullscreenController(
     }
 
     override fun seekVideoBy(deltaSeconds: Int) {
-        seekVideoBy(deltaSeconds, fsTabId ?: host.pipSourceTabId())
+        seekVideoBy(deltaSeconds, fsTabId)
     }
 
     private fun seekVideoBy(deltaSeconds: Int, tabId: String?) {

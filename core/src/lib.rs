@@ -52,7 +52,7 @@ use std::sync::RwLockWriteGuard;
 // can resolve it by name.
 mod session;
 pub use crate::session::{
-    Action, BackAction, BrowserSession, Effect, PipState, TabGroup, TabSection, TabState,
+    Action, BackAction, BrowserSession, Effect, TabGroup, TabSection, TabState,
     UiState, Update,
 };
 
@@ -792,17 +792,6 @@ pub fn user_agent_for(mobile_ua: String, desktop: bool) -> String {
 
 /// QR module matrix for `text` (v0.7.0 PR3): row-major dark/light modules
 /// without the quiet zone; size 0 when the input cannot be encoded.
-/// Whether PiP may be entered (v0.7.1): fullscreen + playing + setting on.
-pub fn should_enter_pip(fullscreen: bool, playing: bool, setting_enabled: bool) -> bool {
-    crate::video::should_enter_pip(fullscreen, playing, setting_enabled)
-}
-
-/// PiP flavour from fullscreen/playing/setting (v0.7.2): "fullscreen" |
-/// "video_only" | "none" (Kotlin executes the platform side).
-pub fn pip_mode(fullscreen: bool, playing: bool, setting_enabled: bool) -> String {
-    crate::video::pip_mode(fullscreen, playing, setting_enabled)
-}
-
 /// Fullscreen orientation code from setting + video dims (v0.7.1):
 /// `"landscape"` / `"portrait"` / `"unspecified"` (Kotlin maps to ActivityInfo).
 pub fn orientation_for(setting: String, video_width: i32, video_height: i32) -> String {

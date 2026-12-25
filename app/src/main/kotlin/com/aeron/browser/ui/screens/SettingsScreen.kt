@@ -1,8 +1,5 @@
 package com.aeron.browser.ui.screens
 
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -50,7 +47,6 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
     val themeMode by settingsVm.themeMode.collectAsStateWithLifecycle()
     val searchEngineId by settingsVm.searchEngineId.collectAsStateWithLifecycle()
     val allowAutoplay by settingsVm.allowAutoplay.collectAsStateWithLifecycle()
-    val pipEnabled by settingsVm.pipEnabled.collectAsStateWithLifecycle()
     val fullscreenGestures by settingsVm.fullscreenGestures.collectAsStateWithLifecycle()
     val videoOrientation by settingsVm.videoOrientation.collectAsStateWithLifecycle()
 
@@ -115,17 +111,6 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
             SwitchRow(
-                label = stringResource(R.string.picture_in_picture),
-                checked = pipEnabled,
-                onChecked = settingsVm::setPipEnabled,
-            )
-            Text(
-                stringResource(R.string.picture_in_picture_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            SwitchRow(
                 label = stringResource(R.string.fullscreen_gestures),
                 checked = fullscreenGestures,
                 onChecked = settingsVm::setFullscreenGestures,
@@ -137,15 +122,6 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
             ClickableRow(orientationRowLabel(videoOrientation)) { showOrientation = true }
-            ClickableRow(stringResource(R.string.video_pip_system_settings)) {
-                openPipSystemSettings(app)
-            }
-            Text(
-                stringResource(R.string.video_pip_system_settings_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
@@ -333,32 +309,3 @@ private fun themeRowLabel(mode: String): String {
     return stringResource(R.string.theme) + ": " + label
 }
 
-/**
- * Opens the system PiP settings for AERON (v0.7.2): some OEMs (notably
- * Xiaomi/MIUI) silently refuse PiP until the user allows pop-up windows
- * for the app there. Falls back to the app-details page when the PiP
- * settings screen is unavailable.
- */
-private fun openPipSystemSettings(context: Context) {
-    try {
-        // Literal action: the Settings constant needs API 31+, the screen
-        // itself exists since API 26; ActivityNotFound falls back below.
-        val intent =
-            Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").apply {
-                data = android.net.Uri.parse("package:" + context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        context.startActivity(intent)
-    } catch (t: Throwable) {
-        try {
-            val fallback =
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = android.net.Uri.parse("package:" + context.packageName)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            context.startActivity(fallback)
-        } catch (t2: Throwable) {
-            android.util.Log.e("SettingsScreen", "openPipSystemSettings failed", t2)
-        }
-    }
-}

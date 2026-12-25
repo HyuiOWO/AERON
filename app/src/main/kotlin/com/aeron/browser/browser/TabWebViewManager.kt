@@ -38,17 +38,11 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onRenderProcessGone(tabId: String)
         fun onPopupBlocked(tabId: String, url: String)
 
-        // Find (v0.7.0) / fullscreen (v0.7.1) / PiP (v0.7.2): Rust keeps
-        // the counts + state machines; defaults keep simple fakes valid.
+        // Find (v0.7.0) / fullscreen (v0.7.1): Rust keeps the counts +
+        // state machines; defaults keep simple fakes valid.
         fun onFindResult(tabId: String, current: Int, total: Int) {}
         fun onVideoFullscreenEntered(tabId: String) {}
         fun onVideoFullscreenExited(tabId: String) {}
-        fun onPipEntering(tabId: String, videoOnly: Boolean) {}
-        fun onPipEntered() {}
-        fun onPipExited(reason: String) {}
-
-        // Page left fullscreen; true = Rust keeps the overlay (PiP).
-        fun onPageExitedFullscreen(tabId: String): Boolean = false
 
         // Video UX chips (v0.7.2 PR3): Rust snaps the rate / captures the
         // lock axis; the outcomes return via applyPlaybackRate and
@@ -70,20 +64,15 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
     }
 
-    // Hosting Activity (fullscreen/PiP window ops), wired by MainActivity.
+    // Hosting Activity (fullscreen window ops), wired by MainActivity.
     @Volatile var activityRef: Activity? = null
 
     // Video settings (v0.7.1 PR2) from Rust-backed storage (VM-pushed).
     @Volatile var allowAutoplay: Boolean = false
 
-    @Volatile var pipEnabled: Boolean = true
-
     @Volatile var fullscreenGestures: Boolean = true
 
     @Volatile var videoOrientationSetting: String = "auto"
-
-    // Tab Home considers for inline-video PiP (VM-fed on each UiState).
-    @Volatile var pipSourceTabId: String = ""
 
     // VM-set: foreground (tabId, thumbKey) captured on background (pauseAll).
     var foregroundThumb: (() -> Pair<String, String>?)? = null
@@ -97,8 +86,6 @@ class TabWebViewManager(private val context: android.content.Context) {
     // shouldInterceptRequest thread (WebView.getUrl() there crashes).
     private val pageUrls = ConcurrentHashMap<String, String>()
 
-    // Inline probe target while no fullscreen view is up (pipHost-armed).
-    private var inlineProbeTabId: String? = null
     private val capturer =
         ThumbnailCapturer(context, mainHandler, { webViews[it] }, { pageUrls[it] }) { id ->
             events?.onThumbnailReady(id)
@@ -119,7 +106,6 @@ class TabWebViewManager(private val context: android.content.Context) {
             override fun startProbe(tabId: String) = probe.begin(tabId)
             override fun stopProbe() = probe.stop()
             override fun orientationSetting() = videoOrientationSetting
-            override fun pipSourceTabId() = pipController.sourceTabId()
             override fun onFullscreenEntered(tabId: String) {
                 events?.onVideoFullscreenEntered(tabId)
             }
@@ -132,62 +118,18 @@ class TabWebViewManager(private val context: android.content.Context) {
             }
             override fun onFullscreenCleaned(tabId: String?) {
                 fsVideoOverlay.detach()
-                pipController.clearPipTabIf(tabId)
             }
         }
-    private val pipHost: PipController.Host =
-        object : PipController.Host {
-            override fun activity() = activityRef
-            override fun webViewFor(tabId: String) = webViews[tabId]
-            override fun probeState() = probe.state
-            override fun pipEnabled() = pipEnabled
-            override fun fsTabId() = fsController.tabId
-            override fun fsView() = fsController.view
-            override fun isFullscreen() = fsController.inFullscreen
-            override fun pipSourceTabId() = pipSourceTabId.ifEmpty { null }
-            override fun armInlineProbe(tabId: String, delayedRestart: Boolean) {
-                inlineProbeTabId = tabId
-                if (delayedRestart) {
-                    probe.resetAnswered()
-                    probe.targetTabId = tabId
-                    probe.scheduleDelayed(VideoProbeLoop.PROBE_INTERVAL_MS)
-                } else {
-                    syncProbeTarget()
-                }
-            }
-            override fun clearInlineProbe() {
-                inlineProbeTabId = null
-                syncProbeTarget()
-            }
-            override fun onProbeResult(result: String?) = probe.onProbeResult(result)
-            override fun dispatchEntering(tabId: String, videoOnly: Boolean): Boolean {
-                val ev = events ?: return false
-                ev.onPipEntering(tabId, videoOnly)
-                return true
-            }
-            override fun dispatchEntered() {
-                events?.onPipEntered()
-            }
-            override fun dispatchExited(reason: String): Boolean {
-                val ev = events ?: return false
-                ev.onPipExited(reason)
-                return true
-            }
-        }
+
     private val probeHost: VideoProbeLoop.Host =
         object : VideoProbeLoop.Host {
             override fun activity() = activityRef
-            override fun isFullscreen() = fsController.inFullscreen
-            override fun isInPip() = pipController.inPip
             override fun orientationSetting() = videoOrientationSetting
             override fun orientationConstantFor(setting: String, width: Int, height: Int) =
                 fsController.orientationConstantFor(setting, width, height)
-            override fun onAutoEnterMaybe(activity: Activity) = pipController.updateAutoEnter(activity)
-            override fun refreshPipParams() = pipController.refreshPipParams()
         }
     private val fsController: FullscreenController =
         FullscreenController(context, mainHandler, fsHost)
-    private val pipController: PipController = PipController(context, mainHandler, pipHost)
     private val probe: VideoProbeLoop =
         VideoProbeLoop(mainHandler, { webViews[it] }, probeHost)
 
@@ -251,9 +193,10 @@ class TabWebViewManager(private val context: android.content.Context) {
             }
         }
 
-    // Aim the probe at the fullscreen tab, else the armed inline tab.
+    // Aim the probe at the fullscreen tab (the only probed state now
+    // that PiP is gone).
     private fun syncProbeTarget() {
-        val target = fsController.tabId ?: inlineProbeTabId
+        val target = fsController.tabId
         if (target == null) {
             probe.stop()
         } else if (probe.targetTabId != target) {
@@ -294,12 +237,6 @@ class TabWebViewManager(private val context: android.content.Context) {
                 mainHandler.post { exitFullscreen() }
             }
         }
-        pipController.destroyTab(tabId)
-        if (inlineProbeTabId == tabId) {
-            inlineProbeTabId = null
-            syncProbeTarget()
-        }
-        if (pipSourceTabId == tabId) pipSourceTabId = ""
         capturer.cancelPending(tabId)
         val dead = webViews.remove(tabId)
         cosmeticInjector.detach(tabId)
@@ -343,25 +280,14 @@ class TabWebViewManager(private val context: android.content.Context) {
         webViews[id]?.onResume()
     }
 
-    /** Pause every WebView (Activity moved to the background). */
+    /** Pause every WebView (Activity moved to the background). PiP is
+     * gone (v0.7.3): nothing keeps playing while the app is hidden. */
     fun pauseAll() {
-        // PiP source keeps playing (onPause would freeze it in the
-        // floating window); marked at PipEntering, before onPause.
-        val pipSource =
-            if (pipController.phase != 0) {
-                pipController.sourceTabId() ?: fsController.tabId
-            } else {
-                null
-            }
-        if (pipSource == null) {
-            foregroundThumb?.invoke()?.let { (id, key) ->
-                capturer.cancelPending(id)
-                capturer.captureThumbnail(id, key)
-            }
+        foregroundThumb?.invoke()?.let { (id, key) ->
+            capturer.cancelPending(id)
+            capturer.captureThumbnail(id, key)
         }
-        webViews.entries.forEach { (id, wv) ->
-            if (id != pipSource) runCatching { wv.onPause() }
-        }
+        webViews.values.forEach { runCatching { it.onPause() } }
     }
 
     /** Resume every WebView (Activity returned to the foreground). */
@@ -372,14 +298,6 @@ class TabWebViewManager(private val context: android.content.Context) {
     /** Whether a video is currently shown in the fullscreen overlay. */
     val inFullscreen: Boolean get() = fsController.inFullscreen
 
-    /** Whether the PiP window is currently showing (Android reports). */
-    val inPip: Boolean get() = pipController.inPip
-
-    /** Whether a PiP entry is in flight (Entering dispatched). */
-    val pipEntering: Boolean get() = pipController.pipEntering
-
-    /** Whether the JS video-only PiP presentation is armed/applied. */
-    val pipVideoOnlyActive: Boolean get() = pipController.pipVideoOnlyActive
     fun showCustomView(tabId: String, view: View, callback: WebChromeClient.CustomViewCallback) =
         fsController.showCustomView(tabId, view, callback)
     fun exitFullscreen() = fsController.exitFullscreen()
@@ -389,18 +307,6 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun applyAllowAutoplay(enabled: Boolean) {
         allowAutoplay = enabled
         settingsApplier.applyAutoplayToAll(enabled)
-    }
-    fun applyPipEnabled(enabled: Boolean) {
-        pipEnabled = enabled
-        try {
-            if (fsController.inFullscreen &&
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-            ) {
-                activityRef?.let { pipController.updateAutoEnter(it) }
-            }
-        } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "applyPipEnabled failed", t)
-        }
     }
     fun applyFullscreenGestures(enabled: Boolean) {
         fullscreenGestures = enabled
@@ -451,16 +357,6 @@ class TabWebViewManager(private val context: android.content.Context) {
         webViews[tabId]?.let { webFeatures.printPage(it) }
     }
 
-    fun enterPip() = pipController.enterPip()
-    fun enterPipFor(tabId: String) = pipController.enterPipFor(tabId)
-    fun beginVideoOnlyPip(tabId: String) = pipController.beginVideoOnlyPip(tabId)
-    fun onUserLeaveHint() = pipController.onUserLeaveHint()
-    fun onPipModeChanged(inPipNow: Boolean) = pipController.onPipModeChanged(inPipNow)
-    fun onActivityStart() = pipController.onActivityStart()
-    fun onActivityStop() = pipController.onActivityStop()
-    fun stopPipVideo(tabId: String) = pipController.stopPipVideo(tabId)
-    fun endVideoOnlyPip(tabId: String) = pipController.endVideoOnlyPip(tabId)
-    fun handlePipAction(action: String) = pipController.handlePipAction(action)
     private fun createWebView(tab: TabState): WebView {
         val wv = WebView(context)
         // Explicit MATCH_PARENT (else it can measure wrong under Compose).

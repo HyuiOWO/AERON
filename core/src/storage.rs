@@ -455,6 +455,9 @@ impl Storage {
                 domain TEXT PRIMARY KEY
             );",
         );
+        // v0.7.3 migration: PiP was removed; drop its legacy setting so a
+        // pre-0.7.3 install upgrades cleanly (idempotent on every open).
+        let _ = conn.execute("DELETE FROM settings WHERE key = 'pip_enabled'", params![]);
     }
 
     pub fn add_visit(&self, url: String, title: String, visit_time: i64) {

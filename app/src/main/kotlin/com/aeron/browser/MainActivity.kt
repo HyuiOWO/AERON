@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         DownloadCoordinator.activity = this
         DownloadCoordinator.storageLauncher = storagePermissionLauncher
 
-        // Window-level features (video fullscreen, PiP) need the Activity.
+        // Window-level features (video fullscreen) need the Activity.
         (applicationContext as? AERONApplication)?.tabManager?.activityRef = this
 
         // On Android 13+ the download-completion notification needs permission.
@@ -79,37 +79,6 @@ class MainActivity : ComponentActivity() {
             resultCode,
             data,
         )
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        // Home / recents while a fullscreen video plays: the manager asks
-        // Rust whether PiP may start (v0.7.1 PR2).
-        (applicationContext as? AERONApplication)?.tabManager?.onUserLeaveHint()
-    }
-
-    override fun onPictureInPictureModeChanged(
-        isInPictureInPictureMode: Boolean,
-        newConfig: android.content.res.Configuration,
-    ) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        (applicationContext as? AERONApplication)?.tabManager?.onPipModeChanged(
-            isInPictureInPictureMode,
-        )
-    }
-
-    override fun onStart() {
-        super.onStart()
-        // A PiP exit that reaches onStart was an expand back into the app
-        // (a PiP close stops the Activity instead): settle it as such.
-        (applicationContext as? AERONApplication)?.tabManager?.onActivityStart()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        // PiP dismissed (its close button stops the Activity): the manager
-        // ends the source video there (v0.7.1 PR2).
-        (applicationContext as? AERONApplication)?.tabManager?.onActivityStop()
     }
 
     override fun onPause() {
