@@ -111,6 +111,8 @@ class WebFeaturesTest {
 
         override fun getFilenameHint(): String? = null
 
+        override fun createIntent(): Intent = Intent(Intent.ACTION_GET_CONTENT)
+
         override fun isCaptureEnabled(): Boolean = false
     }
 
