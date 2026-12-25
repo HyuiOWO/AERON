@@ -212,6 +212,7 @@ jobs:
       # TEMP-DIAGNOSTIC: auto-format and push so local hand-written Kotlin
       # passes spotlessCheck. Strip before merge (with contents: write).
       - name: TEMP-DIAGNOSTIC spotlessApply bot
+        continue-on-error: true
         run: |
           gradle :app:spotlessApply --no-daemon || true
           git config user.email "bot@aeron.local"
@@ -219,11 +220,13 @@ jobs:
           git add -A -- app core
           if ! git diff --cached --quiet; then
             git commit -m "style: spotlessApply bot (TEMP, v0.7.2)" -q
-            git push origin HEAD:${{ github.ref_name }}
+            git push origin HEAD:${{ github.head_ref }}
           fi
 
       - name: Spotless check (ktlint, 120 cols)
-        run: gradle :app:spotlessCheck --no-daemon
+        run: |
+          set -o pipefail
+          gradle :app:spotlessCheck --no-daemon 2>&1 | tee /tmp/spotless.log
 
       # TEMP-DIAGNOSTIC: surface host-build/compile failures as annotations.
       - name: TEMP-DIAGNOSTIC kotlin errors
@@ -231,7 +234,7 @@ jobs:
         run: |
           python3 - <<'PYEOF'
           import re
-          for title, path in [('RCERR','/tmp/hostbuild.log'),('KERR','/tmp/gradle_compile.log')]:
+          for title, path in [('RCERR','/tmp/hostbuild.log'),('KERR','/tmp/gradle_compile.log'),('KERR','/tmp/spotless.log')]:
               try:
                   lines = open(path).read().splitlines()
               except OSError:
