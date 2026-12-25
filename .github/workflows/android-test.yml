@@ -125,6 +125,23 @@ jobs:
           fi
           exit $rc
 
+      # TEMP-DIAGNOSTIC: surface test failures as annotations. Strip before merge.
+      - name: TEMP-DIAGNOSTIC test failures
+        if: failure()
+        run: |
+          cargo test --no-run > /tmp/compile.log 2>&1 || true
+          python3 - <<'PYEOF'
+          import re
+          for title, path in [('RTERR','/tmp/compile.log'),('RTERR','/tmp/test.log'),('RCERR','/tmp/clippy.log')]:
+              try:
+                  lines = open(path).read().splitlines()
+              except OSError:
+                  continue
+              hits = [l for l in lines if re.search(r'(^error|panicked|FAILED|failures:|assertion|left:|right:)', l)]
+              for l in hits[:50]:
+                  print(f"::error title={title}::{l.replace('%', ' ').strip()[:280]}")
+          PYEOF
+
   android-compile:
     name: Android compile check
     # TEMP-DIAGNOSTIC: contents write lets the spotless bot push formats.

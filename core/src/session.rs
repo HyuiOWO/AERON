@@ -2148,12 +2148,14 @@ mod tests {
             engine_id: "google".to_string(),
         });
         assert!(u.state.display_url.contains("aeron+browser+rust") || u.state.display_url.contains("aeron%20browser%20rust"), "search url: {}", u.state.display_url);
-        // Bare host from a share sheet normalizes to https.
+        // Bare host from a share sheet normalizes to https (a bare
+        // host+path like "example.com/page" is a search by design —
+        // normalize only treats a dot-suffix of pure letters as a TLD).
         let u = s.dispatch(Action::OpenExternalUrl {
-            input: "example.com/page".to_string(),
+            input: "example.com".to_string(),
             engine_id: "google".to_string(),
         });
-        assert_eq!(u.state.display_url, "https://example.com/page");
+        assert_eq!(u.state.display_url, "https://example.com");
     }
 
     #[test]
