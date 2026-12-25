@@ -169,7 +169,7 @@ class ThumbnailCapturer(
                                 canvas.drawBitmap(src, 0f, 0f, null)
                                 src.recycle()
                                 val file = thumbnailFile(s.key)
-                                thumbIo.execute {
+                                ioExecutor.execute {
                                     try {
                                         thumbsDir().mkdirs()
                                         FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.WEBP, 80, it) }
@@ -186,7 +186,7 @@ class ThumbnailCapturer(
                                         android.util.Log.e("ThumbnailCapturer", "thumbnail write failed", t)
                                     }
                                     recycleBitmap(out)
-                                    thumbIo.execute { runCatching { CacheManager.evictThumbs(context) } }
+                                    ioExecutor.execute { runCatching { CacheManager.evictThumbs(context) } }
                                     mainHandler.post {
                                         try {
                                             onReady(s.id)

@@ -22,6 +22,8 @@ class VideoGestureOverlay internal constructor(
     private val host: Host,
 ) : FrameLayout(ctx) {
     interface Host {
+        fun gesturesEnabled(): Boolean
+
         fun currentBrightnessLevel(): Float
 
         fun currentVolumeLevel(): Float
@@ -36,10 +38,6 @@ class VideoGestureOverlay internal constructor(
 
         fun seekVideoBy(deltaSeconds: Int)
     }
-
-    // Used by FullscreenController when it builds the container before
-    // the manager wires the host (same constructor, host set there).
-    constructor(ctx: android.content.Context) : this(ctx, NoopHost)
 
 class VideoGestureOverlay(ctx: android.content.Context) : FrameLayout(ctx) {
         private val touchSlop: Float =
@@ -56,7 +54,7 @@ class VideoGestureOverlay(ctx: android.content.Context) : FrameLayout(ctx) {
         private var lastTapY = 0f
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-            if (!fullscreenGestures) return false
+            if (!host.gesturesEnabled()) return false
             return try {
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {

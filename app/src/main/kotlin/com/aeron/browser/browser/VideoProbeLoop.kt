@@ -50,6 +50,17 @@ class VideoProbeLoop(
         targetTabId = null
     }
 
+    fun resetAnswered() {
+        answered = false
+    }
+
+    // (Re)arm the loop with the first tick after [delayMs] (inline-PiP
+    // entry path; the regular loop ticks immediately via begin()).
+    fun scheduleDelayed(delayMs: Long) {
+        handler.removeCallbacks(runnable)
+        handler.postDelayed(runnable, delayMs)
+    }
+
     data class VideoProbe(val playing: Boolean, val width: Int, val height: Int)
 
     private fun parseProbe(result: String?): VideoProbe? {
@@ -65,7 +76,7 @@ class VideoProbeLoop(
         )
     }
 
-    private fun onProbeResult(result: String?) {
+    fun onProbeResult(result: String?) {
         val parsed = parseProbe(result) ?: return
         val changed =
             parsed.playing != state.playing ||
@@ -124,7 +135,7 @@ class VideoProbeLoop(
         }
     }
 
-    private companion object {
+    companion object {
         const val PROBE_INTERVAL_MS = 2_000L
     }
 }
