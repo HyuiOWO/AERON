@@ -292,7 +292,12 @@ fun BrowserScreen(
                                 IconButton(
                                     onClick = { if (browserVm.canGoBack.value) browserVm.goBack() },
                                     enabled = canGoBack,
-                                ) { Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.back),
+                                    )
+                                }
 
                                 IconButton(
                                     onClick = { browserVm.goForward() },
@@ -310,7 +315,10 @@ fun BrowserScreen(
 
                                 IconButton(onClick = { nav.navigate(Screen.Tabs.route) }) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.Dashboard, contentDescription = stringResource(R.string.tabs))
+                                        Icon(
+                                            Icons.Filled.Dashboard,
+                                            contentDescription = stringResource(R.string.tabs),
+                                        )
                                         Spacer(Modifier.width(2.dp))
                                         Text("${browserVm.tabs.size}", style = MaterialTheme.typography.labelMedium)
                                     }
@@ -318,9 +326,15 @@ fun BrowserScreen(
 
                                 Box {
                                     IconButton(onClick = { menuExpanded = true }) {
-                                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu))
+                                        Icon(
+                                            Icons.Filled.MoreVert,
+                                            contentDescription = stringResource(R.string.menu),
+                                        )
                                     }
-                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                    DropdownMenu(
+                                        expanded = menuExpanded,
+                                        onDismissRequest = { menuExpanded = false },
+                                    ) {
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.desktop_site)) },
                                             trailingIcon = {
