@@ -1222,6 +1222,16 @@ impl BrowserSession {
                 effects.push(Effect::ApplyDesktopMode { enabled });
                 effects.push(Effect::LoadUrl { url });
             }
+            Action::OpenExternalUrl { input, engine_id } => {
+                // External VIEW/SEND intents (v0.7.2): same normalization
+                // as an omnibox Navigate (URL stays a URL, plain text
+                // becomes a search), applied before the load.
+                let id = self.selected_tab_id();
+                let url = self.navigate(id, input, engine_id);
+                let enabled = url_is_desktop(&self.lock(), &url);
+                effects.push(Effect::ApplyDesktopMode { enabled });
+                effects.push(Effect::LoadUrl { url });
+            }
             Action::Submit { input, engine_id } => {
                 let id = self.selected_tab_id();
                 let url = self.navigate(id, input, engine_id);
@@ -1665,6 +1675,9 @@ fn now_ms() -> i64 {
 #[derive(Debug, Clone)]
 pub enum Action {
     Navigate { input: String, engine_id: String },
+    // --- External intents (v0.7.2): ACTION_VIEW data / ACTION_SEND text
+    // from another app, cold or warm; normalized like Navigate. ---
+    OpenExternalUrl { input: String, engine_id: String },
     Submit { input: String, engine_id: String },
     Back,
     Forward,
@@ -2113,6 +2126,36 @@ mod tests {
             u.effects.first(),
             Some(Effect::ApplyDesktopMode { enabled: false })
         ));
+    }
+
+    #[test]
+    fn open_external_url_loads_in_selected_tab() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        // A VIEW url loads as-is (normalized), desktop choice applied first.
+        let u = s.dispatch(Action::OpenExternalUrl {
+            input: "https://warm.example.com/path".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert_eq!(u.state.selected_tab_id, id);
+        assert_eq!(u.state.display_url, "https://warm.example.com/path");
+        assert!(!u.state.on_home);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyDesktopMode { enabled: false })));
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::LoadUrl { url } if url == "https://warm.example.com/path")));
+        // ACTION_SEND plain text becomes a search through the same path.
+        let u = s.dispatch(Action::OpenExternalUrl {
+            input: "aeron browser rust".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert!(u.state.display_url.contains("aeron+browser+rust") || u.state.display_url.contains("aeron%20browser%20rust"), "search url: {}", u.state.display_url);
+        // Bare host from a share sheet normalizes to https (a bare
+        // host+path like "example.com/page" is a search by design —
+        // normalize only treats a dot-suffix of pure letters as a TLD).
+        let u = s.dispatch(Action::OpenExternalUrl {
+            input: "example.com".to_string(),
+            engine_id: "google".to_string(),
+        });
+        assert_eq!(u.state.display_url, "https://example.com");
     }
 
     #[test]

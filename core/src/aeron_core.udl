@@ -265,6 +265,8 @@ interface BrowserSession {
 [Enum]
 interface Action {
     Navigate(string input, string engine_id);
+    // --- External intents (v0.7.2): VIEW/SEND payload, cold or warm. ---
+    OpenExternalUrl(string input, string engine_id);
     Submit(string input, string engine_id);
     Back();
     Forward();
