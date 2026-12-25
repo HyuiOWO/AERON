@@ -214,7 +214,7 @@ jobs:
       - name: TEMP-DIAGNOSTIC spotlessApply bot
         continue-on-error: true
         run: |
-          gradle :app:spotlessApply --no-daemon || true
+          gradle :app:spotlessApply --no-daemon 2>&1 | tee /tmp/bot.log || true
           git config user.email "bot@aeron.local"
           git config user.name "aeron-bot"
           git add -A -- app core
@@ -234,13 +234,18 @@ jobs:
         run: |
           python3 - <<'PYEOF'
           import re
-          for title, path in [('RCERR','/tmp/hostbuild.log'),('KERR','/tmp/gradle_compile.log'),('KERR','/tmp/spotless.log')]:
+          jobs = [('RCERR','/tmp/hostbuild.log'),('KERR','/tmp/gradle_compile.log'),('KERR','/tmp/bot.log'),('KERR','/tmp/spotless.log')]
+          for title, path in jobs:
               try:
                   lines = open(path).read().splitlines()
               except OSError:
                   continue
-              hits = [l for l in lines if re.search(r'(^error|warning:|panicked|-->|e: file|cannot find|could not compile|Unresolved|Redeclaration|FAILED|\.kt[: ]|Violation|lint)', l)]
-              for l in hits[:60]:
+              if 'spotless' in path or 'bot' in path:
+                  hits = [l for l in lines if ('.kt' in l or 'FAILED' in l or l.lstrip().startswith('@@') or 'LintError' in l or 'violations' in l)]
+                  hits = [l for l in hits if not l.lstrip().startswith('w:')]
+              else:
+                  hits = [l for l in lines if re.search(r'(^error|panicked|-->|e: file|cannot find|could not compile|Unresolved|Redeclaration)', l)]
+              for l in hits[:80]:
                   msg = l.replace('%', ' ').strip()[:280]
                   print(f"::error title={title}::{msg}")
           PYEOF
