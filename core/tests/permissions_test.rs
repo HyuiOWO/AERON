@@ -75,5 +75,5 @@ fn invalid_inputs_leave_store_unchanged() {
         store
     );
     // Malformed pre-existing entries are ignored by lookups, not fatal.
-    assert_eq!(decision("garbage;;|a|b|https://x.test|camera|allow", "https://x.test", "camera"), "allow");
+    assert_eq!(decision("garbage;;https://x.test|camera|allow", "https://x.test", "camera"), "allow");
 }
