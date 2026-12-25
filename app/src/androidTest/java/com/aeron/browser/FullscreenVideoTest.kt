@@ -18,6 +18,7 @@ import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.aeron.browser.browser.PipActionReceiver
 import com.aeron.browser.browser.TabWebViewManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +27,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import uniffi.aeron_core.Action
+import uniffi.aeron_core.BrowserSession
+import uniffi.aeron_core.Effect
+import uniffi.aeron_core.PipState
 import uniffi.aeron_core.TabState
+import uniffi.aeron_core.UiState
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -112,9 +118,9 @@ class FullscreenVideoTest {
         activity: Activity,
         manager: TabWebViewManager,
         tabId: String,
+        html: String = "<!doctype html><html><body><p>fullscreen test</p></body></html>",
     ): AtomicReference<WebView> {
         val wvRef = AtomicReference<WebView>()
-        val html = "<!doctype html><html><body><p>fullscreen test</p></body></html>"
         val dataUrl =
             "data:text/html;base64," +
                 Base64.encodeToString(html.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -288,6 +294,10 @@ class FullscreenVideoTest {
         assertFalse(uniffi.aeron_core.shouldEnterPip(true, true, false))
         assertFalse(uniffi.aeron_core.shouldEnterPip(false, true, true))
         assertFalse(uniffi.aeron_core.shouldEnterPip(true, false, true))
+        assertEquals("fullscreen", uniffi.aeron_core.pipMode(true, true, true))
+        assertEquals("video_only", uniffi.aeron_core.pipMode(false, true, true))
+        assertEquals("none", uniffi.aeron_core.pipMode(false, false, true))
+        assertEquals("none", uniffi.aeron_core.pipMode(true, true, false))
         assertEquals(
             "landscape",
             uniffi.aeron_core.orientationFor("auto", 1920, 1080),
@@ -599,6 +609,306 @@ class FullscreenVideoTest {
         } finally {
             instrumentation.runOnMainSync {
                 runCatching { wvRefHide(wvRefHolder) }
+                manager.destroy(tabId)
+            }
+            resetOrientation(instrumentation, activity)
+            wvRefHolder = null
+        }
+    }
+
+    // Session-backed events (v0.7.2): dispatches the PiP lifecycle into a
+    // real Rust session exactly like BrowserViewModel, and executes the
+    // unwind effects back on the manager. Lets tests assert Rust state
+    // (chromeVisible, pipState) end to end on the emulator.
+    private class SessionRecordingEvents : TabWebViewManager.BrowserEvents {
+        val session = BrowserSession()
+
+        @Volatile var lastState: UiState? = null
+
+        @Volatile var keepFullscreen = false
+
+        @Volatile var managerRef: TabWebViewManager? = null
+
+        override fun onPageStarted(tabId: String, url: String) {}
+
+        override fun onUrlChanged(tabId: String, url: String) {}
+
+        override fun onTitleChanged(tabId: String, title: String) {}
+
+        override fun onProgress(tabId: String, progress: Int) {}
+
+        override fun onPageFinished(tabId: String, url: String) {}
+
+        override fun onError(tabId: String) {}
+
+        override fun onPageScrolled(tabId: String, y: Int) {}
+
+        override fun onThumbnailReady(tabId: String) {}
+
+        override fun onRenderProcessGone(tabId: String) {}
+
+        override fun onPopupBlocked(tabId: String, url: String) {}
+
+        override fun onVideoFullscreenEntered(tabId: String) {
+            lastState = session.dispatch(Action.VideoFullscreenEntered(tabId)).state
+        }
+
+        override fun onVideoFullscreenExited(tabId: String) {
+            lastState = session.dispatch(Action.VideoFullscreenExited).state
+        }
+
+        override fun onPipEntering(tabId: String, videoOnly: Boolean) {
+            lastState = session.dispatch(Action.PipEntering(tabId, videoOnly)).state
+        }
+
+        override fun onPipEntered() {
+            lastState = session.dispatch(Action.PipEntered).state
+        }
+
+        override fun onPipExited(reason: String) {
+            val u = session.dispatch(Action.PipExited(reason))
+            lastState = u.state
+            val manager = managerRef ?: return
+            for (e in u.effects) {
+                when (e) {
+                    is Effect.EndVideoOnly -> manager.endVideoOnlyPip(e.tabId)
+                    is Effect.StopVideo -> manager.stopPipVideo(e.tabId)
+                    is Effect.ExitFullscreen -> manager.exitFullscreen()
+                    else -> {}
+                }
+            }
+        }
+
+        override fun onPageExitedFullscreen(tabId: String): Boolean {
+            val u = session.dispatch(Action.PageExitedFullscreen)
+            lastState = u.state
+            keepFullscreen = u.effects.any { it is Effect.KeepFullscreenView }
+            return keepFullscreen
+        }
+    }
+
+    private fun evalJs(
+        instrumentation: Instrumentation,
+        wv: WebView,
+        js: String,
+    ): AtomicReference<String> {
+        val ref = AtomicReference("")
+        instrumentation.runOnMainSync {
+            wv.evaluateJavascript(js) { result -> ref.set(result ?: "") }
+        }
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            if (ref.get().isNotEmpty()) break
+            Thread.sleep(100)
+        }
+        return ref
+    }
+
+    private fun evalJsString(
+        instrumentation: Instrumentation,
+        wv: WebView,
+        js: String,
+    ): String = evalJs(instrumentation, wv, js).get().trim().trim('"')
+
+    // The v0.7.2 PiP regression (Xiaomi screenshot): entering PiP makes
+    // the page leave fullscreen, and onHideCustomView must NOT tear the
+    // overlay down, or the PiP window shows page + browser chrome.
+    @Test
+    fun pipEntryKeepsFullscreenOverlayAndHidesChrome() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent =
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(intent)
+        val manager = (activity.application as AERONApplication).tabManager
+        val realEvents = manager.events
+        val events = SessionRecordingEvents()
+        events.managerRef = manager
+        val tabId = "pip-overlay-test-tab"
+        try {
+            Thread.sleep(1_000)
+            manager.events = events
+            val wvRef = loadFakeWebView(instrumentation, activity, manager, tabId)
+            wvRefHolder = wvRef
+            showFake(instrumentation, activity, wvRef.get(), FakeCallback())
+            awaitMain(instrumentation, "custom view never shown") { manager.inFullscreen }
+
+            // Simulate the platform accepting PiP (modeChanged true)...
+            instrumentation.runOnMainSync { manager.onPipModeChanged(true) }
+            assertTrue("manager must report PiP active", manager.inPip)
+            assertEquals(PipState.ACTIVE, events.lastState?.pipState)
+            assertFalse(
+                "chrome must hide in PiP",
+                events.lastState?.chromeVisible ?: true,
+            )
+
+            // ...and the page leaving fullscreen right behind it.
+            instrumentation.runOnMainSync {
+                wvRef.get().webChromeClient?.onHideCustomView()
+            }
+            assertTrue(
+                "Rust must keep the overlay while PiP is active",
+                events.keepFullscreen,
+            )
+            assertTrue(
+                "overlay must survive page-exit during PiP",
+                manager.inFullscreen,
+            )
+
+            // Expand back: settle via the Activity-start path.
+            instrumentation.runOnMainSync {
+                manager.onPipModeChanged(false)
+                manager.onActivityStart()
+            }
+            assertEquals(PipState.INACTIVE, events.lastState?.pipState)
+            assertTrue(
+                "chrome must return after PiP expands",
+                events.lastState?.chromeVisible ?: false,
+            )
+            assertEquals("", events.lastState?.pipTabId)
+        } finally {
+            manager.events = realEvents
+            instrumentation.runOnMainSync {
+                runCatching { wvRefHide(wvRefHolder) }
+                manager.destroy(tabId)
+            }
+            resetOrientation(instrumentation, activity)
+            wvRefHolder = null
+        }
+    }
+
+    // Inline-video fallback (v0.7.2): no custom view; the JS presentation
+    // makes the main <video> fill the window, RemoteAction broadcasts
+    // toggle playback, and expanding restores the page untouched.
+    @Test
+    fun videoOnlyPipFallbackAndRemoteToggle() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent =
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(intent)
+        val manager = (activity.application as AERONApplication).tabManager
+        val realEvents = manager.events
+        val events = SessionRecordingEvents()
+        events.managerRef = manager
+        val tabId = "pip-videoonly-test-tab"
+        // A <video> with scripted play/pause state (no media bytes needed):
+        // the fallback picker and toggle JS operate on these properties.
+        val html =
+            "<!doctype html><html><body><video muted loop></video><script>" +
+                "var v=document.querySelector('video');var paused=true;" +
+                "Object.defineProperty(v,'paused',{get:function(){return paused;}});" +
+                "Object.defineProperty(v,'videoWidth',{get:function(){return 640;}});" +
+                "Object.defineProperty(v,'videoHeight',{get:function(){return 360;}});" +
+                "v.play=function(){paused=false;return Promise.resolve();};" +
+                "v.pause=function(){paused=true;};" +
+                "v.currentTime=5;" +
+                "</script></body></html>"
+        try {
+            Thread.sleep(1_000)
+            manager.events = events
+            val wvRef = loadFakeWebView(instrumentation, activity, manager, tabId, html)
+            wvRefHolder = wvRef
+            val wv = wvRef.get()
+            Thread.sleep(500)
+
+            instrumentation.runOnMainSync { manager.beginVideoOnlyPip(tabId) }
+            awaitMain(instrumentation, "video-only presentation never applied") {
+                manager.pipVideoOnlyActive
+            }
+            val styleOn =
+                evalJsString(
+                    instrumentation,
+                    wv,
+                    "String(!!document.getElementById('aeron-pip-style'))",
+                )
+            assertEquals("true", styleOn)
+            assertFalse(
+                "chrome must hide for video-only PiP",
+                events.lastState?.chromeVisible ?: true,
+            )
+            assertTrue("video_only flavour must be set", events.lastState?.pipVideoOnly ?: false)
+
+            instrumentation.runOnMainSync { manager.onPipModeChanged(true) }
+            assertEquals(PipState.ACTIVE, events.lastState?.pipState)
+
+            // RemoteAction broadcast: play, then pause again.
+            instrumentation.runOnMainSync {
+                context.sendBroadcast(
+                    Intent(PipActionReceiver.ACTION_TOGGLE).setPackage(context.packageName),
+                )
+            }
+            // Poll outside awaitMain: evalJsString itself hops to the
+            // main thread, which must not nest inside a main-thread cond.
+            var pausedNow = ""
+            val playDeadline = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < playDeadline) {
+                pausedNow =
+                    evalJsString(
+                        instrumentation,
+                        wv,
+                        "String(document.querySelector('video').paused)",
+                    )
+                if (pausedNow == "false") break
+                Thread.sleep(200)
+            }
+            assertEquals("toggle broadcast must play (paused=$pausedNow)", "false", pausedNow)
+            instrumentation.runOnMainSync {
+                context.sendBroadcast(
+                    Intent(PipActionReceiver.ACTION_TOGGLE).setPackage(context.packageName),
+                )
+            }
+            var pausedAgain = ""
+            val pauseDeadline = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < pauseDeadline) {
+                pausedAgain =
+                    evalJsString(
+                        instrumentation,
+                        wv,
+                        "String(document.querySelector('video').paused)",
+                    )
+                if (pausedAgain == "true") break
+                Thread.sleep(200)
+            }
+            assertEquals(
+                "second toggle must pause (paused=$pausedAgain)",
+                "true",
+                pausedAgain,
+            )
+
+            // Expand: presentation restored, Rust back to Inactive.
+            instrumentation.runOnMainSync {
+                manager.onPipModeChanged(false)
+                manager.onActivityStart()
+            }
+            var styleAfter = ""
+            val restoreDeadline = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < restoreDeadline) {
+                styleAfter =
+                    evalJsString(
+                        instrumentation,
+                        wv,
+                        "String(!!document.getElementById('aeron-pip-style'))",
+                    )
+                if (styleAfter == "false") break
+                Thread.sleep(200)
+            }
+            assertEquals(
+                "video-only style must be restored (present=$styleAfter)",
+                "false",
+                styleAfter,
+            )
+            assertEquals(PipState.INACTIVE, events.lastState?.pipState)
+            assertTrue(
+                "chrome must return after expand",
+                events.lastState?.chromeVisible ?: false,
+            )
+            assertFalse(manager.pipVideoOnlyActive)
+        } finally {
+            manager.events = realEvents
+            instrumentation.runOnMainSync {
+                runCatching { manager.onPipModeChanged(false) }
+                runCatching { manager.onActivityStart() }
                 manager.destroy(tabId)
             }
             resetOrientation(instrumentation, activity)

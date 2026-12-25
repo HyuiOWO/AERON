@@ -795,6 +795,12 @@ pub fn should_enter_pip(fullscreen: bool, playing: bool, setting_enabled: bool) 
     crate::video::should_enter_pip(fullscreen, playing, setting_enabled)
 }
 
+/// PiP flavour from fullscreen/playing/setting (v0.7.2): "fullscreen" |
+/// "video_only" | "none" (Kotlin executes the platform side).
+pub fn pip_mode(fullscreen: bool, playing: bool, setting_enabled: bool) -> String {
+    crate::video::pip_mode(fullscreen, playing, setting_enabled)
+}
+
 /// Fullscreen orientation code from setting + video dims (v0.7.1):
 /// `"landscape"` / `"portrait"` / `"unspecified"` (Kotlin maps to ActivityInfo).
 pub fn orientation_for(setting: String, video_width: i32, video_height: i32) -> String {

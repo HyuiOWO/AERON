@@ -1,5 +1,8 @@
 package com.aeron.browser.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -134,6 +137,15 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
             ClickableRow(orientationRowLabel(videoOrientation)) { showOrientation = true }
+            ClickableRow(stringResource(R.string.video_pip_system_settings)) {
+                openPipSystemSettings(app)
+            }
+            Text(
+                stringResource(R.string.video_pip_system_settings_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
             Spacer8()
 
             SectionTitle(stringResource(R.string.data))
@@ -319,4 +331,31 @@ private fun themeRowLabel(mode: String): String {
             else -> stringResource(R.string.theme_system)
         }
     return stringResource(R.string.theme) + ": " + label
+}
+
+/**
+ * Opens the system PiP settings for AERON (v0.7.2): some OEMs (notably
+ * Xiaomi/MIUI) silently refuse PiP until the user allows pop-up windows
+ * for the app there. Falls back to the app-details page when the PiP
+ * settings screen is unavailable.
+ */
+private fun openPipSystemSettings(context: Context) {
+    try {
+        val intent = Intent(Settings.ACTION_PICTURE_IN_PICTURE_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (t: Throwable) {
+        try {
+            val fallback =
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:" + context.packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            context.startActivity(fallback)
+        } catch (t2: Throwable) {
+            android.util.Log.e("SettingsScreen", "openPipSystemSettings failed", t2)
+        }
+    }
 }

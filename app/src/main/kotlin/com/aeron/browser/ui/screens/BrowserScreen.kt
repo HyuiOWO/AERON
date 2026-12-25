@@ -47,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -133,6 +132,9 @@ fun BrowserScreen(
     var qrOpen by remember { mutableStateOf(false) }
     val desktopMode by browserVm.desktopMode
     val videoFullscreen by browserVm.videoFullscreen
+    // Chrome hides entirely in fullscreen and PiP (v0.7.2): the bottom bar
+    // is not composed at all, so the video keeps the full window.
+    val chromeVisible by browserVm.chromeVisible
     // Single source of truth for the address-bar mode (see AddressBar). Lifted
     // here so the system Back press can collapse it before anything else.
     var addressExpanded by remember { mutableStateOf(false) }
@@ -165,12 +167,12 @@ fun BrowserScreen(
         bottomBar = {
             // The whole bottom area is padded for the system navigation bar so
             // nothing is hidden behind gesture/home indicators.
+            if (chromeVisible) {
             Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .alpha(if (videoFullscreen) 0f else 1f)
                     .padding(bottom = 4.dp),
             ) {
                 if (isLoading) {
@@ -455,6 +457,7 @@ fun BrowserScreen(
                         }
                     }
                 }
+            }
             }
         },
     ) { innerPadding ->

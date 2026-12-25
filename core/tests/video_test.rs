@@ -2,7 +2,7 @@
 //! gesture level mapping — the exact functions Kotlin calls before touching
 //! PictureInPictureParams, requestedOrientation, or AudioManager.
 
-use uniffi_aeron_core::{adjust_level, orientation_for, should_enter_pip};
+use uniffi_aeron_core::{adjust_level, orientation_for, pip_mode, should_enter_pip};
 
 #[test]
 fn pip_requires_fullscreen_playing_and_setting() {
@@ -11,6 +11,19 @@ fn pip_requires_fullscreen_playing_and_setting() {
     assert!(!should_enter_pip(true, false, true), "paused player must not PiP");
     assert!(!should_enter_pip(true, true, false), "user setting wins");
     assert!(!should_enter_pip(false, false, false));
+}
+
+#[test]
+fn pip_mode_picks_flavour_or_none() {
+    // v0.7.2: fullscreen keeps the custom view; inline playback uses the
+    // JS video-only fallback; paused or opted-out never enters PiP.
+    assert_eq!(pip_mode(true, true, true), "fullscreen");
+    assert_eq!(pip_mode(false, true, true), "video_only");
+    assert_eq!(pip_mode(true, false, true), "none");
+    assert_eq!(pip_mode(false, false, true), "none");
+    assert_eq!(pip_mode(true, true, false), "none");
+    assert_eq!(pip_mode(false, true, false), "none");
+    assert_eq!(pip_mode(false, false, false), "none");
 }
 
 #[test]
