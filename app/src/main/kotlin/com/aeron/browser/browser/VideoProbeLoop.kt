@@ -111,9 +111,6 @@ class VideoProbeLoop(
         }
     }
 
-    // Tab the probe loop currently watches: the fullscreen tab, else the
-    // inline tab armed for a PiP entry attempt (v0.7.2).
-    private fun targetTab(): String? = fsTabId ?: inlineProbeTabId
 
     private val runnable: Runnable = object : Runnable {
         override fun run() {
