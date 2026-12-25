@@ -1,29 +1,7 @@
 //! Video-playback decisions (v0.7.1): pure functions Kotlin asks before
-//! touching platform APIs (PiP entry, fullscreen orientation, gesture
-//! levels). Keeping the rules here means the platform layer only executes
-//! them and the truth table is unit-testable without Android.
-
-/// Which PiP flavour to use (v0.7.2): `"fullscreen"` when the HTML5
-/// fullscreen custom view is up, `"video_only"` for an inline playing
-/// video (Kotlin makes the largest playing <video> fill the window via
-/// JS), `"none"` when PiP must not start (nothing playing or the user
-/// setting is off). The mode choice lives here; Kotlin only executes it.
-pub fn pip_mode(fullscreen: bool, playing: bool, setting_enabled: bool) -> String {
-    if !playing || !setting_enabled {
-        return "none".to_string();
-    }
-    if fullscreen {
-        "fullscreen".to_string()
-    } else {
-        "video_only".to_string()
-    }
-}
-
-/// Whether PiP should be entered: only from fullscreen, only while a video
-/// is actually playing, and only when the user kept the setting on.
-pub fn should_enter_pip(fullscreen: bool, playing: bool, setting_enabled: bool) -> bool {
-    fullscreen && playing && setting_enabled
-}
+//! touching platform APIs (fullscreen orientation, gesture levels,
+//! playback speed). Keeping the rules here means the platform layer only
+//! executes them and the truth table is unit-testable without Android.
 
 /// Orientation code for fullscreen from the user's setting
 /// (`"auto"` / `"landscape"` / `"portrait"`) and the video's intrinsic

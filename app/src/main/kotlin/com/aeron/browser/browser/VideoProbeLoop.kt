@@ -4,10 +4,9 @@ import android.os.Handler
 import android.webkit.WebView
 
 // The 2s player probe (v0.7.1 PR2, extracted in v0.7.2 PR2): while
-// fullscreen (or armed for a PiP entry), JS reports the main video's
-// playing flag + dimensions; Rust decisions (orientation, PiP aspect,
-// auto-enter) consume the cached state. The probe itself only reads
-// and reports through [Host]; it never decides.
+// fullscreen, JS reports the main video's playing flag + dimensions.
+// The probe itself only reads and reports through [Host]; it never
+// decides (orientation is Rust's call).
 class VideoProbeLoop(
     private val handler: Handler,
     private val webViewFor: (String) -> WebView?,
@@ -16,17 +15,9 @@ class VideoProbeLoop(
     interface Host {
         fun activity(): android.app.Activity?
 
-        fun isFullscreen(): Boolean
-
-        fun isInPip(): Boolean
-
         fun orientationSetting(): String
 
         fun orientationConstantFor(setting: String, width: Int, height: Int): Int
-
-        fun onAutoEnterMaybe(activity: android.app.Activity)
-
-        fun refreshPipParams()
     }
 
     data class State(var playing: Boolean = false, var width: Int = 0, var height: Int = 0)
@@ -50,17 +41,6 @@ class VideoProbeLoop(
         targetTabId = null
     }
 
-    fun resetAnswered() {
-        answered = false
-    }
-
-    // (Re)arm the loop with the first tick after [delayMs] (inline-PiP
-    // entry path; the regular loop ticks immediately via begin()).
-    fun scheduleDelayed(delayMs: Long) {
-        handler.removeCallbacks(runnable)
-        handler.postDelayed(runnable, delayMs)
-    }
-
     data class VideoProbe(val playing: Boolean, val width: Int, val height: Int)
 
     private fun parseProbe(result: String?): VideoProbe? {
@@ -78,36 +58,20 @@ class VideoProbeLoop(
 
     fun onProbeResult(result: String?) {
         val parsed = parseProbe(result) ?: return
-        val changed =
-            parsed.playing != state.playing ||
-                parsed.width != state.width ||
-                parsed.height != state.height
         state.playing = parsed.playing
         state.width = parsed.width
         state.height = parsed.height
-        val act = host.activity() ?: return
-        val isSPlus =
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        // The first answer corrects the entry-default orientation with
+        // the real video dims (fullscreen only).
         if (!answered) {
             answered = true
-            // Correct the entry-default orientation with the real dims
-            // (fullscreen only; inline probes must not rotate the app).
-            if (host.isFullscreen()) {
-                act.requestedOrientation =
-                    host.orientationConstantFor(
-                        host.orientationSetting(),
-                        parsed.width,
-                        parsed.height,
-                    )
-            }
-            if (isSPlus) host.onAutoEnterMaybe(act)
-        } else if (changed && isSPlus) {
-            host.onAutoEnterMaybe(act)
-        }
-        if (changed && host.isInPip()) {
-            // Aspect + play/pause RemoteAction icon follow the real
-            // player state while the PiP window is up.
-            host.refreshPipParams()
+            val act = host.activity() ?: return
+            act.requestedOrientation =
+                host.orientationConstantFor(
+                    host.orientationSetting(),
+                    parsed.width,
+                    parsed.height,
+                )
         }
     }
 

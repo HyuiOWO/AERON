@@ -57,9 +57,6 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
             storage.getSetting("allow_autoplay")?.toBooleanStrictOrNull() ?: false,
         )
     val allowAutoplay = _allowAutoplay.asStateFlow()
-    private val _pipEnabled =
-        MutableStateFlow(storage.getSetting("pip_enabled")?.toBooleanStrictOrNull() ?: true)
-    val pipEnabled = _pipEnabled.asStateFlow()
     private val _fullscreenGestures =
         MutableStateFlow(
             storage.getSetting("fullscreen_gestures")?.toBooleanStrictOrNull() ?: true,
@@ -193,12 +190,6 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         storage.setSetting("allow_autoplay", value.toString())
         _allowAutoplay.value = value
         aeronApp.tabManager.applyAllowAutoplay(value)
-    }
-
-    fun setPipEnabled(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {
-        storage.setSetting("pip_enabled", value.toString())
-        _pipEnabled.value = value
-        aeronApp.tabManager.applyPipEnabled(value)
     }
 
     fun setFullscreenGestures(value: Boolean) = viewModelScope.launch(Dispatchers.IO) {

@@ -3,6 +3,21 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [Chưa phát hành] — 0.7.3 (đang triển khai)
+
+### PR 1 — Gỡ bỏ hoàn toàn Picture-in-picture
+- **Xoá PiP khỏi mọi tầng:** Rust (`PipState`, các `Action`/`Effect` PiP,
+  `pip_mode`/`should_enter_pip`, trường `UiState` liên quan); Kotlin
+  (`PipController`, `PipParamsFactory`, `PipActionReceiver` và mọi tham
+  chiếu trong facade, fullscreen, probe, MainActivity, VM, màn hình);
+  AndroidManifest (`supportsPictureInPicture`); 8 chuỗi EN+VI và các test
+  PiP trên emulator. `chrome_visible` giờ chỉ phụ thuộc fullscreen.
+- **Home/khoá màn hình khi đang xem toàn màn hình** trở về hành vi thường:
+  `pauseAll()` dừng mọi WebView, không còn ngoại lệ "tab nguồn PiP".
+- **Nâng cấp từ 0.7.2:** khoá cũ `pip_enabled` bị xoá âm thầm ở Rust
+  (`storage` tự dọn khi mở) kèm test; cài đè giữ nguyên tab/lịch sử/dấu
+  trang/cài đặt.
+
 ## [0.7.2] — 2026-12-25 — PiP nâng cao, mở từ app khác, tính năng web (4 PR + phát hành)
 
 ### PR 1 — PiP hai chế độ (toàn màn hình + video inline)

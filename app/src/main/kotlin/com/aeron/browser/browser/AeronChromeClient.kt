@@ -29,8 +29,7 @@ class AeronChromeClient(
         // The tab currently shown fullscreen, if any.
         fun fullscreenTabId(): String?
 
-        // Tear down the fullscreen overlay (page left fullscreen and
-        // Rust did not ask to keep it for PiP).
+        // Tear down the fullscreen overlay (page left fullscreen).
         fun cleanupFullscreen()
 
         // Fully transparent poster so a fullscreen <video> shows no
@@ -219,14 +218,9 @@ class AeronChromeClient(
     }
 
     override fun onHideCustomView() {
-        // v0.7.2 PiP fix: the page leaves fullscreen when the window
-        // shrinks into PiP. Rust decides whether the overlay must
-        // survive (PiP entering/active); only then is cleanup skipped.
-        val tab = host.fullscreenTabId()
-        val keep =
-            tab != null &&
-                events()?.onPageExitedFullscreen(tab) == true
-        if (!keep) host.cleanupFullscreen()
+        // The page left HTML5 fullscreen: always tear the overlay down
+        // (PiP is gone in v0.7.3, so nothing must survive it).
+        host.cleanupFullscreen()
     }
 
     override fun getDefaultVideoPoster(): Bitmap = host.videoPoster()
