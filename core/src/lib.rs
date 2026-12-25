@@ -52,7 +52,8 @@ use std::sync::RwLockWriteGuard;
 // can resolve it by name.
 mod session;
 pub use crate::session::{
-    Action, BackAction, BrowserSession, Effect, TabGroup, TabSection, TabState, UiState, Update,
+    Action, BackAction, BrowserSession, Effect, PipState, TabGroup, TabSection, TabState,
+    UiState, Update,
 };
 
 mod url;

@@ -1962,8 +1962,8 @@ mod tests {
         let u = s.dispatch(Action::PipExited { reason: "closed".to_string() });
         assert_eq!(u.state.pip_state, PipState::Inactive);
         assert!(u.state.chrome_visible);
-        assert!(u.effects.iter().any(|e| matches!(e, Effect::EndVideoOnly { tab_id } if tab_id == id)));
-        assert!(u.effects.iter().any(|e| matches!(e, Effect::StopVideo { tab_id } if tab_id == id)));
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::EndVideoOnly { tab_id } if tab_id.as_str() == id.as_str())));
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::StopVideo { tab_id } if tab_id.as_str() == id.as_str())));
         // Platform refused the entry: unwind with no stop.
         s.dispatch(Action::PipEntering { tab_id: id.clone(), video_only: true });
         let u = s.dispatch(Action::PipExited { reason: "failed".to_string() });
