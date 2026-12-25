@@ -111,8 +111,10 @@ class WebFeatureActions(
             }
             builder.setPositiveButton(android.R.string.ok) { _, _ ->
                 resolve {
-                    if (kind == "prompt") {
-                        result.confirm(input?.text?.toString() ?: "")
+                    // Only JsPromptResult carries the entered text back.
+                    val text = input?.text?.toString() ?: ""
+                    if (result is android.webkit.JsPromptResult) {
+                        result.confirm(text)
                     } else {
                         result.confirm()
                     }

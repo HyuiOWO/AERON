@@ -36,9 +36,6 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.pulltorefresh.PullRefreshIndicator
-import androidx.compose.material.pulltorefresh.pullRefresh
-import androidx.compose.material.pulltorefresh.rememberPullRefreshState
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -530,37 +527,36 @@ fun BrowserScreen(
                     LaunchedEffect(tab.id, webViewGeneration) {
                         enterAnim.animateTo(1f, tween(durationMillis = animMillis))
                     }
-                    // Pull-to-refresh (v0.7.2 PR4): reloads at the top of
-                    // the page; the indicator follows the load state.
-                    val pullState =
-                        rememberPullRefreshState(
-                            refreshing = isLoading,
-                            onRefresh = { browserVm.reload() },
-                        )
-                    Box(Modifier.fillMaxSize().pullRefresh(pullState)) {
-                        AndroidView(
-                            modifier =
-                            Modifier.fillMaxSize().graphicsLayer {
-                                alpha = enterAnim.value
-                                val s = 0.97f + 0.03f * enterAnim.value
-                                scaleX = s
-                                scaleY = s
-                            },
-                            factory = { ctx ->
-                                val wv = app.tabManager.getOrCreate(tab)
-                                // Detach from any previous AndroidView host before
-                                // Compose re-attaches it (fixes "child already has a
-                                // parent" crashes when switching tabs).
-                                (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                                wv
-                            },
-                        )
-                        PullRefreshIndicator(
-                            refreshing = isLoading,
-                            state = pullState,
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
+                    // Pull-to-refresh (v0.7.2 PR4): SwipeRefreshLayout
+                    // around the WebView; the spinner follows load state.
+                    AndroidView(
+                        modifier =
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = enterAnim.value
+                            val s = 0.97f + 0.03f * enterAnim.value
+                            scaleX = s
+                            scaleY = s
+                        },
+                        factory = { ctx ->
+                            val wv = app.tabManager.getOrCreate(tab)
+                            // Detach from any previous AndroidView host before
+                            // Compose re-attaches it (fixes "child already has a
+                            // parent" crashes when switching tabs).
+                            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                            val refresh =
+                                androidx.swiperefreshlayout.widget.SwipeRefreshLayout(ctx)
+                            refresh.setOnRefreshListener { browserVm.reload() }
+                            refresh.addView(
+                                wv,
+                                android.view.ViewGroup.LayoutParams(
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                            refresh
+                        },
+                        update = { layout -> layout.isRefreshing = isLoading },
+                    )
                 }
             }
 

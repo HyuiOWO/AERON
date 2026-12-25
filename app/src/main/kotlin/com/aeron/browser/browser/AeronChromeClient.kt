@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Message
 import android.view.View
 import android.net.Uri
+import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -224,7 +225,7 @@ class AeronChromeClient(
         url: String?,
         message: String?,
         defaultValue: String?,
-        result: JsResult?,
+        result: JsPromptResult?,
     ): Boolean {
         val r = result ?: return false
         host.showJsDialog(view, "prompt", message ?: "", defaultValue, r)
