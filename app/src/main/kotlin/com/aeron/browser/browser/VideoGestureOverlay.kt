@@ -39,8 +39,7 @@ class VideoGestureOverlay internal constructor(
         fun seekVideoBy(deltaSeconds: Int)
     }
 
-class VideoGestureOverlay(ctx: android.content.Context) : FrameLayout(ctx) {
-        private val touchSlop: Float =
+    private val touchSlop: Float =
             android.view.ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         private var downX = 0f
         private var downY = 0f
@@ -199,4 +198,3 @@ class VideoGestureOverlay(ctx: android.content.Context) : FrameLayout(ctx) {
             host.showIndicator(if (delta > 0) "+10s" else "-10s")
         }
     }
-}

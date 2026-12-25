@@ -50,8 +50,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     // wired by MainActivity; null before first creation / after destroy.
     @Volatile var activityRef: Activity? = null
 
-    // Video settings (v0.7.1 PR2), pushed from Rust-backed storage by the
-    // ViewModels. Volatile: setters run on UI/IO threads, reads on main.
+    // Video settings (v0.7.1 PR2) from Rust-backed storage (VM-pushed).
     @Volatile var allowAutoplay: Boolean = false
 
     @Volatile var pipEnabled: Boolean = true
@@ -75,8 +74,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     // Current page URL per tab: written on main, READ from the background
     // shouldInterceptRequest thread (WebView.getUrl() there crashes).
     private val pageUrls = ConcurrentHashMap<String, String>()
-    // The inline probe loop's target while no fullscreen view is up
-    // (armed by PipController through pipHost).
+    // Inline probe target while no fullscreen view is up (pipHost-armed).
     private var inlineProbeTabId: String? = null
     private val capturer =
         ThumbnailCapturer(context, mainHandler, { webViews[it] }, { pageUrls[it] }) { id ->
@@ -105,7 +103,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             override fun onFullscreenExited(tabId: String) {
                 events?.onVideoFullscreenExited(tabId)
             }
-            override fun onFullscreenCleaned(tabId: String) {
+            override fun onFullscreenCleaned(tabId: String?) {
                 pipController.clearPipTabIf(tabId)
             }
         }
