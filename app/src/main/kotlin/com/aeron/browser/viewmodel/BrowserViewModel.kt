@@ -472,9 +472,9 @@ class BrowserViewModel(app: Application) :
     // Video UX buttons (v0.7.2 PR3): the overlay lacks Rust access, so it
     // reports through these callbacks and Rust decides the snapped rate /
     // locked axis; the resulting Apply* effects execute on the manager.
-    fun setVideoSpeed(speed: Float) = applyUpdate(session.dispatch(Action.SetSpeed(speed)))
+    override fun setVideoSpeed(speed: Float) = applyUpdate(session.dispatch(Action.SetSpeed(speed)))
 
-    fun toggleOrientationLock(setting: String, width: Int, height: Int) =
+    override fun toggleOrientationLock(setting: String, width: Int, height: Int) =
         applyUpdate(session.dispatch(Action.ToggleOrientationLock(setting, width, height)))
 
     override fun onVideoFullscreenEntered(tabId: String) =
