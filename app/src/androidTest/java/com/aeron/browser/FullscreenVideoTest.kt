@@ -798,7 +798,7 @@ class FullscreenVideoTest {
             if (speedChipText(instrumentation, activity).get() != "1.0\u00D7") {
                 clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
                 awaitMain(instrumentation, "1.0x option never shown") {
-                    chipByText(instrumentation, activity, "1.0\u00D7").get() != null
+                    chipByTextNow(activity, "1.0\u00D7") != null
                 }
                 clickChip(instrumentation, chipByText(instrumentation, activity, "1.0\u00D7").get())
                 awaitMain(instrumentation, "speed never reset to 1.0x") {
@@ -810,14 +810,14 @@ class FullscreenVideoTest {
             assertEquals("1.0\u00D7", speedChipText(instrumentation, activity).get())
             clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
             awaitMain(instrumentation, "1.5x option never shown") {
-                chipByText(instrumentation, activity, "1.5\u00D7").get() != null
+                chipByTextNow(activity, "1.5\u00D7") != null
             }
             clickChip(instrumentation, chipByText(instrumentation, activity, "1.5\u00D7").get())
             awaitMain(instrumentation, "speed never became 1.5x in Rust") {
                 recording.lastState?.videoSpeed == 1.5f
             }
             awaitMain(instrumentation, "speed button never repainted") {
-                speedChipText(instrumentation, activity).get() == "1.5\u00D7"
+                speedChipTextNow(activity) == "1.5\u00D7"
             }
             // Lock: normalize to unlocked, then lock/unlock via the glyph chip.
             if (lockChipText(instrumentation, activity).get() == "🔒") {
@@ -831,7 +831,7 @@ class FullscreenVideoTest {
                 recording.lastState?.orientationLocked == true
             }
             awaitMain(instrumentation, "lock glyph never repainted") {
-                lockChipText(instrumentation, activity).get() == "🔒"
+                lockChipTextNow(activity) == "🔒"
             }
             clickChip(instrumentation, lockChip(instrumentation, activity).get())
             awaitMain(instrumentation, "orientation never unlocked again") {
@@ -840,7 +840,7 @@ class FullscreenVideoTest {
             // Leave the shared manager at 1.0x for the tests that follow.
             clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
             awaitMain(instrumentation, "1.0x option never shown at cleanup") {
-                chipByText(instrumentation, activity, "1.0\u00D7").get() != null
+                chipByTextNow(activity, "1.0\u00D7") != null
             }
             clickChip(instrumentation, chipByText(instrumentation, activity, "1.0\u00D7").get())
             awaitMain(instrumentation, "speed never reset at cleanup") {
@@ -884,6 +884,26 @@ class FullscreenVideoTest {
             it.isShown && (it.text.toString() == "🔒" || it.text.toString() == "🔓")
         }
     }
+
+    // Direct readers for use inside awaitMain conds: those already run on
+    // the main thread, and nesting runOnMainSync there is illegal
+    // ("can not be called from the main application thread").
+    private fun chipByTextNow(activity: Activity, text: String): View? {
+        val all = mutableListOf<android.widget.TextView>()
+        collectTextViews(activity.window.decorView, all)
+        return all.firstOrNull { it.isShown && it.text.toString() == text }
+    }
+
+    private fun speedChipTextNow(activity: Activity): String {
+        val all = mutableListOf<android.widget.TextView>()
+        collectTextViews(activity.window.decorView, all)
+        return all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") }
+            ?.text
+            ?.toString() ?: ""
+    }
+
+    private fun lockChipTextNow(activity: Activity): String =
+        (lockChipRef(activity) as? android.widget.TextView)?.text?.toString() ?: ""
 
     private fun evalJs(instrumentation: Instrumentation, wv: WebView, js: String): AtomicReference<String> {
         val ref = AtomicReference("")
