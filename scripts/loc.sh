@@ -58,6 +58,7 @@ KOTLIN_PLATFORM=(
   app/src/main/kotlin/com/aeron/browser/browser/ThumbnailCapturer.kt
   app/src/main/kotlin/com/aeron/browser/browser/FullscreenController.kt
   app/src/main/kotlin/com/aeron/browser/browser/VideoUxOverlay.kt
+  app/src/main/kotlin/com/aeron/browser/browser/WebFeatureActions.kt
   app/src/main/kotlin/com/aeron/browser/browser/PipController.kt
   app/src/main/kotlin/com/aeron/browser/browser/PipParamsFactory.kt
   app/src/main/kotlin/com/aeron/browser/browser/PipActionReceiver.kt

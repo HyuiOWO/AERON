@@ -214,4 +214,12 @@
     <string name="video_unlock_orientation">Mở khóa hướng màn hình</string>
     <string name="open_with_app">Mở bằng ứng dụng khác</string>
     <string name="open_with_app_failed">Không ứng dụng nào mở được tệp này</string>
+    <string name="print_page">In trang</string>
+    <string name="permission_title">Quyền của trang web</string>
+    <string name="permission_camera">Máy ảnh</string>
+    <string name="permission_microphone">Micrô</string>
+    <string name="permission_location">Vị trí</string>
+    <string name="permission_allow">Cho phép</string>
+    <string name="permission_block">Chặn</string>
+    <string name="permission_remember">Ghi nhớ lựa chọn của tôi</string>
 </resources>

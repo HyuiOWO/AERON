@@ -214,4 +214,12 @@
     <string name="video_unlock_orientation">Unlock orientation</string>
     <string name="open_with_app">Open with another app</string>
     <string name="open_with_app_failed">No app can open this file</string>
+    <string name="print_page">Print</string>
+    <string name="permission_title">Site permissions</string>
+    <string name="permission_camera">Camera</string>
+    <string name="permission_microphone">Microphone</string>
+    <string name="permission_location">Location</string>
+    <string name="permission_allow">Allow</string>
+    <string name="permission_block">Block</string>
+    <string name="permission_remember">Remember my choice</string>
 </resources>

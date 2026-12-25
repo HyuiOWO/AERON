@@ -63,6 +63,7 @@ pub use crate::url::SearchEngine;
 // module matrix; Kotlin only draws it.
 mod qr;
 mod video;
+mod permissions;
 pub use crate::qr::QrMatrix;
 
 // Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
@@ -816,6 +817,26 @@ pub fn speed_options() -> Vec<f32> {
 /// Whether a URL points straight at a media file (v0.7.2 PR3).
 pub fn is_direct_media(url: String) -> bool {
     crate::url::is_direct_media(&url)
+}
+
+/// Canonical origin for permission keys (v0.7.2 PR4).
+pub fn origin_of(url: String) -> String {
+    crate::permissions::origin_of(&url)
+}
+
+/// Stored per-site decision: "allow" / "deny" / "ask" (v0.7.2 PR4).
+pub fn permission_decision(serialized: String, origin: String, resource: String) -> String {
+    crate::permissions::permission_decision(&serialized, &origin, &resource)
+}
+
+/// Rewrite the serialized permission store with one decision (v0.7.2 PR4).
+pub fn permission_with_decision(
+    serialized: String,
+    origin: String,
+    resource: String,
+    decision: String,
+) -> String {
+    crate::permissions::permission_with_decision(&serialized, &origin, &resource, &decision)
 }
 
 /// Gesture level after a vertical swipe (v0.7.1): start + drag fraction,

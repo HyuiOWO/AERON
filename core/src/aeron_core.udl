@@ -40,6 +40,10 @@ namespace aeron_core {
     // --- Video UX (v0.7.2 PR3): speed menu options + direct-media check. ---
     sequence<float> speed_options();
     boolean is_direct_media(string url);
+    // --- Per-site permissions (v0.7.2 PR4): origin key + decision store. ---
+    string origin_of(string url);
+    string permission_decision(string serialized, string origin, string resource);
+    string permission_with_decision(string serialized, string origin, string resource, string decision);
 };
 
 dictionary SearchEngine {

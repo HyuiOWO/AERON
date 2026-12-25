@@ -449,6 +449,14 @@ fun BrowserScreen(
                                                 },
                                             )
                                             DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.print_page)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    browserVm.printPage()
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.add_bookmark)) },
                                                 onClick = {
                                                     menuExpanded = false
@@ -519,6 +527,8 @@ fun BrowserScreen(
                     LaunchedEffect(tab.id, webViewGeneration) {
                         enterAnim.animateTo(1f, tween(durationMillis = animMillis))
                     }
+                    // Pull-to-refresh (v0.7.2 PR4): SwipeRefreshLayout
+                    // around the WebView; the spinner follows load state.
                     AndroidView(
                         modifier =
                         Modifier.fillMaxSize().graphicsLayer {
@@ -533,8 +543,19 @@ fun BrowserScreen(
                             // Compose re-attaches it (fixes "child already has a
                             // parent" crashes when switching tabs).
                             (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                            wv
+                            val refresh =
+                                androidx.swiperefreshlayout.widget.SwipeRefreshLayout(ctx)
+                            refresh.setOnRefreshListener { browserVm.reload() }
+                            refresh.addView(
+                                wv,
+                                android.view.ViewGroup.LayoutParams(
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                            refresh
                         },
+                        update = { layout -> layout.isRefreshing = isLoading },
                     )
                 }
             }
@@ -593,6 +614,51 @@ fun BrowserScreen(
                 QrDialog(
                     url = tab?.url ?: "",
                     onDismiss = { qrOpen = false },
+                )
+            }
+
+            // Per-site permission prompt (v0.7.2 PR4): the VM holds the
+            // pending request; Allow/Block answers the WebView callback.
+            browserVm.pendingPermission.value?.let { prompt ->
+                var rememberChoice by remember(prompt) { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { browserVm.answerPermission(false, false) },
+                    title = { Text(stringResource(R.string.permission_title)) },
+                    text = {
+                        Column {
+                            Text(prompt.origin)
+                            Spacer(Modifier.height(8.dp))
+                            for (resource in prompt.resources) {
+                                val label =
+                                    stringResource(
+                                        when (resource) {
+                                            "camera" -> R.string.permission_camera
+                                            "microphone" -> R.string.permission_microphone
+                                            else -> R.string.permission_location
+                                        },
+                                    )
+                                Text("• $label")
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = rememberChoice,
+                                    onCheckedChange = { rememberChoice = it },
+                                )
+                                Text(stringResource(R.string.permission_remember))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { browserVm.answerPermission(true, rememberChoice) }) {
+                            Text(stringResource(R.string.permission_allow))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { browserVm.answerPermission(false, rememberChoice) }) {
+                            Text(stringResource(R.string.permission_block))
+                        }
+                    },
                 )
             }
 
