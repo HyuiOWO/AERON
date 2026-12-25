@@ -114,4 +114,3 @@ class AeronChromeClient(
 
         override fun getVideoLoadingProgressView(): View? = host.videoLoadingView()
     }
-}

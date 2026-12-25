@@ -90,7 +90,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     private val faviconStore = FaviconStore(context, capturer.ioExecutor)
     private val cosmeticInjector = CosmeticInjector({ id -> pageUrls[id] }, mainHandler)
 
-    private val fsHost =
+    private val fsHost: FullscreenController.Host =
         object : FullscreenController.Host {
             override fun activity() = activityRef
             override fun webViewFor(tabId: String) = webViews[tabId]
@@ -109,7 +109,7 @@ class TabWebViewManager(private val context: android.content.Context) {
                 pipController.clearPipTabIf(tabId)
             }
         }
-    private val pipHost =
+    private val pipHost: PipController.Host =
         object : PipController.Host {
             override fun activity() = activityRef
             override fun webViewFor(tabId: String) = webViews[tabId]
@@ -148,7 +148,7 @@ class TabWebViewManager(private val context: android.content.Context) {
                 return true
             }
         }
-    private val probeHost =
+    private val probeHost: VideoProbeLoop.Host =
         object : VideoProbeLoop.Host {
             override fun activity() = activityRef
             override fun isFullscreen() = fsController.inFullscreen
@@ -160,9 +160,11 @@ class TabWebViewManager(private val context: android.content.Context) {
                 pipController.updateAutoEnter(activity)
             override fun refreshPipParams() = pipController.refreshPipParams()
         }
-    private val fsController = FullscreenController(context, mainHandler, fsHost)
-    private val pipController = PipController(context, mainHandler, pipHost)
-    private val probe = VideoProbeLoop(mainHandler, { webViews[it] }, probeHost)
+    private val fsController: FullscreenController =
+        FullscreenController(context, mainHandler, fsHost)
+    private val pipController: PipController = PipController(context, mainHandler, pipHost)
+    private val probe: VideoProbeLoop =
+        VideoProbeLoop(mainHandler, { webViews[it] }, probeHost)
 
     private val webClientHost =
         object : AeronWebViewClient.Host {

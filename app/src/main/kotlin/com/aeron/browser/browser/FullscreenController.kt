@@ -53,7 +53,7 @@ class FullscreenController(
 
         // The overlay for [tabId] was torn down; the PiP mirror clears
         // its stale tab id here (same point as the old inline code).
-        fun onFullscreenCleaned(tabId: String)
+        fun onFullscreenCleaned(tabId: String?)
     }
 
     private var fsView: View? = null

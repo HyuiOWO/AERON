@@ -67,7 +67,7 @@ class PipController(
 
     fun sourceTabId(): String? = pipTabId ?: pipVideoOnlyTab
 
-    fun clearPipTabIf(tabId: String) {
+    fun clearPipTabIf(tabId: String?) {
         if (pipTabId == tabId) pipTabId = null
     }
 
@@ -386,3 +386,4 @@ class PipController(
             }
         }
     }
+}
