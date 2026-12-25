@@ -109,6 +109,8 @@ class WebFeaturesTest {
 
         override fun getTitle(): CharSequence? = null
 
+        override fun getFilenameHint(): String? = null
+
         override fun isCaptureEnabled(): Boolean = false
     }
 
