@@ -1,6 +1,10 @@
 package com.aeron.browser.browser
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.webkit.JsResult
+import android.webkit.ValueCallback
 import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 // kept alive so each tab preserves history/scroll. Facade since v0.7.2
 // PR2: subsystems live in cohesive controllers in this package; this
 // class owns the maps + WebView creation and delegates. API unchanged.
+
 class TabWebViewManager(private val context: android.content.Context) {
     // Callbacks used to push WebView events back into the UI state.
     interface BrowserEvents {
@@ -51,6 +56,18 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun setVideoSpeed(speed: Float) {}
 
         fun toggleOrientationLock(setting: String, width: Int, height: Int) {}
+
+        // Per-site permissions (v0.7.2 PR4): the VM owns the Rust-parsed
+        // decision store; the default prompt answer denies outright.
+        fun permissionDecision(origin: String, resource: String): String = "ask"
+
+        fun onPermissionPrompt(
+            origin: String,
+            resources: List<String>,
+            answer: (granted: Boolean, remember: Boolean) -> Unit,
+        ) {
+            answer(false, false)
+        }
     }
 
     // Hosting Activity (fullscreen/PiP window ops), wired by MainActivity.
@@ -178,6 +195,9 @@ class TabWebViewManager(private val context: android.content.Context) {
     // overlay chips render from these without a VM round-trip.
     private var cachedSpeed: Float = 1.0f
     private var cachedLocked: Boolean = false
+
+    // Web-feature execution (v0.7.2 PR4): picker, JS dialogs, print.
+    private val webFeatures = WebFeatureActions { activityRef }
     private val fsVideoOverlay =
         VideoUxOverlay(
             speeds = speedOptions(),
@@ -203,6 +223,32 @@ class TabWebViewManager(private val context: android.content.Context) {
             override fun cleanupFullscreen() = fsController.cleanupFullscreen()
             override fun videoPoster(): Bitmap = fsController.videoPoster()
             override fun videoLoadingView(): View? = fsController.videoLoadingView()
+            override fun onShowFileChooser(
+                callback: ValueCallback<Array<Uri>>,
+                acceptTypes: Array<String>,
+                allowMultiple: Boolean,
+            ) = webFeatures.handleFileChooser(callback, acceptTypes, allowMultiple)
+            override fun showJsDialog(
+                webView: WebView,
+                kind: String,
+                message: String,
+                defaultValue: String?,
+                result: JsResult,
+            ) = webFeatures.showJsDialog(webView, kind, message, defaultValue, result)
+            override fun permissionDecision(origin: String, resource: String): String =
+                events?.permissionDecision(origin, resource) ?: "ask"
+            override fun onPermissionPrompt(
+                origin: String,
+                resources: List<String>,
+                answer: (granted: Boolean, remember: Boolean) -> Unit,
+            ) {
+                val ev = events
+                if (ev != null) {
+                    ev.onPermissionPrompt(origin, resources, answer)
+                } else {
+                    answer(false, false)
+                }
+            }
         }
 
     // Aim the probe at the fullscreen tab, else the armed inline tab.
@@ -239,6 +285,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun canGoBack(id: String): Boolean = webViews[id]?.canGoBack() ?: false
     fun canGoForward(id: String): Boolean = webViews[id]?.canGoForward() ?: false
     fun destroy(tabId: String) {
+        webFeatures.cancelPending()
         if (fsController.tabId == tabId) {
             // Exit on main so no black overlay outlives its tab.
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -393,6 +440,17 @@ class TabWebViewManager(private val context: android.content.Context) {
             android.util.Log.e("TabWebViewManager", "applyPlaybackRate failed", t)
         }
     }
+
+    // File-chooser result sink (v0.7.2 PR4), wired from
+    // MainActivity.onActivityResult; execution lives in WebFeatureActions.
+    fun onFileChooserResult(requestCode: Int, resultCode: Int, data: Intent?) =
+        webFeatures.onFileChooserResult(requestCode, resultCode, data)
+
+    // Print / save-as-PDF (v0.7.2 PR4) for the given tab's WebView.
+    fun printPage(tabId: String) {
+        webViews[tabId]?.let { webFeatures.printPage(it) }
+    }
+
     fun enterPip() = pipController.enterPip()
     fun enterPipFor(tabId: String) = pipController.enterPipFor(tabId)
     fun beginVideoOnlyPip(tabId: String) = pipController.beginVideoOnlyPip(tabId)

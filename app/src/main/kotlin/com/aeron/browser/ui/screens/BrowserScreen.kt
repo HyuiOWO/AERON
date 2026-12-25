@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.pulltorefresh.PullRefreshIndicator
+import androidx.compose.material.pulltorefresh.pullRefresh
+import androidx.compose.material.pulltorefresh.rememberPullRefreshState
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -449,6 +452,14 @@ fun BrowserScreen(
                                                 },
                                             )
                                             DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.print_page)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    browserVm.printPage()
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.add_bookmark)) },
                                                 onClick = {
                                                     menuExpanded = false
@@ -519,23 +530,37 @@ fun BrowserScreen(
                     LaunchedEffect(tab.id, webViewGeneration) {
                         enterAnim.animateTo(1f, tween(durationMillis = animMillis))
                     }
-                    AndroidView(
-                        modifier =
-                        Modifier.fillMaxSize().graphicsLayer {
-                            alpha = enterAnim.value
-                            val s = 0.97f + 0.03f * enterAnim.value
-                            scaleX = s
-                            scaleY = s
-                        },
-                        factory = { ctx ->
-                            val wv = app.tabManager.getOrCreate(tab)
-                            // Detach from any previous AndroidView host before
-                            // Compose re-attaches it (fixes "child already has a
-                            // parent" crashes when switching tabs).
-                            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                            wv
-                        },
-                    )
+                    // Pull-to-refresh (v0.7.2 PR4): reloads at the top of
+                    // the page; the indicator follows the load state.
+                    val pullState =
+                        rememberPullRefreshState(
+                            refreshing = isLoading,
+                            onRefresh = { browserVm.reload() },
+                        )
+                    Box(Modifier.fillMaxSize().pullRefresh(pullState)) {
+                        AndroidView(
+                            modifier =
+                            Modifier.fillMaxSize().graphicsLayer {
+                                alpha = enterAnim.value
+                                val s = 0.97f + 0.03f * enterAnim.value
+                                scaleX = s
+                                scaleY = s
+                            },
+                            factory = { ctx ->
+                                val wv = app.tabManager.getOrCreate(tab)
+                                // Detach from any previous AndroidView host before
+                                // Compose re-attaches it (fixes "child already has a
+                                // parent" crashes when switching tabs).
+                                (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                                wv
+                            },
+                        )
+                        PullRefreshIndicator(
+                            refreshing = isLoading,
+                            state = pullState,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
                 }
             }
 
@@ -593,6 +618,51 @@ fun BrowserScreen(
                 QrDialog(
                     url = tab?.url ?: "",
                     onDismiss = { qrOpen = false },
+                )
+            }
+
+            // Per-site permission prompt (v0.7.2 PR4): the VM holds the
+            // pending request; Allow/Block answers the WebView callback.
+            browserVm.pendingPermission.value?.let { prompt ->
+                var rememberChoice by remember(prompt) { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { browserVm.answerPermission(false, false) },
+                    title = { Text(stringResource(R.string.permission_title)) },
+                    text = {
+                        Column {
+                            Text(prompt.origin)
+                            Spacer(Modifier.height(8.dp))
+                            for (resource in prompt.resources) {
+                                val label =
+                                    stringResource(
+                                        when (resource) {
+                                            "camera" -> R.string.permission_camera
+                                            "microphone" -> R.string.permission_microphone
+                                            else -> R.string.permission_location
+                                        },
+                                    )
+                                Text("• $label")
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = rememberChoice,
+                                    onCheckedChange = { rememberChoice = it },
+                                )
+                                Text(stringResource(R.string.permission_remember))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { browserVm.answerPermission(true, rememberChoice) }) {
+                            Text(stringResource(R.string.permission_allow))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { browserVm.answerPermission(false, rememberChoice) }) {
+                            Text(stringResource(R.string.permission_block))
+                        }
+                    },
                 )
             }
 

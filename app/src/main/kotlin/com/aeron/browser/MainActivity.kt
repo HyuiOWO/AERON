@@ -70,6 +70,17 @@ class MainActivity : ComponentActivity() {
         return intent.data?.toString()
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        // File chooser (v0.7.2 PR4): the picker result lands here; the
+        // tab manager owns the pending WebView callback.
+        (applicationContext as? AERONApplication)?.tabManager?.onFileChooserResult(
+            requestCode,
+            resultCode,
+            data,
+        )
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Home / recents while a fullscreen video plays: the manager asks

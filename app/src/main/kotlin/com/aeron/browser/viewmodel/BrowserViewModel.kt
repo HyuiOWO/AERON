@@ -21,6 +21,11 @@ import java.io.File
 // behind dispatch(Action); this class only forwards events, mirrors UiState
 // into Compose snapshot state, persists the session file on IO, and executes
 // the returned Effects on the WebView. Tab metadata is Rust TabState directly.
+
+// Storage key of the serialized per-site permission store (v0.7.2 PR4):
+// `origin|resource|decision` entries joined by ';', parsed by Rust.
+private const val SITE_PERMISSIONS_KEY = "site_permissions"
+
 class BrowserViewModel(app: Application) :
     AndroidViewModel(app),
     TabWebViewManager.BrowserEvents {
@@ -75,6 +80,13 @@ class BrowserViewModel(app: Application) :
     // (the lock button highlights then).
     val videoSpeed = mutableStateOf(1.0f)
     val orientationLocked = mutableStateOf(false)
+
+    // Per-site permission prompt (v0.7.2 PR4): while non-null, Compose
+    // shows the allow/block dialog; the answer routes back to the WebView.
+    data class PermissionPromptData(val origin: String, val resources: List<String>)
+
+    val pendingPermission = mutableStateOf<PermissionPromptData?>(null)
+    private var permissionAnswer: ((Boolean, Boolean) -> Unit)? = null
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
     private val tabManager get() = getApplication<AERONApplication>().tabManager
@@ -476,6 +488,46 @@ class BrowserViewModel(app: Application) :
 
     override fun toggleOrientationLock(setting: String, width: Int, height: Int) =
         applyUpdate(session.dispatch(Action.ToggleOrientationLock(setting, width, height)))
+
+    // Per-site permissions (v0.7.2 PR4): decisions read the Rust-parsed
+    // serialized store; a prompt supersedes (denies) any pending one.
+    override fun permissionDecision(origin: String, resource: String): String =
+        permissionDecision(
+            storage.getSetting(SITE_PERMISSIONS_KEY) ?: "",
+            origin,
+            resource,
+        )
+
+    override fun onPermissionPrompt(
+        origin: String,
+        resources: List<String>,
+        answer: (Boolean, Boolean) -> Unit,
+    ) {
+        permissionAnswer?.invoke(false, false)
+        permissionAnswer = { granted, remember ->
+            if (remember) {
+                var serialized = storage.getSetting(SITE_PERMISSIONS_KEY) ?: ""
+                val decision = if (granted) "allow" else "deny"
+                for (resource in resources) {
+                    serialized =
+                        permissionWithDecision(serialized, origin, resource, decision)
+                }
+                storage.setSetting(SITE_PERMISSIONS_KEY, serialized)
+            }
+            answer(granted, false)
+        }
+        pendingPermission.value = PermissionPromptData(origin, resources)
+    }
+
+    fun answerPermission(granted: Boolean, remember: Boolean) {
+        val answer = permissionAnswer
+        permissionAnswer = null
+        pendingPermission.value = null
+        answer?.invoke(granted, remember)
+    }
+
+    // Print / save-as-PDF via the system print framework (v0.7.2 PR4).
+    fun printPage() = tabManager.printPage(currentTabId.value)
 
     override fun onVideoFullscreenEntered(tabId: String) =
         applyUpdate(session.dispatch(Action.VideoFullscreenEntered(tabId)))
