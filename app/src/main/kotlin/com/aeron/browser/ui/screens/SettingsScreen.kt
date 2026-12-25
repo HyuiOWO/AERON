@@ -308,4 +308,3 @@ private fun themeRowLabel(mode: String): String {
         }
     return stringResource(R.string.theme) + ": " + label
 }
-
