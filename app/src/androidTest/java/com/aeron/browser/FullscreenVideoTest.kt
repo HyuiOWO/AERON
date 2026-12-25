@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
@@ -14,12 +15,15 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.widget.ImageView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aeron.browser.browser.TabWebViewManager
+import com.aeron.browser.browser.VideoUxOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -30,6 +34,7 @@ import uniffi.aeron_core.BrowserSession
 import uniffi.aeron_core.Effect
 import uniffi.aeron_core.TabState
 import uniffi.aeron_core.UiState
+import uniffi.aeron_core.Update
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -486,37 +491,69 @@ class FullscreenVideoTest {
         override fun onPopupBlocked(tabId: String, url: String) {}
 
         override fun onVideoFullscreenEntered(tabId: String) {
-            lastState = session.dispatch(Action.VideoFullscreenEntered(tabId)).state
+            handle(session.dispatch(Action.VideoFullscreenEntered(tabId)))
         }
 
         override fun onVideoFullscreenExited(tabId: String) {
-            lastState = session.dispatch(Action.VideoFullscreenExited).state
+            handle(session.dispatch(Action.VideoFullscreenExited))
+        }
+
+        // Fullscreen controls (v0.7.3 PR2): dispatch like the VM and run
+        // the visibility/timer effects back on the manager.
+        override fun controlsTapped(nowMs: Long) {
+            handle(session.dispatch(Action.ControlsTapped(nowMs)))
+        }
+
+        override fun controlsInteracted(nowMs: Long) {
+            handle(session.dispatch(Action.ControlsInteracted(nowMs)))
+        }
+
+        override fun controlsTimeout(nowMs: Long) {
+            handle(session.dispatch(Action.ControlsTimeout(nowMs)))
+        }
+
+        override fun speedMenuToggled(open: Boolean, nowMs: Long) {
+            handle(session.dispatch(Action.SpeedMenuToggled(open, nowMs)))
+        }
+
+        // The VM's applyUpdate core for video effects: mirror the state,
+        // paint controls visibility, execute rate/orientation/timer effects.
+        private fun handle(u: Update) {
+            lastState = u.state
+            val manager = managerRef ?: return
+            manager.applyControlsVisible(u.state.controlsVisible, u.state.speedMenuOpen)
+            for (e in u.effects) {
+                when (e) {
+                    is Effect.ApplyPlaybackRate -> manager.applyPlaybackRate(e.rate)
+                    is Effect.ApplyOrientation -> manager.applyOrientationSetting(e.value)
+                    is Effect.ScheduleControlsHide -> manager.scheduleControlsHide(e.deadlineMs)
+                    is Effect.CancelControlsHide -> manager.cancelControlsHide()
+                    else -> {}
+                }
+            }
         }
 
         // Video UX chips (v0.7.2 PR3): dispatch like the VM and execute
         // the rate/orientation effects back on the manager.
         override fun setVideoSpeed(speed: Float) {
-            val u = session.dispatch(Action.SetSpeed(speed))
-            lastState = u.state
-            val manager = managerRef ?: return
-            for (e in u.effects) {
-                when (e) {
-                    is Effect.ApplyPlaybackRate -> manager.applyPlaybackRate(e.rate)
-                    else -> {}
-                }
-            }
+            handle(
+                session.dispatch(
+                    Action.SetSpeed(speed, SystemClock.uptimeMillis()),
+                ),
+            )
         }
 
         override fun toggleOrientationLock(setting: String, width: Int, height: Int) {
-            val u = session.dispatch(Action.ToggleOrientationLock(setting, width, height))
-            lastState = u.state
-            val manager = managerRef ?: return
-            for (e in u.effects) {
-                when (e) {
-                    is Effect.ApplyOrientation -> manager.applyOrientationSetting(e.value)
-                    else -> {}
-                }
-            }
+            handle(
+                session.dispatch(
+                    Action.ToggleOrientationLock(
+                        setting,
+                        width,
+                        height,
+                        SystemClock.uptimeMillis(),
+                    ),
+                ),
+            )
         }
     }
 
@@ -542,34 +579,100 @@ class FullscreenVideoTest {
         return ref
     }
 
-    // The speed button label (only shown "\u00D7" chip while the option row is
-    // closed — the row hides itself as soon as an option is picked).
+    // The speed button's value text: the shown rate TextView whose
+    // parent (the speed button) also holds the speedometer icon, so
+    // option-row chips never match. Main-thread only.
+    private fun speedValueTextNow(activity: Activity): String {
+        val all = mutableListOf<android.widget.TextView>()
+        collectTextViews(activity.window.decorView, all)
+        val tv =
+            all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") && hasIconSibling(it) }
+        return tv?.text?.toString() ?: ""
+    }
+
+    private fun hasIconSibling(tv: android.widget.TextView): Boolean {
+        val parent = tv.parent as? ViewGroup ?: return false
+        for (i in 0 until parent.childCount) {
+            if (parent.getChildAt(i) is ImageView) return true
+        }
+        return false
+    }
+
     private fun speedChipText(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
         val ref = AtomicReference("")
-        instrumentation.runOnMainSync {
-            val all = mutableListOf<android.widget.TextView>()
-            collectTextViews(activity.window.decorView, all)
-            ref.set(
-                all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") }
-                    ?.text
-                    ?.toString() ?: "",
-            )
+        instrumentation.runOnMainSync { ref.set(speedValueTextNow(activity)) }
+        return ref
+    }
+
+    // First view (depth-first) carrying [tag], or null. Main-thread only.
+    private fun findByTag(root: View, tag: Any): View? {
+        if (root.tag == tag) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                findByTag(root.getChildAt(i), tag)?.let { return it }
+            }
         }
+        return null
+    }
+
+    // The lock button (vector icon's parent), or null when not shown.
+    private fun lockButtonRef(activity: Activity): View? {
+        val icon = findByTag(activity.window.decorView, VideoUxOverlay.LOCK_TAG)
+        val btn = icon?.parent as? View ?: return null
+        return if (btn.isShown) btn else null
+    }
+
+    private fun lockIconRef(activity: Activity): ImageView? =
+        findByTag(activity.window.decorView, VideoUxOverlay.LOCK_TAG) as? ImageView
+
+    // The lock button's contentDescription = its action string
+    // (lock/unlock); the vector-icon state signal since v0.7.3 PR2.
+    private fun lockDescNow(activity: Activity): String = lockButtonRef(activity)?.contentDescription?.toString() ?: ""
+
+    private fun lockDesc(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
+        val ref = AtomicReference("")
+        instrumentation.runOnMainSync { ref.set(lockDescNow(activity)) }
         return ref
     }
 
     private fun lockChip(instrumentation: Instrumentation, activity: Activity): AtomicReference<View?> {
         val ref = AtomicReference<View?>(null)
-        instrumentation.runOnMainSync {
-            val all = mutableListOf<android.widget.TextView>()
-            collectTextViews(activity.window.decorView, all)
-            ref.set(
-                all.firstOrNull {
-                    it.isShown && (it.text.toString() == "🔒" || it.text.toString() == "🔓")
-                },
-            )
-        }
+        instrumentation.runOnMainSync { ref.set(lockButtonRef(activity)) }
         return ref
+    }
+
+    // Single tap at the center of the fullscreen surface (v0.7.3 PR2):
+    // a confirmed lone tap reveals the controls. Real event times so the
+    // GestureDetector's double-tap window behaves like a finger tap.
+    private fun tapCenter(instrumentation: Instrumentation, activity: Activity) {
+        instrumentation.runOnMainSync {
+            val decor = activity.window.decorView
+            val cx = decor.width / 2f
+            val cy = decor.height / 2f
+            val downAt = SystemClock.uptimeMillis()
+            val down =
+                MotionEvent.obtain(downAt, downAt, MotionEvent.ACTION_DOWN, cx, cy, 0)
+            decor.dispatchTouchEvent(down)
+            down.recycle()
+            val up =
+                MotionEvent.obtain(downAt, downAt + 90, MotionEvent.ACTION_UP, cx, cy, 0)
+            decor.dispatchTouchEvent(up)
+            up.recycle()
+        }
+    }
+
+    // Reveal the controls if they auto-hid (each interaction re-arms
+    // the 3s Rust deadline, so long tests may need a fresh tap).
+    private fun ensureControlsShown(
+        instrumentation: Instrumentation,
+        activity: Activity,
+        recording: SessionRecordingEvents,
+    ) {
+        if (recording.lastState?.controlsVisible == true) return
+        tapCenter(instrumentation, activity)
+        awaitMain(instrumentation, "controls never shown after tap") {
+            recording.lastState?.controlsVisible == true
+        }
     }
 
     private fun clickChip(instrumentation: Instrumentation, chip: View?) {
@@ -577,9 +680,10 @@ class FullscreenVideoTest {
         instrumentation.runOnMainSync { chip?.performClick() }
     }
 
-    // Speed + orientation-lock chips (v0.7.2 PR3): tapping them routes
-    // through the events into a real Rust session exactly like the VM, and
-    // the chips repaint from the effects (button label, lock glyph).
+    // Speed + orientation-lock chips (v0.7.2 PR3; tap-to-show since
+    // v0.7.3 PR2): tapping them routes through the events into a real
+    // Rust session exactly like the VM, and the chips repaint from the
+    // effects (button label, vector lock icon).
     @Test
     fun videoUxChipsDriveRustSpeedAndLock() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -601,6 +705,9 @@ class FullscreenVideoTest {
             awaitMain(instrumentation, "custom view never entered") {
                 recording.lastState?.videoFullscreen == true && manager.inFullscreen
             }
+            // Controls start hidden (v0.7.3 PR2): tap to reveal them.
+            assertFalse(recording.lastState?.controlsVisible ?: true)
+            ensureControlsShown(instrumentation, activity, recording)
             // Normalize speed to 1.0x (manager mirrors survive across tests).
             if (speedChipText(instrumentation, activity).get() != "1.0\u00D7") {
                 clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
@@ -626,8 +733,12 @@ class FullscreenVideoTest {
             awaitMain(instrumentation, "speed button never repainted") {
                 speedChipTextNow(activity) == "1.5\u00D7"
             }
-            // Lock: normalize to unlocked, then lock/unlock via the glyph chip.
-            if (lockChipText(instrumentation, activity).get() == "🔒") {
+            // Lock: normalize to unlocked, then lock/unlock via the
+            // vector-icon chip (its contentDescription names the action).
+            ensureControlsShown(instrumentation, activity, recording)
+            if (lockDesc(instrumentation, activity).get() ==
+                activity.getString(R.string.video_unlock_orientation)
+            ) {
                 clickChip(instrumentation, lockChip(instrumentation, activity).get())
                 awaitMain(instrumentation, "orientation never unlocked") {
                     recording.lastState?.orientationLocked == false
@@ -637,14 +748,15 @@ class FullscreenVideoTest {
             awaitMain(instrumentation, "orientation never locked in Rust") {
                 recording.lastState?.orientationLocked == true
             }
-            awaitMain(instrumentation, "lock glyph never repainted") {
-                lockChipTextNow(activity) == "🔒"
+            awaitMain(instrumentation, "lock icon never repainted") {
+                lockDescNow(activity) == activity.getString(R.string.video_unlock_orientation)
             }
             clickChip(instrumentation, lockChip(instrumentation, activity).get())
             awaitMain(instrumentation, "orientation never unlocked again") {
                 recording.lastState?.orientationLocked == false
             }
             // Leave the shared manager at 1.0x for the tests that follow.
+            ensureControlsShown(instrumentation, activity, recording)
             clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
             awaitMain(instrumentation, "1.0x option never shown at cleanup") {
                 chipByTextNow(activity, "1.0\u00D7") != null
@@ -664,32 +776,185 @@ class FullscreenVideoTest {
         }
     }
 
-    // The speed button itself = the shown x chip (row closed at rest).
+    // Fullscreen controls (v0.7.3 PR2): hidden on entry; a confirmed
+    // tap reveals them; idling past the Rust deadline hides them; an
+    // open speed menu never auto-hides; choosing a rate applies
+    // playbackRate to the page and re-arms the countdown; the lock
+    // toggle swaps the vector drawable and drives requestedOrientation.
+    @Test
+    fun fullscreenControlsTapAutoHideMenuAndLock() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent =
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(intent)
+        val manager = (activity.application as AERONApplication).tabManager
+        val realEvents = manager.events
+        val recording = SessionRecordingEvents()
+        val tabId = "controls-test-tab"
+        try {
+            Thread.sleep(1_000) // let first composition wire the real VM events
+            manager.events = recording
+            recording.managerRef = manager
+            val html = "<!doctype html><html><body><video id=\"v\"></video></body></html>"
+            val wvRef = loadFakeWebView(instrumentation, activity, manager, tabId, html)
+            wvRefHolder = wvRef
+            showFake(instrumentation, activity, wvRef.get(), FakeCallback())
+            awaitMain(instrumentation, "custom view never entered") {
+                recording.lastState?.videoFullscreen == true && manager.inFullscreen
+            }
+            // Hidden by default; the lock is a vector icon, never emoji text.
+            assertFalse(recording.lastState?.controlsVisible ?: true)
+            assertNoLockEmojiText(instrumentation, activity)
+            // Normalize speed to 1.0x first (shared manager mirrors).
+            ensureControlsShown(instrumentation, activity, recording)
+            if (recording.lastState?.videoSpeed != 1.0f) {
+                clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
+                awaitMain(instrumentation, "1.0x option never shown") {
+                    chipByTextNow(activity, "1.0\u00D7") != null
+                }
+                clickChip(
+                    instrumentation,
+                    chipByText(instrumentation, activity, "1.0\u00D7").get(),
+                )
+                awaitMain(instrumentation, "speed never reset to 1.0x") {
+                    recording.lastState?.videoSpeed == 1.0f
+                }
+            }
+            // Tap shows; idling past the deadline hides (facade timer
+            // fires back into Rust ControlsTimeout).
+            tapCenter(instrumentation, activity)
+            awaitMain(instrumentation, "controls never shown after tap") {
+                recording.lastState?.controlsVisible == true
+            }
+            awaitMain(instrumentation, "controls never auto-hid") {
+                recording.lastState?.controlsVisible == false
+            }
+            // Show again and open the speed menu: no auto-hide while open.
+            tapCenter(instrumentation, activity)
+            awaitMain(instrumentation, "controls never reshown") {
+                recording.lastState?.controlsVisible == true
+            }
+            clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
+            awaitMain(instrumentation, "speed menu never opened") {
+                recording.lastState?.speedMenuOpen == true
+            }
+            Thread.sleep(4_000) // comfortably past the 3s deadline
+            assertTrue(
+                "open speed menu must block auto-hide",
+                recording.lastState?.controlsVisible ?: false,
+            )
+            // Choose 1.5x: the rate lands on the page <video>, the menu
+            // closes, and the re-armed countdown hides the group.
+            clickChip(instrumentation, chipByText(instrumentation, activity, "1.5\u00D7").get())
+            awaitMain(instrumentation, "speed never became 1.5x in Rust") {
+                recording.lastState?.videoSpeed == 1.5f
+            }
+            awaitMain(instrumentation, "menu never closed after choose") {
+                recording.lastState?.speedMenuOpen == false
+            }
+            assertEquals(
+                "1.5",
+                evalJsString(
+                    instrumentation,
+                    wvRef.get(),
+                    "String(document.getElementById('v').playbackRate)",
+                ),
+            )
+            awaitMain(instrumentation, "controls never hid after choose") {
+                recording.lastState?.controlsVisible == false
+            }
+            // Lock toggle: description + drawable swap, orientation locks.
+            ensureControlsShown(instrumentation, activity, recording)
+            val descBefore = AtomicReference("")
+            val stateBefore =
+                AtomicReference<android.graphics.drawable.Drawable.ConstantState?>(null)
+            instrumentation.runOnMainSync {
+                descBefore.set(lockDescNow(activity))
+                stateBefore.set(lockIconRef(activity)?.drawable?.constantState)
+            }
+            assertEquals(
+                activity.getString(R.string.video_lock_orientation),
+                descBefore.get(),
+            )
+            clickChip(instrumentation, lockChip(instrumentation, activity).get())
+            awaitMain(instrumentation, "orientation lock never engaged") {
+                recording.lastState?.orientationLocked == true &&
+                    lockDescNow(activity) ==
+                    activity.getString(R.string.video_unlock_orientation)
+            }
+            val stateAfter =
+                AtomicReference<android.graphics.drawable.Drawable.ConstantState?>(null)
+            instrumentation.runOnMainSync {
+                stateAfter.set(lockIconRef(activity)?.drawable?.constantState)
+            }
+            assertNotSame(
+                "lock icon drawable must swap locked vs open",
+                stateBefore.get(),
+                stateAfter.get(),
+            )
+            val orient = AtomicInteger(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+            instrumentation.runOnMainSync { orient.set(activity.requestedOrientation) }
+            assertTrue(
+                "locked orientation must drive requestedOrientation",
+                orient.get() != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            )
+            clickChip(instrumentation, lockChip(instrumentation, activity).get())
+            awaitMain(instrumentation, "orientation never unlocked again") {
+                recording.lastState?.orientationLocked == false
+            }
+            // Leave the shared manager at 1.0x for the tests that follow.
+            ensureControlsShown(instrumentation, activity, recording)
+            clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
+            awaitMain(instrumentation, "1.0x option never shown at cleanup") {
+                chipByTextNow(activity, "1.0\u00D7") != null
+            }
+            clickChip(instrumentation, chipByText(instrumentation, activity, "1.0\u00D7").get())
+            awaitMain(instrumentation, "speed never reset at cleanup") {
+                recording.lastState?.videoSpeed == 1.0f
+            }
+        } finally {
+            manager.events = realEvents
+            instrumentation.runOnMainSync {
+                runCatching { wvRefHide(wvRefHolder) }
+                manager.destroy(tabId)
+            }
+            resetOrientation(instrumentation, activity)
+            wvRefHolder = null
+        }
+    }
+
+    // No lock-emoji TextView anywhere in the window (v0.7.3 PR2: the lock
+    // is a vector icon; glyphs as escapes so this file stays glyph-free).
+    private fun assertNoLockEmojiText(instrumentation: Instrumentation, activity: Activity) {
+        val lockedGlyph = "\uD83D\uDD12"
+        val unlockedGlyph = "\uD83D\uDD13"
+        instrumentation.runOnMainSync {
+            val all = mutableListOf<android.widget.TextView>()
+            collectTextViews(activity.window.decorView, all)
+            val bad =
+                all.firstOrNull {
+                    val text = it.text.toString()
+                    text.contains(lockedGlyph) || text.contains(unlockedGlyph)
+                }
+            assertTrue("lock emoji TextView found: ${bad?.text}", bad == null)
+        }
+    }
+
+    // The speed button itself = the shown rate TextView's parent (the
+    // icon+value chip), so performClick lands on the real button.
     private fun speedButtonHolder(instrumentation: Instrumentation, activity: Activity): View? {
         val ref = AtomicReference<View?>(null)
         instrumentation.runOnMainSync {
             val all = mutableListOf<android.widget.TextView>()
             collectTextViews(activity.window.decorView, all)
-            ref.set(all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") })
+            val tv =
+                all.firstOrNull {
+                    it.isShown && it.text.toString().endsWith("\u00D7") && hasIconSibling(it)
+                }
+            ref.set(tv?.parent as? View)
         }
         return ref.get()
-    }
-
-    private fun lockChipText(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
-        val ref = AtomicReference("")
-        instrumentation.runOnMainSync {
-            val txt = (lockChipRef(activity) as? android.widget.TextView)?.text?.toString()
-            ref.set(txt ?: "")
-        }
-        return ref
-    }
-
-    private fun lockChipRef(activity: Activity): View? {
-        val all = mutableListOf<android.widget.TextView>()
-        collectTextViews(activity.window.decorView, all)
-        return all.firstOrNull {
-            it.isShown && (it.text.toString() == "🔒" || it.text.toString() == "🔓")
-        }
     }
 
     // Direct readers for use inside awaitMain conds: those already run on
@@ -701,16 +966,7 @@ class FullscreenVideoTest {
         return all.firstOrNull { it.isShown && it.text.toString() == text }
     }
 
-    private fun speedChipTextNow(activity: Activity): String {
-        val all = mutableListOf<android.widget.TextView>()
-        collectTextViews(activity.window.decorView, all)
-        return all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") }
-            ?.text
-            ?.toString() ?: ""
-    }
-
-    private fun lockChipTextNow(activity: Activity): String =
-        (lockChipRef(activity) as? android.widget.TextView)?.text?.toString() ?: ""
+    private fun speedChipTextNow(activity: Activity): String = speedValueTextNow(activity)
 
     private fun evalJs(instrumentation: Instrumentation, wv: WebView, js: String): AtomicReference<String> {
         val ref = AtomicReference("")

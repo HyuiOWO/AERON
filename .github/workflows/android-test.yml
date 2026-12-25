@@ -223,6 +223,9 @@ jobs:
       - name: Check EN/VI resource parity, placeholders, Kotlin diacritics
         run: python3 scripts/check_i18n.py
 
+      - name: No emoji/symbol icons in UI code
+        run: python3 scripts/check_no_emoji_icons.py
+
   loc:
     name: LOC report & Kotlin-logic budget guard
     runs-on: ubuntu-latest

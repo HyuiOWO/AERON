@@ -210,7 +210,19 @@ struct SessionInner {
     // "landscape"/"portrait" setting value).
     video_speed: f32,
     orientation_lock: String,
+    // Fullscreen controls (v0.7.3 PR2): Rust owns show/hide + the hide
+    // deadline; Kotlin forwards taps and runs one timer back into
+    // ControlsTimeout. The deadline is in the caller's uptimeMillis
+    // basis (0 = no timer armed).
+    controls_visible: bool,
+    speed_menu_open: bool,
+    controls_deadline_ms: i64,
 }
+
+/// Fullscreen controls auto-hide delay (v0.7.3 PR2): visible controls
+/// hide this long after the last interaction (never while the speed
+/// menu is open).
+const CONTROLS_HIDE_DELAY_MS: i64 = 3_000;
 
 /// Max tabs kept for one-shot restore (`RestoreClosedTab`).
 const MAX_CLOSED_TABS: usize = 10;
@@ -375,6 +387,9 @@ impl Default for SessionInner {
             video_fullscreen_tab: String::new(),
             video_speed: 1.0,
             orientation_lock: String::new(),
+            controls_visible: false,
+            speed_menu_open: false,
+            controls_deadline_ms: 0,
         }
     }
 }
@@ -492,6 +507,26 @@ impl BrowserSession {
     /// Shared tab-switch path (v0.7.0 PR3): capture the outgoing tab's
     /// preview, select the target, reset find state, and apply the target
     /// host's desktop choice. Used by `SwitchTab` and swipe navigation.
+    /// Re-arm the controls auto-hide deadline after an interaction and
+    /// tell Kotlin which timer to run: nothing while the speed menu is
+    /// open (an open menu never auto-hides), else one hide at the new
+    /// deadline (Kotlin replaces any pending timer on Schedule).
+    fn arm_controls_timer(
+        &self,
+        inner: &mut SessionInner,
+        now_ms: i64,
+        effects: &mut Vec<Effect>,
+    ) {
+        inner.controls_deadline_ms = now_ms.saturating_add(CONTROLS_HIDE_DELAY_MS);
+        if inner.speed_menu_open {
+            effects.push(Effect::CancelControlsHide);
+        } else {
+            effects.push(Effect::ScheduleControlsHide {
+                deadline_ms: inner.controls_deadline_ms,
+            });
+        }
+    }
+
     fn apply_switch(&self, id: String, effects: &mut Vec<Effect>) {
         let old_id = self.selected_tab_id();
         let old_thumb = {
@@ -1134,6 +1169,8 @@ impl BrowserSession {
             chrome_visible: inner.video_fullscreen_tab.is_empty(),
             video_speed: inner.video_speed,
             orientation_locked: !inner.orientation_lock.is_empty(),
+            controls_visible: inner.controls_visible,
+            speed_menu_open: inner.speed_menu_open,
         };
         drop(inner);
         state
@@ -1435,15 +1472,26 @@ impl BrowserSession {
                     current.clamp(1, inner.find_total)
                 };
             }
-            Action::SetSpeed { speed } => {
+            Action::SetSpeed { speed, now_ms } => {
                 let rate = crate::video::clamp_speed(speed);
                 {
                     let mut inner = self.lock();
                     inner.video_speed = rate;
+                    // Choosing a rate closes the menu and restarts the
+                    // hide countdown (v0.7.3 PR2).
+                    inner.speed_menu_open = false;
+                    if !inner.video_fullscreen_tab.is_empty() && inner.controls_visible {
+                        self.arm_controls_timer(&mut inner, now_ms, &mut effects);
+                    }
                 }
                 effects.push(Effect::ApplyPlaybackRate { rate });
             }
-            Action::ToggleOrientationLock { setting, width, height } => {
+            Action::ToggleOrientationLock {
+                setting,
+                width,
+                height,
+                now_ms,
+            } => {
                 let value = {
                     let mut inner = self.lock();
                     if inner.orientation_lock.is_empty() {
@@ -1470,6 +1518,13 @@ impl BrowserSession {
                     }
                 };
                 effects.push(Effect::ApplyOrientation { value });
+                {
+                    // Tapping lock is a controls interaction: re-arm.
+                    let mut inner = self.lock();
+                    if !inner.video_fullscreen_tab.is_empty() && inner.controls_visible {
+                        self.arm_controls_timer(&mut inner, now_ms, &mut effects);
+                    }
+                }
             }
             Action::ToggleDesktop => {
                 let toggled: Option<bool> = {
@@ -1505,10 +1560,68 @@ impl BrowserSession {
                 }
             }
             Action::VideoFullscreenEntered { tab_id } => {
-                self.lock().video_fullscreen_tab = tab_id;
+                let mut inner = self.lock();
+                inner.video_fullscreen_tab = tab_id;
+                // Controls start hidden (v0.7.3 PR2): a single tap on the
+                // video reveals them; the speed menu starts closed.
+                inner.controls_visible = false;
+                inner.speed_menu_open = false;
+                inner.controls_deadline_ms = 0;
             }
             Action::VideoFullscreenExited => {
-                self.lock().video_fullscreen_tab.clear();
+                let mut inner = self.lock();
+                inner.video_fullscreen_tab.clear();
+                inner.controls_visible = false;
+                inner.speed_menu_open = false;
+                inner.controls_deadline_ms = 0;
+                effects.push(Effect::CancelControlsHide);
+            }
+            Action::ControlsTapped { now_ms } => {
+                let mut inner = self.lock();
+                if inner.video_fullscreen_tab.is_empty() {
+                    // No fullscreen video: no controls to toggle.
+                } else if inner.controls_visible {
+                    inner.controls_visible = false;
+                    inner.speed_menu_open = false;
+                    inner.controls_deadline_ms = 0;
+                    effects.push(Effect::CancelControlsHide);
+                } else {
+                    inner.controls_visible = true;
+                    self.arm_controls_timer(&mut inner, now_ms, &mut effects);
+                }
+            }
+            Action::ControlsInteracted { now_ms } => {
+                let mut inner = self.lock();
+                if !inner.video_fullscreen_tab.is_empty() {
+                    inner.controls_visible = true;
+                    self.arm_controls_timer(&mut inner, now_ms, &mut effects);
+                }
+            }
+            Action::ControlsTimeout { now_ms } => {
+                let mut inner = self.lock();
+                if inner.video_fullscreen_tab.is_empty()
+                    || !inner.controls_visible
+                    || inner.speed_menu_open
+                {
+                    // Stale timer (exited/hidden/menu open): never hide.
+                } else if now_ms >= inner.controls_deadline_ms {
+                    inner.controls_visible = false;
+                    inner.controls_deadline_ms = 0;
+                    effects.push(Effect::CancelControlsHide);
+                } else {
+                    // Fired before the (re-armed) deadline: reschedule.
+                    effects.push(Effect::ScheduleControlsHide {
+                        deadline_ms: inner.controls_deadline_ms,
+                    });
+                }
+            }
+            Action::SpeedMenuToggled { open, now_ms } => {
+                let mut inner = self.lock();
+                if !inner.video_fullscreen_tab.is_empty() {
+                    inner.speed_menu_open = open;
+                    inner.controls_visible = true;
+                    self.arm_controls_timer(&mut inner, now_ms, &mut effects);
+                }
             }
             Action::NextTab => {
                 if let Some(id) = self.adjacent_tab_id(true) {
@@ -1638,12 +1751,29 @@ pub enum Action {
     VideoFullscreenEntered { tab_id: String },
     VideoFullscreenExited,
     // --- Video UX (v0.7.2 PR3) ---
-    // Set the fullscreen playback rate (snapped to speed_options()).
-    SetSpeed { speed: f32 },
+    // Set the fullscreen playback rate (snapped to speed_options());
+    // choosing closes the speed menu and re-arms the hide countdown.
+    SetSpeed { speed: f32, now_ms: i64 },
     // Toggle the overlay orientation lock. Kotlin passes the user's
     // orientation setting + the probed video dims: locking captures
     // orientation_for(setting, w, h); unlocking restores the setting.
-    ToggleOrientationLock { setting: String, width: i32, height: i32 },
+    ToggleOrientationLock {
+        setting: String,
+        width: i32,
+        height: i32,
+        now_ms: i64,
+    },
+    // --- Fullscreen controls (v0.7.3 PR2) ---
+    // Single tap confirmed on the fullscreen video: toggle visibility.
+    ControlsTapped { now_ms: i64 },
+    // A tap landed on a visible control without a specific action:
+    // stay visible, restart the hide countdown.
+    ControlsInteracted { now_ms: i64 },
+    // Kotlin's hide timer fired (uptimeMillis basis): hide only once
+    // the deadline passed and the speed menu is closed.
+    ControlsTimeout { now_ms: i64 },
+    // The speed option row opened/closed; an open menu never auto-hides.
+    SpeedMenuToggled { open: bool, now_ms: i64 },
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1674,6 +1804,10 @@ pub enum Effect {
     ApplyPlaybackRate { rate: f32 },
     // Apply this orientation setting value ("auto"/"landscape"/"portrait").
     ApplyOrientation { value: String },
+    // --- Fullscreen controls (v0.7.3 PR2): Kotlin runs ONE main-thread
+    // timer for the control group; Schedule replaces any pending hide.
+    ScheduleControlsHide { deadline_ms: i64 },
+    CancelControlsHide,
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1717,6 +1851,10 @@ pub struct UiState {
     // fullscreen orientation is locked via the overlay button.
     pub video_speed: f32,
     pub orientation_locked: bool,
+    // Fullscreen controls (v0.7.3 PR2): chip-group visibility + whether
+    // the speed menu is open (both false outside fullscreen).
+    pub controls_visible: bool,
+    pub speed_menu_open: bool,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1949,13 +2087,13 @@ mod tests {
         let s = BrowserSession::new();
         assert_eq!(s.ui_state().video_speed, 1.0);
         // 1.4 snaps to the 1.5 menu option; state + effect agree.
-        let u = s.dispatch(Action::SetSpeed { speed: 1.4 });
+        let u = s.dispatch(Action::SetSpeed { speed: 1.4, now_ms: 0 });
         assert_eq!(u.state.video_speed, 1.5);
         assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyPlaybackRate { rate } if *rate == 1.5)));
         // Out-of-range requests clamp into the menu, never through.
-        let u = s.dispatch(Action::SetSpeed { speed: 42.0 });
+        let u = s.dispatch(Action::SetSpeed { speed: 42.0, now_ms: 0 });
         assert_eq!(u.state.video_speed, 2.0);
-        let u = s.dispatch(Action::SetSpeed { speed: f32::NAN });
+        let u = s.dispatch(Action::SetSpeed { speed: f32::NAN, now_ms: 0 });
         assert_eq!(u.state.video_speed, 1.0);
     }
 
@@ -1968,6 +2106,7 @@ mod tests {
             setting: "auto".to_string(),
             width: 1280,
             height: 720,
+            now_ms: 0,
         });
         assert!(u.state.orientation_locked);
         assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyOrientation { value } if value == "landscape")));
@@ -1976,6 +2115,7 @@ mod tests {
             setting: "auto".to_string(),
             width: 1280,
             height: 720,
+            now_ms: 0,
         });
         assert!(!u.state.orientation_locked);
         assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyOrientation { value } if value == "auto")));
@@ -1984,8 +2124,85 @@ mod tests {
             setting: "portrait".to_string(),
             width: 1920,
             height: 1080,
+            now_ms: 0,
         });
         assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyOrientation { value } if value == "portrait")));
+    }
+
+    #[test]
+    fn controls_show_then_idle_timeout_hides() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: id });
+        // Hidden by default on entering fullscreen (v0.7.3 PR2).
+        assert!(!s.ui_state().controls_visible);
+        let u = s.dispatch(Action::ControlsTapped { now_ms: 1_000 });
+        assert!(u.state.controls_visible);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ScheduleControlsHide { deadline_ms } if *deadline_ms == 4_000)));
+        // A timer firing before the deadline reschedules, stays visible.
+        let u = s.dispatch(Action::ControlsTimeout { now_ms: 3_999 });
+        assert!(u.state.controls_visible);
+        // At the deadline: hidden.
+        let u = s.dispatch(Action::ControlsTimeout { now_ms: 4_000 });
+        assert!(!u.state.controls_visible);
+        assert!(!u.state.speed_menu_open);
+    }
+
+    #[test]
+    fn controls_speed_menu_never_auto_hides() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: id });
+        s.dispatch(Action::ControlsTapped { now_ms: 0 });
+        let u = s.dispatch(Action::SpeedMenuToggled { open: true, now_ms: 1_000 });
+        assert!(u.state.controls_visible);
+        assert!(u.state.speed_menu_open);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::CancelControlsHide)));
+        // Far past any deadline: an open menu keeps controls visible.
+        let u = s.dispatch(Action::ControlsTimeout { now_ms: 60_000 });
+        assert!(u.state.controls_visible);
+        assert!(u.state.speed_menu_open);
+    }
+
+    #[test]
+    fn controls_choosing_speed_closes_menu_then_hides() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: id });
+        s.dispatch(Action::ControlsTapped { now_ms: 0 });
+        s.dispatch(Action::SpeedMenuToggled { open: true, now_ms: 500 });
+        let u = s.dispatch(Action::SetSpeed { speed: 1.5, now_ms: 2_000 });
+        assert_eq!(u.state.video_speed, 1.5);
+        assert!(!u.state.speed_menu_open);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ScheduleControlsHide { deadline_ms } if *deadline_ms == 5_000)));
+        let u = s.dispatch(Action::ControlsTimeout { now_ms: 4_999 });
+        assert!(u.state.controls_visible);
+        let u = s.dispatch(Action::ControlsTimeout { now_ms: 5_000 });
+        assert!(!u.state.controls_visible);
+    }
+
+    #[test]
+    fn controls_tap_toggles_and_exit_resets() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: id.clone() });
+        s.dispatch(Action::ControlsTapped { now_ms: 0 });
+        assert!(s.ui_state().controls_visible);
+        // Second tap hides immediately and cancels the timer.
+        let u = s.dispatch(Action::ControlsTapped { now_ms: 100 });
+        assert!(!u.state.controls_visible);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::CancelControlsHide)));
+        // Interaction re-shows + re-arms.
+        let u = s.dispatch(Action::ControlsInteracted { now_ms: 200 });
+        assert!(u.state.controls_visible);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ScheduleControlsHide { deadline_ms } if *deadline_ms == 3_200)));
+        // Leaving fullscreen resets everything.
+        let u = s.dispatch(Action::VideoFullscreenExited);
+        assert!(!u.state.controls_visible);
+        assert!(!u.state.speed_menu_open);
+        // Taps outside fullscreen are no-ops.
+        let u = s.dispatch(Action::ControlsTapped { now_ms: 9_999 });
+        assert!(!u.state.controls_visible);
     }
 
     #[test]

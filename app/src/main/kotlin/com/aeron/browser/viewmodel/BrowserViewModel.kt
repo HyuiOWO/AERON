@@ -77,6 +77,12 @@ class BrowserViewModel(app: Application) :
     val videoSpeed = mutableStateOf(1.0f)
     val orientationLocked = mutableStateOf(false)
 
+    // Fullscreen controls (v0.7.3 PR2), mirrored from Rust UiState: the
+    // speed/lock chip group shows only after a tap, and the open speed
+    // menu blocks the auto-hide. The manager draws both.
+    val controlsVisible = mutableStateOf(false)
+    val speedMenuOpen = mutableStateOf(false)
+
     // Per-site permission prompt (v0.7.2 PR4): while non-null, Compose
     // shows the allow/block dialog; the answer routes back to the WebView.
     data class PermissionPromptData(val origin: String, val resources: List<String>)
@@ -160,6 +166,8 @@ class BrowserViewModel(app: Application) :
         chromeVisible = true,
         videoSpeed = 1.0f,
         orientationLocked = false,
+        controlsVisible = false,
+        speedMenuOpen = false,
     )
 
     private fun syncTabs(list: List<TabState>) {
@@ -201,6 +209,9 @@ class BrowserViewModel(app: Application) :
         chromeVisible.value = s.chromeVisible
         videoSpeed.value = s.videoSpeed
         orientationLocked.value = s.orientationLocked
+        controlsVisible.value = s.controlsVisible
+        speedMenuOpen.value = s.speedMenuOpen
+        tabManager.applyControlsVisible(s.controlsVisible, s.speedMenuOpen)
         tabGroups.clear()
         tabGroups.addAll(s.groups)
         tabSections.clear()
@@ -224,6 +235,8 @@ class BrowserViewModel(app: Application) :
                 is Effect.ExitFullscreen -> tabManager.exitFullscreen()
                 is Effect.ApplyPlaybackRate -> tabManager.applyPlaybackRate(e.rate)
                 is Effect.ApplyOrientation -> tabManager.applyOrientationSetting(e.value)
+                is Effect.ScheduleControlsHide -> tabManager.scheduleControlsHide(e.deadlineMs)
+                is Effect.CancelControlsHide -> tabManager.cancelControlsHide()
             }
         }
     }
@@ -444,10 +457,34 @@ class BrowserViewModel(app: Application) :
     // Video UX buttons (v0.7.2 PR3): the overlay lacks Rust access, so it
     // reports through these callbacks and Rust decides the snapped rate /
     // locked axis; the resulting Apply* effects execute on the manager.
-    override fun setVideoSpeed(speed: Float) = applyUpdate(session.dispatch(Action.SetSpeed(speed)))
+    override fun setVideoSpeed(speed: Float) = applyUpdate(
+        session.dispatch(
+            Action.SetSpeed(speed, android.os.SystemClock.uptimeMillis()),
+        ),
+    )
 
-    override fun toggleOrientationLock(setting: String, width: Int, height: Int) =
-        applyUpdate(session.dispatch(Action.ToggleOrientationLock(setting, width, height)))
+    override fun toggleOrientationLock(setting: String, width: Int, height: Int) = applyUpdate(
+        session.dispatch(
+            Action.ToggleOrientationLock(
+                setting,
+                width,
+                height,
+                android.os.SystemClock.uptimeMillis(),
+            ),
+        ),
+    )
+
+    // Fullscreen controls (v0.7.3 PR2): pure forwards; Rust owns the
+    // show/hide decisions and answers with Schedule/Cancel effects that
+    // the manager executes as its single hide timer.
+    override fun controlsTapped(nowMs: Long) = applyUpdate(session.dispatch(Action.ControlsTapped(nowMs)))
+
+    override fun controlsInteracted(nowMs: Long) = applyUpdate(session.dispatch(Action.ControlsInteracted(nowMs)))
+
+    override fun controlsTimeout(nowMs: Long) = applyUpdate(session.dispatch(Action.ControlsTimeout(nowMs)))
+
+    override fun speedMenuToggled(open: Boolean, nowMs: Long) =
+        applyUpdate(session.dispatch(Action.SpeedMenuToggled(open, nowMs)))
 
     // Per-site permissions (v0.7.2 PR4): decisions read the Rust-parsed
     // serialized store; a prompt supersedes (denies) any pending one.

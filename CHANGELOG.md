@@ -18,6 +18,23 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   (`storage` tự dọn khi mở) kèm test; cài đè giữ nguyên tab/lịch sử/dấu
   trang/cài đặt.
 
+### PR 2 — Điều khiển toàn màn hình: chạm để hiện, tự ẩn, biểu tượng vector
+- **Rust sở hữu hiển/ẩn:** `Action::ControlsTapped/ControlsInteracted/`
+  `ControlsTimeout/SpeedMenuToggled` (mốc `now_ms` theo `uptimeMillis`);
+  `Effect::ScheduleControlsHide/CancelControlsHide` cho đúng một timer
+  phía Kotlin. Mặc định ẩn khi vào toàn màn hình; ẩn sau ~3s không tương
+  tác; menu tốc độ mở thì không bao giờ tự ẩn; chọn tốc độ đóng menu và
+  đếm lại nhịp. Test đơn vị Rust đủ 3 kịch bản + tap-toggle/reset.
+- **Chạm đơn:** `GestureDetector.onSingleTapConfirmed` (dedupe theo sự
+  kiện trên cả hai đường intercept/touch), không nuốt sự kiện — trình
+  phát của trang (YouTube...) vẫn nhận mọi chạm; double-tap tua ∓10s và
+  vuốt dọc sáng/volume giữ nguyên.
+- **Biểu tượng vector:** khoá/tốc độ là `ic_lock`/`ic_lock_open`/`ic_speed`
+  (Material rounded tự vẽ, viewBox 24) thay emoji 🔒/🔓 làm icon; chỉ báo
+  sáng/volume thành văn bản thuần "%". Quét tĩnh CI
+  (`check_no_emoji_icons.py`) chặn emoji/ký tự tượng hình trong mã UI.
+  Nhóm điều khiển nằm trong vùng an toàn (thanh hệ thống/tai thỏ).
+
 ## [0.7.2] — 2026-12-25 — PiP nâng cao, mở từ app khác, tính năng web (4 PR + phát hành)
 
 ### PR 1 — PiP hai chế độ (toàn màn hình + video inline)
