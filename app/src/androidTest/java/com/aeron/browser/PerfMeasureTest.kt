@@ -51,7 +51,7 @@ class PerfMeasureTest {
             }
             Thread.sleep(100)
         }
-        println("PERF cold_start_ms=${if (homeAt < 0L) -1L else homeAt - startAt}")
+        perf("PERF cold_start_ms=${if (homeAt < 0L) -1L else homeAt - startAt}")
         if (homeAt < 0L) {
             activity.finish()
             return
@@ -62,7 +62,7 @@ class PerfMeasureTest {
         val tabsDesc = context.getString(R.string.tabs)
         val button = device.wait(Until.findObject(By.desc(tabsDesc)), 10_000)
         if (button == null) {
-            println("PERF tabs_open_ms=-2 (tabs button not found)")
+            perf("PERF tabs_open_ms=-2 (tabs button not found)")
             activity.finish()
             return
         }
@@ -82,8 +82,18 @@ class PerfMeasureTest {
             }
             Thread.sleep(100)
         }
-        println("PERF tabs_open_ms=${if (tabsAt < 0L) -1L else tabsAt - tapAt}")
+        perf("PERF tabs_open_ms=${if (tabsAt < 0L) -1L else tabsAt - tapAt}")
         activity.finish()
+    }
+
+    // Report one measurement through instrumentation status (shows up in
+    // the am-instrument output the TEMP dump scans; plain println from the
+    // app process is swallowed).
+    private fun perf(line: String) {
+        val bundle = android.os.Bundle()
+        bundle.putString("PERF", line)
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, bundle)
+        println(line)
     }
 
     // Depth-first search for a shown view with this contentDescription.
