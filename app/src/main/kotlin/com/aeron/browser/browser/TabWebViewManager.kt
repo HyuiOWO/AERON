@@ -331,7 +331,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
     fun applyFullscreenGestures(enabled: Boolean) {
         fullscreenGestures = enabled
-        fsController.setGesturesEnabled(enabled)
+        fsController.applyGesturesEnabled(enabled)
     }
     fun applyVideoOrientationSetting(setting: String) {
         videoOrientationSetting = setting

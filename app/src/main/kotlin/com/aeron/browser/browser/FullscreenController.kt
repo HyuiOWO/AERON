@@ -76,7 +76,7 @@ class FullscreenController(
     // The page's custom view (PiP source-rect hint reads it).
     val view: View? get() = fsView
 
-    fun setGesturesEnabled(enabled: Boolean) {
+    fun applyGesturesEnabled(enabled: Boolean) {
         gesturesEnabled = enabled
         if (!enabled) scheduleIndicatorHide()
     }
