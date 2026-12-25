@@ -190,39 +190,24 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-v2-${{ hashFiles('app/build.gradle.kts', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
 
-      # TEMP-DIAGNOSTIC: auto-format and push. Strip before merge.
-      - name: TEMP-DIAGNOSTIC spotlessApply bot
-        continue-on-error: true
+      - name: Spotless check (ktlint, 120 cols)
         run: |
-          set -x
-          gradle :app:spotlessApply --no-daemon 2>&1 | tee /tmp/bot.log || true
-          git config user.email "bot@aeron.local"
-          git config user.name "aeron-bot"
-          git status --short | tee -a /tmp/bot.log
-          git add -A -- app core
-          git diff --cached --stat | tee -a /tmp/bot.log
-          if ! git diff --cached --quiet; then
-            git commit -m "style: spotlessApply bot (TEMP, v0.7.2)" -q
-            git push origin HEAD:${{ github.head_ref }} 2>&1 | tee -a /tmp/bot.log
-          fi
+          set -o pipefail
+          gradle :app:spotlessCheck --no-daemon 2>&1 | tee /tmp/spotless.log
 
-      # TEMP-DIAGNOSTIC: surface bot output as annotations.
-      - name: TEMP-DIAGNOSTIC bot output
-        if: always()
+      # TEMP-DIAGNOSTIC: surface spotless violations as annotations.
+      - name: TEMP-DIAGNOSTIC spotless violations
+        if: failure()
         run: |
           python3 - <<'PYEOF'
           try:
-              lines = open('/tmp/bot.log').read().splitlines()
+              lines = open('/tmp/spotless.log').read().splitlines()
           except OSError:
               lines = []
-          for l in lines[-40:]:
-              msg = l.replace('%', ' ').strip()[:280]
-              if msg:
-                  print(f"::error title=BOTERR::{msg}")
+          hits = [l for l in lines if ('.kt' in l or 'FAILED' in l or 'violations' in l) and not l.lstrip().startswith('w:')]
+          for l in hits[:50]:
+              print(f"::error title=KERR::{l.replace('%', ' ').strip()[:280]}")
           PYEOF
-
-      - name: Spotless check (ktlint, 120 cols)
-        run: gradle :app:spotlessCheck --no-daemon
 
       - name: Report gradle log to job summary
         if: always()
