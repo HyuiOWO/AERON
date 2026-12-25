@@ -36,6 +36,7 @@ class VideoUxOverlay(
     private var speedRow: LinearLayout? = null
     private var speedValue: TextView? = null
     private var lockIcon: ImageView? = null
+    private var lockButton: LinearLayout? = null
     private var currentSpeed: Float = 1.0f
     private var locked: Boolean = false
     private var shown: Boolean = false
@@ -142,6 +143,7 @@ class VideoUxOverlay(
                 layoutParams = LinearLayout.LayoutParams(size, size)
             }
         lockIcon = lockImg
+        lockButton = lockBtn
         lockBtn.addView(lockImg)
         lockBtn.setOnClickListener { onLockClick() }
         val speedLp =
@@ -202,6 +204,7 @@ class VideoUxOverlay(
         speedRow = null
         speedValue = null
         lockIcon = null
+        lockButton = null
     }
 
     // Repaint from the latest Rust decision (rate + lock state).
@@ -211,11 +214,16 @@ class VideoUxOverlay(
         speedValue?.text = formatRate(speed)
         val icon = lockIcon
         icon?.setImageResource(if (isLocked) R.drawable.ic_lock else R.drawable.ic_lock_open)
-        val btn = icon?.parent as? View
-        btn?.contentDescription =
-            btn.context.getString(
-                if (isLocked) R.string.video_unlock_orientation else R.string.video_lock_orientation,
-            )
+        lockButton?.let { btn ->
+            btn.contentDescription =
+                btn.context.getString(
+                    if (isLocked) {
+                        R.string.video_unlock_orientation
+                    } else {
+                        R.string.video_lock_orientation
+                    },
+                )
+        }
         val row = speedRow ?: return
         for (i in 0 until row.childCount) {
             val option = row.getChildAt(i) as? TextView ?: continue
