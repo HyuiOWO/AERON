@@ -21,11 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @RunWith(AndroidJUnit4::class)
 class DeepLinkTest {
-    private fun awaitUrl(
-        instrumentation: Instrumentation,
-        prefix: String,
-        description: String,
-    ) {
+    private fun awaitUrl(instrumentation: Instrumentation, prefix: String, description: String) {
         val deadline = System.currentTimeMillis() + 15_000
         while (System.currentTimeMillis() < deadline) {
             if (anyWebViewUrl(instrumentation, prefix)) return
@@ -34,10 +30,7 @@ class DeepLinkTest {
         fail(description)
     }
 
-    private fun anyWebViewUrl(
-        instrumentation: Instrumentation,
-        prefix: String,
-    ): Boolean {
+    private fun anyWebViewUrl(instrumentation: Instrumentation, prefix: String): Boolean {
         val found = AtomicBoolean(false)
         instrumentation.runOnMainSync {
             val app =
