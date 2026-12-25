@@ -168,7 +168,6 @@ class FullscreenController(
         }
     }
 
-
     fun exitFullscreen() {
         try {
             val callback = fsCallback ?: return
@@ -184,7 +183,6 @@ class FullscreenController(
             android.util.Log.e("FullscreenController", "exitFullscreen failed", t)
         }
     }
-
 
     fun cleanupFullscreen() {
         val view = fsView ?: return
@@ -210,7 +208,6 @@ class FullscreenController(
         if (!tabId.isNullOrEmpty()) host.onFullscreenExited(tabId)
     }
 
-
     private fun applyFullscreenWindow(act: Activity) {
         WindowCompat.setDecorFitsSystemWindows(act.window, false)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
@@ -224,7 +221,6 @@ class FullscreenController(
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
-
 
     private fun restoreFullscreenWindow(act: Activity) {
         // Orientation first: it is the state users actually notice stuck,
@@ -245,7 +241,6 @@ class FullscreenController(
             android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         act.window.attributes = brightAttrs
     }
-
 
     // Fully transparent poster so a fullscreen <video> shows no white flash.
     fun videoPoster(): Bitmap = transparentPoster()
@@ -272,7 +267,6 @@ class FullscreenController(
         null
     }
 
-
     // Rust decides the orientation code (v0.7.1 PR2); Kotlin only maps it.
     fun orientationConstantFor(setting: String, width: Int, height: Int): Int {
         val code =
@@ -290,7 +284,6 @@ class FullscreenController(
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
-
 
     override fun currentBrightnessLevel(): Float {
         val attr = host.activity()?.window?.attributes?.screenBrightness ?: -1f
@@ -371,6 +364,4 @@ class FullscreenController(
             android.util.Log.e("FullscreenController", "scheduleIndicatorHide failed", t)
         }
     }
-
-
 }

@@ -27,8 +27,7 @@ class ThumbnailCapturer(
 
     // Preview file for a Rust-issued thumbnail key (tab grid). The file may
     // not exist yet — callers fall back to a placeholder.
-    fun thumbnailFile(thumbKey: String): File =
-        File(thumbsDir(), thumbKey.replace("/", "_") + ".webp")
+    fun thumbnailFile(thumbKey: String): File = File(thumbsDir(), thumbKey.replace("/", "_") + ".webp")
 
     // Drop a pending debounced capture for [id] (pause/destroy paths).
     fun cancelPending(id: String) {
@@ -63,7 +62,6 @@ class ThumbnailCapturer(
 
     private val pendingCaptures = ConcurrentHashMap<String, Runnable>()
     private val bitmapPool = ArrayDeque<Bitmap>()
-
 
     private fun obtainBitmap(w: Int, h: Int): Bitmap = synchronized(bitmapPool) {
         bitmapPool.firstOrNull { it.width == w && it.height == h }?.also { bitmapPool.remove(it) }

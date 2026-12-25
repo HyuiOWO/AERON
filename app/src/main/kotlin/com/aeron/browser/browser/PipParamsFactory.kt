@@ -17,10 +17,7 @@ import com.aeron.browser.R
 // surface, play/pause +-10s RemoteActions over immutable broadcast
 // PendingIntents, and the S+ auto-enter/seamless flags. Pure platform
 // plumbing — every input comes through [Host], nothing is decided here.
-class PipParamsFactory(
-    private val context: android.content.Context,
-    private val host: Host,
-) {
+class PipParamsFactory(private val context: android.content.Context, private val host: Host) {
     interface Host {
         fun probeState(): VideoProbeLoop.State
 
@@ -56,13 +53,12 @@ class PipParamsFactory(
 
     private fun pipRemoteActions(): MutableList<RemoteAction> {
         val playing = host.probeState().playing
-        fun act(iconRes: Int, title: String, action: String, requestCode: Int) =
-            RemoteAction(
-                Icon.createWithResource(context, iconRes),
-                title,
-                title,
-                pipActionIntent(action, requestCode),
-            )
+        fun act(iconRes: Int, title: String, action: String, requestCode: Int) = RemoteAction(
+            Icon.createWithResource(context, iconRes),
+            title,
+            title,
+            pipActionIntent(action, requestCode),
+        )
         val toggleTitle =
             context.getString(if (playing) R.string.pip_pause else R.string.pip_play)
         return mutableListOf(

@@ -58,6 +58,7 @@ internal object VideoScripts {
             "var vs=document.querySelectorAll('video[data-aeron-pip]');" +
             "vs.forEach(function(v){if(v.dataset.aeronOrig!==undefined){v.style.cssText=v.dataset.aeronOrig;}" +
             "v.removeAttribute('data-aeron-pip');});}catch(e){}})()"
+
     // Seek the main <video> by [deltaSeconds] (clamped at 0), no-op-safe.
     fun seekJs(deltaSeconds: Int): String {
         val delta = if (deltaSeconds >= 0) "+$deltaSeconds" else "$deltaSeconds"

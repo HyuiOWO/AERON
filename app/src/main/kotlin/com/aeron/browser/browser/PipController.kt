@@ -1,7 +1,6 @@
 package com.aeron.browser.browser
 
 import android.app.Activity
-import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.view.View
@@ -26,17 +25,20 @@ class PipController(
         fun fsView(): View?
         fun isFullscreen(): Boolean
         fun pipSourceTabId(): String?
+
         // Arm the probe loop on [tabId] (inline entry; delayedRestart
         // resets the answered flag, first tick delayed).
         fun armInlineProbe(tabId: String, delayedRestart: Boolean)
         fun clearInlineProbe()
         fun onProbeResult(result: String?)
+
         // Rust dispatch bridges; Boolean forms return false with no
         // listener wired (bare tests) so callers unwind locally.
         fun dispatchEntering(tabId: String, videoOnly: Boolean): Boolean
         fun dispatchEntered()
         fun dispatchExited(reason: String): Boolean
     }
+
     // Local phase mirror: 0 = inactive, 1 = entering, 2 = active.
     private var pipPhase: Int = 0
     private var pipTabId: String? = null

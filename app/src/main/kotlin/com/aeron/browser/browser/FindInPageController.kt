@@ -35,24 +35,14 @@ class FindInPageController(
         }
     }
 
-    private fun findInWebView(
-        tabId: String,
-        wv: WebView,
-        queries: List<String>,
-        index: Int,
-        generation: Int,
-    ) {
+    private fun findInWebView(tabId: String, wv: WebView, queries: List<String>, index: Int, generation: Int) {
         if (index >= queries.size) {
             onResult(tabId, 0, 0)
             return
         }
         wv.setFindListener(
             object : WebView.FindListener {
-                override fun onFindResultReceived(
-                    activeMatchOrdinal: Int,
-                    numberOfMatches: Int,
-                    isDone: Boolean,
-                ) {
+                override fun onFindResultReceived(activeMatchOrdinal: Int, numberOfMatches: Int, isDone: Boolean) {
                     try {
                         if (!isDone) return
                         if (findGenerations[tabId] != generation) return

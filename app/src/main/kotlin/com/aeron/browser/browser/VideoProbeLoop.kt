@@ -111,7 +111,6 @@ class VideoProbeLoop(
         }
     }
 
-
     private val runnable: Runnable = object : Runnable {
         override fun run() {
             try {

@@ -28,24 +28,32 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onPageFinished(tabId: String, url: String)
         fun onError(tabId: String)
         fun onPageScrolled(tabId: String, y: Int)
+
         // A fresh preview file landed for [tabId] (background capture done).
         fun onThumbnailReady(tabId: String)
+
         // The renderer for [tabId] died; the UI should recreate its WebView.
         fun onRenderProcessGone(tabId: String)
+
         // A non-gesture window.open was blocked as a popup (v0.6.3 PR2).
         fun onPopupBlocked(tabId: String, url: String)
+
         // Find in page (v0.7.0): platform search finished; Rust keeps counts.
         fun onFindResult(tabId: String, current: Int, total: Int) {}
+
         // Video fullscreen (v0.7.1): custom view appeared/gone for [tabId].
         fun onVideoFullscreenEntered(tabId: String) {}
         fun onVideoFullscreenExited(tabId: String) {}
+
         // PiP (v0.7.2): platform lifecycle reports; Rust owns the machine.
         fun onPipEntering(tabId: String, videoOnly: Boolean) {}
         fun onPipEntered() {}
         fun onPipExited(reason: String) {}
+
         // Page left fullscreen; true = Rust keeps the overlay (PiP).
         fun onPageExitedFullscreen(tabId: String): Boolean = false
     }
+
     // Hosting Activity for window/decor operations (fullscreen, PiP),
     // wired by MainActivity; null before first creation / after destroy.
     @Volatile var activityRef: Activity? = null
@@ -71,9 +79,11 @@ class TabWebViewManager(private val context: android.content.Context) {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val webViews = ConcurrentHashMap<String, WebView>()
+
     // Current page URL per tab: written on main, READ from the background
     // shouldInterceptRequest thread (WebView.getUrl() there crashes).
     private val pageUrls = ConcurrentHashMap<String, String>()
+
     // Inline probe target while no fullscreen view is up (pipHost-armed).
     private var inlineProbeTabId: String? = null
     private val capturer =
@@ -154,8 +164,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             override fun orientationSetting() = videoOrientationSetting
             override fun orientationConstantFor(setting: String, width: Int, height: Int) =
                 fsController.orientationConstantFor(setting, width, height)
-            override fun onAutoEnterMaybe(activity: Activity) =
-                pipController.updateAutoEnter(activity)
+            override fun onAutoEnterMaybe(activity: Activity) = pipController.updateAutoEnter(activity)
             override fun refreshPipParams() = pipController.refreshPipParams()
         }
     private val fsController: FullscreenController =
@@ -166,24 +175,21 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     private val webClientHost =
         object : AeronWebViewClient.Host {
-            override fun attachCosmetic(tabId: String, view: WebView) =
-                cosmeticInjector.attach(tabId, view)
+            override fun attachCosmetic(tabId: String, view: WebView) = cosmeticInjector.attach(tabId, view)
             override fun removeWebView(tabId: String) {
                 webViews.remove(tabId)
             }
         }
     private val chromeClientHost =
         object : AeronChromeClient.Host {
-            override fun showCustomView(
-                tabId: String,
-                view: View,
-                callback: WebChromeClient.CustomViewCallback,
-            ) = fsController.showCustomView(tabId, view, callback)
+            override fun showCustomView(tabId: String, view: View, callback: WebChromeClient.CustomViewCallback) =
+                fsController.showCustomView(tabId, view, callback)
             override fun fullscreenTabId() = fsController.tabId
             override fun cleanupFullscreen() = fsController.cleanupFullscreen()
             override fun videoPoster(): Bitmap = fsController.videoPoster()
             override fun videoLoadingView(): View? = fsController.videoLoadingView()
         }
+
     // Keep the probe loop aimed at the fullscreen tab, else the armed
     // inline tab; stop it when neither exists (the old dynamic target).
     private fun syncProbeTarget() {
@@ -196,6 +202,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 
     fun getOrCreate(tab: TabState): WebView = webViews.getOrPut(tab.id) { createWebView(tab) }
+
     /** Navigate a tab to [url], creating its WebView if needed. */
     fun load(tab: TabState, url: String) {
         val existing = webViews[tab.id]
@@ -250,29 +257,31 @@ class TabWebViewManager(private val context: android.content.Context) {
         capturer.destroyTab(tabId)
     }
     fun thumbnailFile(thumbKey: String): File = capturer.thumbnailFile(thumbKey)
+
     /** Debounced idle-time capture (600ms after the request, per tab). */
     fun scheduleCapture(id: String, thumbKey: String) = capturer.scheduleCapture(id, thumbKey)
+
     /** Capture now (see ThumbnailCapturer); failures skip, never crash. */
     fun captureThumbnail(id: String, thumbKey: String) = capturer.captureThumbnail(id, thumbKey)
     fun isSavedCopy(tabId: String): Boolean = settingsApplier.isSavedCopy(tabId)
     fun refreshCacheModes() = settingsApplier.refreshCacheModes()
     fun allWebViews(): List<WebView> = webViews.values.toList()
     fun allowPopupOnce(tabId: String) = PopupGuard.allowOnce(tabId)
-    fun setDesktopMode(tabId: String, enabled: Boolean) =
-        settingsApplier.setDesktopMode(tabId, enabled)
-    fun findInPage(tabId: String, queries: List<String>) =
-        findController.findInPage(tabId, queries)
-    fun findNextInPage(tabId: String, forward: Boolean) =
-        findController.findNextInPage(tabId, forward)
+    fun setDesktopMode(tabId: String, enabled: Boolean) = settingsApplier.setDesktopMode(tabId, enabled)
+    fun findInPage(tabId: String, queries: List<String>) = findController.findInPage(tabId, queries)
+    fun findNextInPage(tabId: String, forward: Boolean) = findController.findNextInPage(tabId, forward)
     fun clearFind(tabId: String) = findController.clearFind(tabId)
+
     /** Pause a single tab's WebView (stops JS timers / media). */
     fun pause(id: String) {
         webViews[id]?.onPause()
     }
+
     /** Resume a single tab's WebView. */
     fun resume(id: String) {
         webViews[id]?.onResume()
     }
+
     /** Pause every WebView (Activity moved to the background). */
     fun pauseAll() {
         // PiP source keeps playing (onPause would freeze it in the
@@ -293,25 +302,28 @@ class TabWebViewManager(private val context: android.content.Context) {
             if (id != pipSource) runCatching { wv.onPause() }
         }
     }
+
     /** Resume every WebView (Activity returned to the foreground). */
     fun resumeAll() {
         webViews.values.forEach { runCatching { it.onResume() } }
     }
+
     /** Whether a video is currently shown in the fullscreen overlay. */
     val inFullscreen: Boolean get() = fsController.inFullscreen
+
     /** Whether the PiP window is currently showing (Android reports). */
     val inPip: Boolean get() = pipController.inPip
+
     /** Whether a PiP entry is in flight (Entering dispatched). */
     val pipEntering: Boolean get() = pipController.pipEntering
+
     /** Whether the JS video-only PiP presentation is armed/applied. */
     val pipVideoOnlyActive: Boolean get() = pipController.pipVideoOnlyActive
-    fun showCustomView(
-        tabId: String,
-        view: View,
-        callback: WebChromeClient.CustomViewCallback,
-    ) = fsController.showCustomView(tabId, view, callback)
+    fun showCustomView(tabId: String, view: View, callback: WebChromeClient.CustomViewCallback) =
+        fsController.showCustomView(tabId, view, callback)
     fun exitFullscreen() = fsController.exitFullscreen()
     fun cleanupFullscreen() = fsController.cleanupFullscreen()
+
     /** Autoplay gate flip (v0.7.1 PR2): applies to every live WebView. */
     fun applyAllowAutoplay(enabled: Boolean) {
         allowAutoplay = enabled
