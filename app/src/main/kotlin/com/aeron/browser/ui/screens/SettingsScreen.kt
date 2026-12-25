@@ -341,10 +341,13 @@ private fun themeRowLabel(mode: String): String {
  */
 private fun openPipSystemSettings(context: Context) {
     try {
-        val intent = Intent(Settings.ACTION_PICTURE_IN_PICTURE_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+        // Literal action: the Settings constant needs API 31+, the screen
+        // itself exists since API 26; ActivityNotFound falls back below.
+        val intent =
+            Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").apply {
+                data = android.net.Uri.parse("package:" + context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         context.startActivity(intent)
     } catch (t: Throwable) {
         try {

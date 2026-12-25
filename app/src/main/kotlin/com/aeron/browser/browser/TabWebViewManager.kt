@@ -1444,8 +1444,8 @@ class TabWebViewManager(private val context: android.content.Context) {
         return builder.build()
     }
 
-    private fun pipSourceRect(): Rect? =
-        try {
+    private fun pipSourceRect(): Rect? {
+        return try {
             val view = fsView ?: pipVideoOnlyTab?.let { webViews[it] } ?: return null
             val rect = Rect()
             view.getGlobalVisibleRect(rect)
@@ -1454,6 +1454,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             android.util.Log.e("TabWebViewManager", "pipSourceRect failed", t)
             null
         }
+    }
 
     // PiP aspect must stay inside the platform bounds [0.418410, 2.390000].
     private fun pipAspectRatio(): Rational {
