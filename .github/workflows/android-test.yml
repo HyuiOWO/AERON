@@ -239,7 +239,7 @@ jobs:
                   lines = open(path).read().splitlines()
               except OSError:
                   continue
-              hits = [l for l in lines if re.search(r'(^error|warning:|panicked|-->|e: file|cannot find|could not compile|Unresolved|Redeclaration)', l)]
+              hits = [l for l in lines if re.search(r'(^error|warning:|panicked|-->|e: file|cannot find|could not compile|Unresolved|Redeclaration|FAILED|\.kt[: ]|Violation|lint)', l)]
               for l in hits[:60]:
                   msg = l.replace('%', ' ').strip()[:280]
                   print(f"::error title={title}::{msg}")
