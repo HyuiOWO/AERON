@@ -168,310 +168,310 @@ fun BrowserScreen(
             // The whole bottom area is padded for the system navigation bar so
             // nothing is hidden behind gesture/home indicators.
             if (chromeVisible) {
-            Column(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = 4.dp),
-            ) {
-                if (isLoading) {
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = progress / 100f,
-                        animationSpec = tween(durationMillis = animMillis),
-                        label = "loadProgress",
-                    )
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                    )
-                }
-
-                FindBar(
-                    open = findOpen,
-                    query = browserVm.findQuery.value,
-                    current = findCurrent,
-                    total = findTotal,
-                    animMillis = animMillis,
-                    onQueryChange = { browserVm.findQueryChanged(it) },
-                    onNext = { browserVm.findNextMatch() },
-                    onPrevious = { browserVm.findPreviousMatch() },
-                    onClose = { browserVm.closeFind() },
-                )
-
-                // Scrolling down hides both bars (Rust decides via
-                // PageScrolled -> addressCompact); editing always shows them.
-                AnimatedVisibility(
-                    visible = !addressCompact || addressExpanded,
-                    enter =
-                    expandVertically(
-                        expandFrom = Alignment.Bottom,
-                        animationSpec = tween(durationMillis = animMillis),
-                    ) +
-                        fadeIn(animationSpec = tween(durationMillis = animMillis)),
-                    exit =
-                    shrinkVertically(
-                        shrinkTowards = Alignment.Bottom,
-                        animationSpec = tween(durationMillis = animMillis),
-                    ) +
-                        fadeOut(animationSpec = tween(durationMillis = animMillis)),
+                Column(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(bottom = 4.dp),
                 ) {
-                    Column {
-                        AddressBar(
-                            expanded = addressExpanded,
-                            onExpandedChange = { addressExpanded = it },
-                            url = tab?.url ?: "",
-                            isLoading = isLoading,
-                            isSecure = isSecure,
-                            onNavigate = { browserVm.navigate(it) },
-                            onReload = { if (isLoading) browserVm.stop() else browserVm.reload() },
-                            blockedCount = blockedForPage,
-                            displayHost = displayHost,
-                            suggestions = browserVm.suggestions,
-                            onQueryChange = { browserVm.addressQuery(it) },
-                            onSiteInfo = { if (!tab?.url.isNullOrBlank()) siteInfoOpen = true },
-                            onSwipeNext = { browserVm.nextTab() },
-                            onSwipePrev = { browserVm.previousTab() },
+                    if (isLoading) {
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = progress / 100f,
+                            animationSpec = tween(durationMillis = animMillis),
+                            label = "loadProgress",
                         )
-                        if (tab?.let { app.tabManager.isSavedCopy(it.id) } == true) {
-                            Text(
-                                stringResource(R.string.saved_offline),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+                        LinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                        )
+                    }
+
+                    FindBar(
+                        open = findOpen,
+                        query = browserVm.findQuery.value,
+                        current = findCurrent,
+                        total = findTotal,
+                        animMillis = animMillis,
+                        onQueryChange = { browserVm.findQueryChanged(it) },
+                        onNext = { browserVm.findNextMatch() },
+                        onPrevious = { browserVm.findPreviousMatch() },
+                        onClose = { browserVm.closeFind() },
+                    )
+
+                    // Scrolling down hides both bars (Rust decides via
+                    // PageScrolled -> addressCompact); editing always shows them.
+                    AnimatedVisibility(
+                        visible = !addressCompact || addressExpanded,
+                        enter =
+                        expandVertically(
+                            expandFrom = Alignment.Bottom,
+                            animationSpec = tween(durationMillis = animMillis),
+                        ) +
+                            fadeIn(animationSpec = tween(durationMillis = animMillis)),
+                        exit =
+                        shrinkVertically(
+                            shrinkTowards = Alignment.Bottom,
+                            animationSpec = tween(durationMillis = animMillis),
+                        ) +
+                            fadeOut(animationSpec = tween(durationMillis = animMillis)),
+                    ) {
+                        Column {
+                            AddressBar(
+                                expanded = addressExpanded,
+                                onExpandedChange = { addressExpanded = it },
+                                url = tab?.url ?: "",
+                                isLoading = isLoading,
+                                isSecure = isSecure,
+                                onNavigate = { browserVm.navigate(it) },
+                                onReload = { if (isLoading) browserVm.stop() else browserVm.reload() },
+                                blockedCount = blockedForPage,
+                                displayHost = displayHost,
+                                suggestions = browserVm.suggestions,
+                                onQueryChange = { browserVm.addressQuery(it) },
+                                onSiteInfo = { if (!tab?.url.isNullOrBlank()) siteInfoOpen = true },
+                                onSwipeNext = { browserVm.nextTab() },
+                                onSwipePrev = { browserVm.previousTab() },
                             )
-                        }
-                        val popupUrl by browserVm.popupBlockedUrl
-                        if (popupUrl.isNotEmpty()) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            if (tab?.let { app.tabManager.isSavedCopy(it.id) } == true) {
                                 Text(
-                                    stringResource(R.string.popup_blocked, popupUrl),
-                                    Modifier.weight(1f),
+                                    stringResource(R.string.saved_offline),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 16.dp, top = 2.dp),
                                 )
-                                TextButton(onClick = {
-                                    browserVm.allowPopupOnce()
-                                    browserVm.dismissPopup()
-                                }) { Text(stringResource(R.string.popup_allow_once)) }
-                                TextButton(
-                                    onClick = { browserVm.dismissPopup() },
-                                ) { Text(stringResource(R.string.close)) }
                             }
-                        }
+                            val popupUrl by browserVm.popupBlockedUrl
+                            if (popupUrl.isNotEmpty()) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.popup_blocked, popupUrl),
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    TextButton(onClick = {
+                                        browserVm.allowPopupOnce()
+                                        browserVm.dismissPopup()
+                                    }) { Text(stringResource(R.string.popup_allow_once)) }
+                                    TextButton(
+                                        onClick = { browserVm.dismissPopup() },
+                                    ) { Text(stringResource(R.string.close)) }
+                                }
+                            }
 
-                        val toolbarColor by animateColorAsState(
-                            targetValue =
-                            if (tab?.isIncognito == true) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            animationSpec = tween(durationMillis = if (reduceMotion) 0 else 300),
-                            label = "incognitoTint",
-                        )
-                        Surface(
-                            color = toolbarColor,
-                            tonalElevation = 2.dp,
-                        ) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically,
+                            val toolbarColor by animateColorAsState(
+                                targetValue =
+                                if (tab?.isIncognito == true) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                animationSpec = tween(durationMillis = if (reduceMotion) 0 else 300),
+                                label = "incognitoTint",
+                            )
+                            Surface(
+                                color = toolbarColor,
+                                tonalElevation = 2.dp,
                             ) {
-                                IconButton(
-                                    onClick = { if (browserVm.canGoBack.value) browserVm.goBack() },
-                                    enabled = canGoBack,
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(
-                                        Icons.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.back),
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { browserVm.goForward() },
-                                    enabled = canGoForward,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.ArrowForward,
-                                        contentDescription = stringResource(R.string.forward),
-                                    )
-                                }
-
-                                IconButton(onClick = { browserVm.goHome() }) {
-                                    Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.home))
-                                }
-
-                                IconButton(onClick = { nav.navigate(Screen.Tabs.route) }) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            Icons.Filled.Dashboard,
-                                            contentDescription = stringResource(R.string.tabs),
-                                        )
-                                        Spacer(Modifier.width(2.dp))
-                                        Text("${browserVm.tabs.size}", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-
-                                Box {
-                                    IconButton(onClick = { menuExpanded = true }) {
-                                        Icon(
-                                            Icons.Filled.MoreVert,
-                                            contentDescription = stringResource(R.string.menu),
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = menuExpanded,
-                                        onDismissRequest = { menuExpanded = false },
+                                    IconButton(
+                                        onClick = { if (browserVm.canGoBack.value) browserVm.goBack() },
+                                        enabled = canGoBack,
                                     ) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.desktop_site)) },
-                                            trailingIcon = {
-                                                if (desktopMode) {
-                                                    Icon(Icons.Filled.Check, contentDescription = null)
-                                                }
-                                            },
-                                            onClick = {
-                                                menuExpanded = false
-                                                browserVm.toggleDesktop()
-                                            },
-                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                        Icon(
+                                            Icons.Filled.ArrowBack,
+                                            contentDescription = stringResource(R.string.back),
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.find_in_page)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                browserVm.openFind()
-                                            },
-                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                    }
+
+                                    IconButton(
+                                        onClick = { browserVm.goForward() },
+                                        enabled = canGoForward,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ArrowForward,
+                                            contentDescription = stringResource(R.string.forward),
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.share_page)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                val pageUrl = tab?.url
-                                                if (!pageUrl.isNullOrBlank()) {
-                                                    try {
-                                                        val send =
-                                                            Intent(Intent.ACTION_SEND).apply {
-                                                                type = "text/plain"
-                                                                putExtra(Intent.EXTRA_TEXT, pageUrl)
-                                                                putExtra(
-                                                                    Intent.EXTRA_SUBJECT,
-                                                                    tab?.title?.ifBlank { null },
-                                                                )
-                                                            }
-                                                        context.startActivity(Intent.createChooser(send, null))
-                                                    } catch (t: Throwable) {
-                                                        android.util.Log.e("BrowserScreen", "share page failed", t)
+                                    }
+
+                                    IconButton(onClick = { browserVm.goHome() }) {
+                                        Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.home))
+                                    }
+
+                                    IconButton(onClick = { nav.navigate(Screen.Tabs.route) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Filled.Dashboard,
+                                                contentDescription = stringResource(R.string.tabs),
+                                            )
+                                            Spacer(Modifier.width(2.dp))
+                                            Text("${browserVm.tabs.size}", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+
+                                    Box {
+                                        IconButton(onClick = { menuExpanded = true }) {
+                                            Icon(
+                                                Icons.Filled.MoreVert,
+                                                contentDescription = stringResource(R.string.menu),
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuExpanded,
+                                            onDismissRequest = { menuExpanded = false },
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.desktop_site)) },
+                                                trailingIcon = {
+                                                    if (desktopMode) {
+                                                        Icon(Icons.Filled.Check, contentDescription = null)
                                                     }
-                                                }
-                                            },
-                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.copy_link)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                tab?.url?.takeIf { it.isNotBlank() }?.let { pageUrl ->
-                                                    clipboard.setText(AnnotatedString(pageUrl))
-                                                    Toast.makeText(
-                                                        context,
-                                                        context.getString(R.string.link_copied),
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
-                                                }
-                                            },
-                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.show_qr)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                qrOpen = true
-                                            },
-                                            enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.picture_in_picture)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    Icons.Filled.PlayArrow,
-                                                    contentDescription = null,
-                                                )
-                                            },
-                                            enabled = videoFullscreen,
-                                            onClick = {
-                                                menuExpanded = false
-                                                browserVm.enterPip()
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.add_bookmark)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                tab?.url?.let { u ->
-                                                    if (isBookmarked) {
-                                                        bookmarkVm.remove(u)
-                                                    } else {
-                                                        bookmarkVm.add(u, tab.title.ifBlank { u })
+                                                },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    browserVm.toggleDesktop()
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.find_in_page)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    browserVm.openFind()
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.share_page)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    val pageUrl = tab?.url
+                                                    if (!pageUrl.isNullOrBlank()) {
+                                                        try {
+                                                            val send =
+                                                                Intent(Intent.ACTION_SEND).apply {
+                                                                    type = "text/plain"
+                                                                    putExtra(Intent.EXTRA_TEXT, pageUrl)
+                                                                    putExtra(
+                                                                        Intent.EXTRA_SUBJECT,
+                                                                        tab?.title?.ifBlank { null },
+                                                                    )
+                                                                }
+                                                            context.startActivity(Intent.createChooser(send, null))
+                                                        } catch (t: Throwable) {
+                                                            android.util.Log.e("BrowserScreen", "share page failed", t)
+                                                        }
                                                     }
-                                                }
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.history)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                nav.safeNavigate(Screen.History.route)
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.bookmarks)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                nav.safeNavigate(Screen.Bookmarks.route)
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.downloads)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                nav.safeNavigate(Screen.Downloads.route)
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.settings)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                nav.safeNavigate(Screen.Settings.route)
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.new_tab)) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                browserVm.newTab()
-                                            },
-                                        )
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.copy_link)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    tab?.url?.takeIf { it.isNotBlank() }?.let { pageUrl ->
+                                                        clipboard.setText(AnnotatedString(pageUrl))
+                                                        Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.link_copied),
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    }
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.show_qr)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    qrOpen = true
+                                                },
+                                                enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.picture_in_picture)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Filled.PlayArrow,
+                                                        contentDescription = null,
+                                                    )
+                                                },
+                                                enabled = videoFullscreen,
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    browserVm.enterPip()
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.add_bookmark)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    tab?.url?.let { u ->
+                                                        if (isBookmarked) {
+                                                            bookmarkVm.remove(u)
+                                                        } else {
+                                                            bookmarkVm.add(u, tab.title.ifBlank { u })
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.history)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    nav.safeNavigate(Screen.History.route)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.bookmarks)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    nav.safeNavigate(Screen.Bookmarks.route)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.downloads)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    nav.safeNavigate(Screen.Downloads.route)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.settings)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    nav.safeNavigate(Screen.Settings.route)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.new_tab)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    browserVm.newTab()
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
             }
         },
     ) { innerPadding ->

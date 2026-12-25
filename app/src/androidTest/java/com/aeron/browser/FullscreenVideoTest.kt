@@ -687,11 +687,7 @@ class FullscreenVideoTest {
         }
     }
 
-    private fun evalJs(
-        instrumentation: Instrumentation,
-        wv: WebView,
-        js: String,
-    ): AtomicReference<String> {
+    private fun evalJs(instrumentation: Instrumentation, wv: WebView, js: String): AtomicReference<String> {
         val ref = AtomicReference("")
         instrumentation.runOnMainSync {
             wv.evaluateJavascript(js) { result -> ref.set(result ?: "") }
@@ -704,11 +700,8 @@ class FullscreenVideoTest {
         return ref
     }
 
-    private fun evalJsString(
-        instrumentation: Instrumentation,
-        wv: WebView,
-        js: String,
-    ): String = evalJs(instrumentation, wv, js).get().trim().trim('"')
+    private fun evalJsString(instrumentation: Instrumentation, wv: WebView, js: String): String =
+        evalJs(instrumentation, wv, js).get().trim().trim('"')
 
     // The v0.7.2 PiP regression (Xiaomi screenshot): entering PiP makes
     // the page leave fullscreen, and onHideCustomView must NOT tear the

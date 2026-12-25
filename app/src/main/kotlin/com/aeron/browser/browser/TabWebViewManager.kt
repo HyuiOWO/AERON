@@ -8,10 +8,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Rect
-import android.graphics.drawable.Icon
 import android.graphics.*
 import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.util.Rational
 import android.view.MotionEvent
@@ -1062,13 +1062,12 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
     /** Rust PiP flavour for the cached probe state (v0.7.2). */
-    private fun pipModeNow(fullscreen: Boolean): String =
-        try {
-            uniffi.aeron_core.pipMode(fullscreen, videoPlaying, pipEnabled)
-        } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "pipMode failed", t)
-            "none"
-        }
+    private fun pipModeNow(fullscreen: Boolean): String = try {
+        uniffi.aeron_core.pipMode(fullscreen, videoPlaying, pipEnabled)
+    } catch (t: Throwable) {
+        android.util.Log.e("TabWebViewManager", "pipMode failed", t)
+        "none"
+    }
 
     /**
      * Enter PiP from fullscreen if the Rust gate allows it (v0.7.1 path,
