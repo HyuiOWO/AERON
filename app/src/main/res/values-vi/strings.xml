@@ -209,4 +209,9 @@
         <item quantity="one">%1$d quy tắc</item>
         <item quantity="other">%1$d quy tắc</item>
     </plurals>
+    <string name="video_speed">Tốc độ phát</string>
+    <string name="video_lock_orientation">Khóa hướng màn hình</string>
+    <string name="video_unlock_orientation">Mở khóa hướng màn hình</string>
+    <string name="open_with_app">Mở bằng ứng dụng khác</string>
+    <string name="open_with_app_failed">Không ứng dụng nào mở được tệp này</string>
 </resources>

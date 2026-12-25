@@ -63,3 +63,29 @@ pub fn adjust_level(current: f32, delta_fraction: f32) -> f32 {
     };
     (base + delta).clamp(0.0, 1.0)
 }
+
+/// Playback-speed menu options for the fullscreen overlay (v0.7.2 PR3),
+/// slowest first. The list lives here so Kotlin only renders it; the
+/// current selection is session state (see `Action::SetSpeed`).
+pub fn speed_options() -> Vec<f32> {
+    vec![0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+}
+
+/// Snap a requested rate to the nearest [`speed_options`] entry. Ties go
+/// to the slower option (first minimum wins); non-finite input degrades
+/// to 1.0 instead of poisoning the player.
+pub fn clamp_speed(requested: f32) -> f32 {
+    if !requested.is_finite() {
+        return 1.0;
+    }
+    let mut best = 1.0f32;
+    let mut best_dist = f32::INFINITY;
+    for rate in speed_options() {
+        let dist = (rate - requested).abs();
+        if dist < best_dist {
+            best = rate;
+            best_dist = dist;
+        }
+    }
+    best
+}

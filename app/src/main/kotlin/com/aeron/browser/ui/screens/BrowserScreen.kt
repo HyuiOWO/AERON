@@ -395,6 +395,37 @@ fun BrowserScreen(
                                                 },
                                                 enabled = tab != null && !tab.url.isBlank() && !tab.onHome,
                                             )
+                                            val pageUrlDirect = tab?.url
+                                            if (!pageUrlDirect.isNullOrBlank() &&
+                                                uniffi.aeron_core.isDirectMedia(pageUrlDirect)
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text(stringResource(R.string.open_with_app)) },
+                                                    onClick = {
+                                                        menuExpanded = false
+                                                        try {
+                                                            val viewIntent =
+                                                                Intent(Intent.ACTION_VIEW).apply {
+                                                                    setData(android.net.Uri.parse(pageUrlDirect))
+                                                                }
+                                                            context.startActivity(
+                                                                Intent.createChooser(viewIntent, null),
+                                                            )
+                                                        } catch (t: Throwable) {
+                                                            android.util.Log.e(
+                                                                "BrowserScreen",
+                                                                "open with app failed",
+                                                                t,
+                                                            )
+                                                            Toast.makeText(
+                                                                context,
+                                                                context.getString(R.string.open_with_app_failed),
+                                                                Toast.LENGTH_SHORT,
+                                                            ).show()
+                                                        }
+                                                    },
+                                                )
+                                            }
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.show_qr)) },
                                                 onClick = {
