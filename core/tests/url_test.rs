@@ -240,3 +240,31 @@ fn https_detection() {
     assert!(!is_https("example.com"));
     assert!(!is_https("ftp://example.com"));
 }
+
+#[test]
+fn direct_media_extension_check() {
+    // v0.7.2 PR3: drives "Open with another app" for direct media links.
+    let yes = [
+        "https://cdn.example.com/movie.mp4",
+        "http://x.test/a/b.WebM",
+        "https://x.test/clip.mp4?token=abc",
+        "https://x.test/stream.m3u8#frag",
+        "https://x.test/song.mp3",
+        "https://x.test/path/movie.mkv?x=.html",
+    ];
+    let no = [
+        "https://example.com/watch?v=abc.mp4",
+        "https://example.com/",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://x.test/page.html",
+        "https://x.test/noext",
+        "about:blank",
+        "",
+    ];
+    for u in yes {
+        assert!(uniffi_aeron_core::is_direct_media(u.to_string()), "want media: {u}");
+    }
+    for u in no {
+        assert!(!uniffi_aeron_core::is_direct_media(u.to_string()), "want page: {u}");
+    }
+}

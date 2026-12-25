@@ -37,6 +37,9 @@ namespace aeron_core {
     string pip_mode(boolean fullscreen, boolean playing, boolean setting_enabled);
     string orientation_for(string setting, i32 video_width, i32 video_height);
     float adjust_level(float current, float delta_fraction);
+    // --- Video UX (v0.7.2 PR3): speed menu options + direct-media check. ---
+    sequence<float> speed_options();
+    boolean is_direct_media(string url);
 };
 
 dictionary SearchEngine {
@@ -338,6 +341,9 @@ interface Action {
     // "closed" (PiP close affordance: stop the video) | "failed"
     // (platform refused the entry: unwind quietly).
     PipExited(string reason);
+    // --- Video UX (v0.7.2 PR3) ---
+    SetSpeed(float speed);
+    ToggleOrientationLock(string setting, i32 width, i32 height);
     // The page asked to leave HTML5 fullscreen (onHideCustomView). While
     // PiP is Entering/Active Rust answers KeepFullscreenView so the
     // overlay survives into the PiP window (v0.7.2 fix).
@@ -387,6 +393,9 @@ dictionary UiState {
     // Chrome (address bar, toolbar, banners) is visible only outside
     // fullscreen and PiP: !(video_fullscreen || pip_state != Inactive).
     boolean chrome_visible;
+    // --- Video UX (v0.7.2 PR3). ---
+    float video_speed;
+    boolean orientation_locked;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -427,6 +436,9 @@ interface Effect {
     StopVideo(string tab_id);
     // Undo the JS video-only presentation for that tab (expand/close).
     EndVideoOnly(string tab_id);
+    // --- Video UX (v0.7.2 PR3) ---
+    ApplyPlaybackRate(float rate);
+    ApplyOrientation(string value);
 };
 
 // Result of dispatching one Action: the new state plus effects to run.

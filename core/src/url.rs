@@ -204,6 +204,23 @@ pub fn normalize(input: &str, engine_id: &str) -> String {
     }
 }
 
+/// Whether `url` points straight at a media file (v0.7.2 PR3): the
+/// path (query/fragment stripped, case-insensitive) ends with a known
+/// media extension. Drives the "Open with another app" menu item for
+/// direct video/audio links; page URLs never match.
+pub fn is_direct_media(url: &str) -> bool {
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_lowercase();
+    const EXTS: [&str; 13] = [
+        ".mp4", ".webm", ".mkv", ".mov", ".avi", ".flv", ".3gp", ".m3u8", ".mp3", ".m4a",
+        ".aac", ".ogg", ".wav",
+    ];
+    EXTS.iter().any(|ext| path.ends_with(ext))
+}
+
 /// Extract the host from a URL, or `None` if it cannot be parsed.
 ///
 /// Mirrors `UrlUtils.hostOf` exactly, including its quirks: a missing scheme

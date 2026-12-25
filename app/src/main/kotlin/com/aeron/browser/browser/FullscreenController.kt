@@ -54,6 +54,10 @@ class FullscreenController(
         // The overlay for [tabId] was torn down; the PiP mirror clears
         // its stale tab id here (same point as the old inline code).
         fun onFullscreenCleaned(tabId: String?)
+
+        // The fullscreen container is on the decorView; the facade hangs
+        // the video UX chips (speed/lock) on it (v0.7.2 PR3).
+        fun onFullscreenShown(container: FrameLayout) {}
     }
 
     private var fsView: View? = null
@@ -93,6 +97,30 @@ class FullscreenController(
             }
         } catch (t: Throwable) {
             android.util.Log.e("FullscreenController", "applyOrientationSetting failed", t)
+        }
+    }
+
+    // Probed video dimensions for the orientation-lock decision (Rust
+    // captures the axis from setting + dims on ToggleOrientationLock).
+    fun currentDims(): Pair<Int, Int> {
+        val s = host.probeState()
+        return s.width to s.height
+    }
+
+    // Apply a Rust-chosen orientation setting value (the lock axis, or the
+    // user's setting again on unlock) using the latest probed dims.
+    fun applyOrientationValue(value: String) {
+        try {
+            if (inFullscreen) {
+                host.activity()?.requestedOrientation =
+                    orientationConstantFor(
+                        value,
+                        host.probeState().width,
+                        host.probeState().height,
+                    )
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("FullscreenController", "applyOrientationValue failed", t)
         }
     }
 
@@ -153,6 +181,7 @@ class FullscreenController(
             fsView = view
             fsCallback = callback
             fsContainer = container
+            host.onFullscreenShown(container)
             fsTabId = tabId
             applyFullscreenWindow(act)
             // Orientation is a Rust decision over the user setting + video

@@ -223,6 +223,12 @@ struct SessionInner {
     pip_tab: String,
     pip_video_only: bool,
     pip_page_exited_fs: bool,
+    // Video UX (v0.7.2 PR3): current playback rate (always a
+    // speed_options() member) and the orientation lock taken via the
+    // fullscreen overlay button ("" = unlocked, else the locked
+    // "landscape"/"portrait" setting value).
+    video_speed: f32,
+    orientation_lock: String,
 }
 
 /// Max tabs kept for one-shot restore (`RestoreClosedTab`).
@@ -390,6 +396,8 @@ impl Default for SessionInner {
             pip_tab: String::new(),
             pip_video_only: false,
             pip_page_exited_fs: false,
+            video_speed: 1.0,
+            orientation_lock: String::new(),
         }
     }
 }
@@ -1200,6 +1208,8 @@ impl BrowserSession {
             pip_video_only: inner.pip_video_only,
             chrome_visible: inner.video_fullscreen_tab.is_empty() &&
                 inner.pip_state == PipState::Inactive,
+            video_speed: inner.video_speed,
+            orientation_locked: !inner.orientation_lock.is_empty(),
         };
         drop(inner);
         state
@@ -1519,6 +1529,42 @@ impl BrowserSession {
                     current.clamp(1, inner.find_total)
                 };
             }
+            Action::SetSpeed { speed } => {
+                let rate = crate::video::clamp_speed(speed);
+                {
+                    let mut inner = self.lock();
+                    inner.video_speed = rate;
+                }
+                effects.push(Effect::ApplyPlaybackRate { rate });
+            }
+            Action::ToggleOrientationLock { setting, width, height } => {
+                let value = {
+                    let mut inner = self.lock();
+                    if inner.orientation_lock.is_empty() {
+                        // Lock: capture the effective orientation for the
+                        // setting+dims; "unspecified" (auto portrait)
+                        // freezes on the content's own axis.
+                        let code = crate::video::orientation_for(&setting, width, height);
+                        let locked = match code.as_str() {
+                            "landscape" => "landscape".to_string(),
+                            "portrait" => "portrait".to_string(),
+                            _ => {
+                                if width >= height {
+                                    "landscape".to_string()
+                                } else {
+                                    "portrait".to_string()
+                                }
+                            }
+                        };
+                        inner.orientation_lock = locked.clone();
+                        locked
+                    } else {
+                        inner.orientation_lock = String::new();
+                        setting.clone()
+                    }
+                };
+                effects.push(Effect::ApplyOrientation { value });
+            }
             Action::ToggleDesktop => {
                 let toggled: Option<bool> = {
                     let mut inner = self.lock();
@@ -1735,6 +1781,13 @@ pub enum Action {
     PipEntering { tab_id: String, video_only: bool },
     PipEntered,
     PipExited { reason: String },
+    // --- Video UX (v0.7.2 PR3) ---
+    // Set the fullscreen playback rate (snapped to speed_options()).
+    SetSpeed { speed: f32 },
+    // Toggle the overlay orientation lock. Kotlin passes the user's
+    // orientation setting + the probed video dims: locking captures
+    // orientation_for(setting, w, h); unlocking restores the setting.
+    ToggleOrientationLock { setting: String, width: i32, height: i32 },
     PageExitedFullscreen,
 }
 
@@ -1768,6 +1821,11 @@ pub enum Effect {
     StopVideo { tab_id: String },
     // Undo the JS video-only presentation for that tab.
     EndVideoOnly { tab_id: String },
+    // --- Video UX (v0.7.2 PR3) ---
+    // Apply this playback rate to the main <video> (JS playbackRate).
+    ApplyPlaybackRate { rate: f32 },
+    // Apply this orientation setting value ("auto"/"landscape"/"portrait").
+    ApplyOrientation { value: String },
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1811,6 +1869,10 @@ pub struct UiState {
     pub pip_tab_id: String,
     pub pip_video_only: bool,
     pub chrome_visible: bool,
+    // Video UX (v0.7.2 PR3): current playback rate and whether the
+    // fullscreen orientation is locked via the overlay button.
+    pub video_speed: f32,
+    pub orientation_locked: bool,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -2156,6 +2218,50 @@ mod tests {
             engine_id: "google".to_string(),
         });
         assert_eq!(u.state.display_url, "https://example.com");
+    }
+
+    #[test]
+    fn set_speed_clamps_and_applies_rate() {
+        let s = BrowserSession::new();
+        assert_eq!(s.ui_state().video_speed, 1.0);
+        // 1.4 snaps to the 1.5 menu option; state + effect agree.
+        let u = s.dispatch(Action::SetSpeed { speed: 1.4 });
+        assert_eq!(u.state.video_speed, 1.5);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyPlaybackRate { rate } if *rate == 1.5)));
+        // Out-of-range requests clamp into the menu, never through.
+        let u = s.dispatch(Action::SetSpeed { speed: 42.0 });
+        assert_eq!(u.state.video_speed, 2.0);
+        let u = s.dispatch(Action::SetSpeed { speed: f32::NAN });
+        assert_eq!(u.state.video_speed, 1.0);
+    }
+
+    #[test]
+    fn orientation_lock_toggles_and_restores_setting() {
+        let s = BrowserSession::new();
+        assert!(!s.ui_state().orientation_locked);
+        // Lock from auto + landscape content: captures "landscape".
+        let u = s.dispatch(Action::ToggleOrientationLock {
+            setting: "auto".to_string(),
+            width: 1280,
+            height: 720,
+        });
+        assert!(u.state.orientation_locked);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyOrientation { value } if value == "landscape")));
+        // Unlock restores the user's setting verbatim.
+        let u = s.dispatch(Action::ToggleOrientationLock {
+            setting: "auto".to_string(),
+            width: 1280,
+            height: 720,
+        });
+        assert!(!u.state.orientation_locked);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyOrientation { value } if value == "auto")));
+        // Explicit portrait setting locks portrait regardless of dims.
+        let u = s.dispatch(Action::ToggleOrientationLock {
+            setting: "portrait".to_string(),
+            width: 1920,
+            height: 1080,
+        });
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ApplyOrientation { value } if value == "portrait")));
     }
 
     #[test]

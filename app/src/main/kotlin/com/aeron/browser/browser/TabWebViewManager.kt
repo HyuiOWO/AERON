@@ -9,6 +9,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import com.aeron.browser.AERONApplication
 import uniffi.aeron_core.TabState
+import uniffi.aeron_core.speedOptions
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -43,6 +44,13 @@ class TabWebViewManager(private val context: android.content.Context) {
 
         // Page left fullscreen; true = Rust keeps the overlay (PiP).
         fun onPageExitedFullscreen(tabId: String): Boolean = false
+
+        // Video UX chips (v0.7.2 PR3): Rust snaps the rate / captures the
+        // lock axis; the outcomes return via applyPlaybackRate and
+        // applyOrientationSetting. Defaults keep simple fakes valid.
+        fun setVideoSpeed(speed: Float) {}
+
+        fun toggleOrientationLock(setting: String, width: Int, height: Int) {}
     }
 
     // Hosting Activity (fullscreen/PiP window ops), wired by MainActivity.
@@ -101,7 +109,12 @@ class TabWebViewManager(private val context: android.content.Context) {
             override fun onFullscreenExited(tabId: String) {
                 events?.onVideoFullscreenExited(tabId)
             }
+            override fun onFullscreenShown(container: android.widget.FrameLayout) {
+                fsVideoOverlay.attachTo(container)
+                if (cachedSpeed != 1.0f) applyPlaybackRate(cachedSpeed)
+            }
             override fun onFullscreenCleaned(tabId: String?) {
+                fsVideoOverlay.detach()
                 pipController.clearPipTabIf(tabId)
             }
         }
@@ -160,6 +173,20 @@ class TabWebViewManager(private val context: android.content.Context) {
     private val pipController: PipController = PipController(context, mainHandler, pipHost)
     private val probe: VideoProbeLoop =
         VideoProbeLoop(mainHandler, { webViews[it] }, probeHost)
+
+    // Video UX mirrors (v0.7.2 PR3): the last rate/lock Rust decided; the
+    // overlay chips render from these without a VM round-trip.
+    private var cachedSpeed: Float = 1.0f
+    private var cachedLocked: Boolean = false
+    private val fsVideoOverlay =
+        VideoUxOverlay(
+            speeds = speedOptions(),
+            onSpeedClick = { events?.setVideoSpeed(it) },
+            onLockClick = {
+                val dims = fsController.currentDims()
+                events?.toggleOrientationLock(videoOrientationSetting, dims.first, dims.second)
+            },
+        )
 
     private val webClientHost =
         object : AeronWebViewClient.Host {
@@ -335,6 +362,36 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun applyVideoOrientationSetting(setting: String) {
         videoOrientationSetting = setting
         fsController.applyOrientationSetting(setting)
+    }
+
+    // Rust playback-rate effect (v0.7.2 PR3): mirror it for the chips and
+    // push it into the fullscreen tab's <video> elements via JS.
+    fun applyPlaybackRate(rate: Float) {
+        cachedSpeed = rate
+        fsController.tabId?.let { webViews[it] }?.let { applyRateToWebView(it, rate) }
+        fsVideoOverlay.refresh(rate, cachedLocked)
+    }
+
+    // Rust orientation effect (v0.7.2 PR3): the value is either the locked
+    // axis or the user's setting again (unlock); the mirror only needs to
+    // know whether it differs from the setting.
+    fun applyOrientationSetting(value: String) {
+        cachedLocked = value != videoOrientationSetting
+        fsController.applyOrientationValue(value)
+        fsVideoOverlay.refresh(cachedSpeed, cachedLocked)
+    }
+
+    private fun applyRateToWebView(wv: WebView, rate: Float) {
+        try {
+            val js =
+                "(function(){try{var vs=document.querySelectorAll('video');" +
+                    "for(var i=0;i<vs.length;i++){vs[i].playbackRate=" +
+                    rate +
+                    ";}}catch(e){}})()"
+            wv.evaluateJavascript(js, null)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "applyPlaybackRate failed", t)
+        }
     }
     fun enterPip() = pipController.enterPip()
     fun enterPipFor(tabId: String) = pipController.enterPipFor(tabId)

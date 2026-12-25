@@ -2,7 +2,7 @@
 //! gesture level mapping — the exact functions Kotlin calls before touching
 //! PictureInPictureParams, requestedOrientation, or AudioManager.
 
-use uniffi_aeron_core::{adjust_level, orientation_for, pip_mode, should_enter_pip};
+use uniffi_aeron_core::{adjust_level, orientation_for, pip_mode, should_enter_pip, speed_options};
 
 #[test]
 fn pip_requires_fullscreen_playing_and_setting() {
@@ -60,4 +60,10 @@ fn adjust_level_clamps_and_moves() {
     assert_eq!(adjust_level(f32::NAN, 0.5), 0.5);
     assert_eq!(adjust_level(0.4, f32::INFINITY), 0.4);
     assert_eq!(adjust_level(f32::NEG_INFINITY, f32::NAN), 0.0);
+}
+
+#[test]
+fn speed_options_cover_the_menu() {
+    // Slowest first, includes the 1.0x default (v0.7.2 PR3 menu).
+    assert_eq!(speed_options(), vec![0.5, 0.75, 1.0, 1.25, 1.5, 2.0]);
 }

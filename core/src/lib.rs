@@ -808,6 +808,16 @@ pub fn orientation_for(setting: String, video_width: i32, video_height: i32) -> 
     crate::video::orientation_for(&setting, video_width, video_height)
 }
 
+/// Playback-speed menu options for the fullscreen overlay (v0.7.2 PR3).
+pub fn speed_options() -> Vec<f32> {
+    crate::video::speed_options()
+}
+
+/// Whether a URL points straight at a media file (v0.7.2 PR3).
+pub fn is_direct_media(url: String) -> bool {
+    crate::url::is_direct_media(&url)
+}
+
 /// Gesture level after a vertical swipe (v0.7.1): start + drag fraction,
 /// clamped to [0, 1].
 pub fn adjust_level(current: f32, delta_fraction: f32) -> f32 {

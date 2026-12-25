@@ -209,4 +209,9 @@
         <item quantity="one">%1$d rule</item>
         <item quantity="other">%1$d rules</item>
     </plurals>
+    <string name="video_speed">Playback speed</string>
+    <string name="video_lock_orientation">Lock orientation</string>
+    <string name="video_unlock_orientation">Unlock orientation</string>
+    <string name="open_with_app">Open with another app</string>
+    <string name="open_with_app_failed">No app can open this file</string>
 </resources>

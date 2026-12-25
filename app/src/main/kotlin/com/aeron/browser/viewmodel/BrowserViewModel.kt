@@ -70,6 +70,12 @@ class BrowserViewModel(app: Application) :
     val chromeVisible = mutableStateOf(true)
     val isReady = mutableStateOf(false)
 
+    // Video UX (v0.7.2 PR3), mirrored from Rust UiState: the playback rate
+    // the overlay speed chip shows, and whether the orientation lock is on
+    // (the lock button highlights then).
+    val videoSpeed = mutableStateOf(1.0f)
+    val orientationLocked = mutableStateOf(false)
+
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
     private val tabManager get() = getApplication<AERONApplication>().tabManager
 
@@ -151,6 +157,8 @@ class BrowserViewModel(app: Application) :
         pipTabId = "",
         pipVideoOnly = false,
         chromeVisible = true,
+        videoSpeed = 1.0f,
+        orientationLocked = false,
     )
 
     private fun syncTabs(list: List<TabState>) {
@@ -193,6 +201,8 @@ class BrowserViewModel(app: Application) :
         pipTabId.value = s.pipTabId
         pipVideoOnly.value = s.pipVideoOnly
         chromeVisible.value = s.chromeVisible
+        videoSpeed.value = s.videoSpeed
+        orientationLocked.value = s.orientationLocked
         tabManager.pipSourceTabId = s.selectedTabId
         tabGroups.clear()
         tabGroups.addAll(s.groups)
@@ -221,6 +231,8 @@ class BrowserViewModel(app: Application) :
                 }
                 is Effect.StopVideo -> tabManager.stopPipVideo(e.tabId)
                 is Effect.EndVideoOnly -> tabManager.endVideoOnlyPip(e.tabId)
+                is Effect.ApplyPlaybackRate -> tabManager.applyPlaybackRate(e.rate)
+                is Effect.ApplyOrientation -> tabManager.applyOrientationSetting(e.value)
             }
         }
     }
@@ -456,6 +468,14 @@ class BrowserViewModel(app: Application) :
         applyUpdate(u)
         return keep
     }
+
+    // Video UX buttons (v0.7.2 PR3): the overlay lacks Rust access, so it
+    // reports through these callbacks and Rust decides the snapped rate /
+    // locked axis; the resulting Apply* effects execute on the manager.
+    fun setVideoSpeed(speed: Float) = applyUpdate(session.dispatch(Action.SetSpeed(speed)))
+
+    fun toggleOrientationLock(setting: String, width: Int, height: Int) =
+        applyUpdate(session.dispatch(Action.ToggleOrientationLock(setting, width, height)))
 
     override fun onVideoFullscreenEntered(tabId: String) =
         applyUpdate(session.dispatch(Action.VideoFullscreenEntered(tabId)))
