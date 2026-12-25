@@ -735,7 +735,7 @@ class FullscreenVideoTest {
         return ref
     }
 
-    // The speed button label (only shown "×" chip while the option row is
+    // The speed button label (only shown "\u00D7" chip while the option row is
     // closed — the row hides itself as soon as an option is picked).
     private fun speedChipText(
         instrumentation: Instrumentation,
@@ -746,7 +746,7 @@ class FullscreenVideoTest {
             val all = mutableListOf<android.widget.TextView>()
             collectTextViews(activity.window.decorView, all)
             ref.set(
-                all.firstOrNull { it.isShown && it.text.toString().endsWith("×") }
+                all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") }
                     ?.text
                     ?.toString() ?: "",
             )
@@ -801,29 +801,29 @@ class FullscreenVideoTest {
                 recording.lastState?.videoFullscreen == true && manager.inFullscreen
             }
             // Normalize speed to 1.0x (manager mirrors survive across tests).
-            if (speedChipText(instrumentation, activity).get() != "1.0×") {
+            if (speedChipText(instrumentation, activity).get() != "1.0\u00D7") {
                 clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
                 awaitMain(instrumentation, "1.0x option never shown") {
-                    chipByText(instrumentation, activity, "1.0×").get() != null
+                    chipByText(instrumentation, activity, "1.0\u00D7").get() != null
                 }
-                clickChip(instrumentation, chipByText(instrumentation, activity, "1.0×").get())
+                clickChip(instrumentation, chipByText(instrumentation, activity, "1.0\u00D7").get())
                 awaitMain(instrumentation, "speed never reset to 1.0x") {
                     recording.lastState?.videoSpeed == 1.0f
                 }
             }
             // Open the option row and pick 1.5x: Rust snaps + echoes, the
             // button label repaints, the row closes.
-            assertEquals("1.0×", speedChipText(instrumentation, activity).get())
+            assertEquals("1.0\u00D7", speedChipText(instrumentation, activity).get())
             clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
             awaitMain(instrumentation, "1.5x option never shown") {
-                chipByText(instrumentation, activity, "1.5×").get() != null
+                chipByText(instrumentation, activity, "1.5\u00D7").get() != null
             }
-            clickChip(instrumentation, chipByText(instrumentation, activity, "1.5×").get())
+            clickChip(instrumentation, chipByText(instrumentation, activity, "1.5\u00D7").get())
             awaitMain(instrumentation, "speed never became 1.5x in Rust") {
                 recording.lastState?.videoSpeed == 1.5f
             }
             awaitMain(instrumentation, "speed button never repainted") {
-                speedChipText(instrumentation, activity).get() == "1.5×"
+                speedChipText(instrumentation, activity).get() == "1.5\u00D7"
             }
             // Lock: normalize to unlocked, then lock/unlock via the glyph chip.
             if (lockChipText(instrumentation, activity).get() == "🔒") {
@@ -846,9 +846,9 @@ class FullscreenVideoTest {
             // Leave the shared manager at 1.0x for the tests that follow.
             clickChip(instrumentation, speedButtonHolder(instrumentation, activity))
             awaitMain(instrumentation, "1.0x option never shown at cleanup") {
-                chipByText(instrumentation, activity, "1.0×").get() != null
+                chipByText(instrumentation, activity, "1.0\u00D7").get() != null
             }
-            clickChip(instrumentation, chipByText(instrumentation, activity, "1.0×").get())
+            clickChip(instrumentation, chipByText(instrumentation, activity, "1.0\u00D7").get())
             awaitMain(instrumentation, "speed never reset at cleanup") {
                 recording.lastState?.videoSpeed == 1.0f
             }
@@ -872,7 +872,7 @@ class FullscreenVideoTest {
         instrumentation.runOnMainSync {
             val all = mutableListOf<android.widget.TextView>()
             collectTextViews(activity.window.decorView, all)
-            ref.set(all.firstOrNull { it.isShown && it.text.toString().endsWith("×") })
+            ref.set(all.firstOrNull { it.isShown && it.text.toString().endsWith("\u00D7") })
         }
         return ref.get()
     }

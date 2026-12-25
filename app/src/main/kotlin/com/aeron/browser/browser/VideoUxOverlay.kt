@@ -120,7 +120,7 @@ class VideoUxOverlay(
 
     private fun lockGlyph(): String = if (locked) "🔒" else "🔓"
 
-    private fun formatRate(rate: Float): String = "$rate×"
+    private fun formatRate(rate: Float): String = "$rate\u00D7"
 
     private fun pill(ctx: android.content.Context, selected: Boolean): GradientDrawable {
         val density = ctx.resources.displayMetrics.density
