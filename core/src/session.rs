@@ -562,19 +562,19 @@ impl BrowserSession {
             let inner = self.lock();
             !inner.video_fullscreen_tab.is_empty() && inner.video_fullscreen_tab != id
         };
-        self.select_tab(id);
-        if exit_fs {
-            self.lock().video_fullscreen_tab.clear();
-            effects.push(Effect::ExitFullscreen);
-        }
         // Switching away from the PiP source tab ends PiP too (v0.7.2);
-        // the video keeps playing inline in its own tab.
+        // computed before select_tab moves `id`.
         let pip_elsewhere = {
             let inner = self.lock();
             inner.pip_state != PipState::Inactive &&
                 !inner.pip_tab.is_empty() &&
                 inner.pip_tab != id
         };
+        self.select_tab(id);
+        if exit_fs {
+            self.lock().video_fullscreen_tab.clear();
+            effects.push(Effect::ExitFullscreen);
+        }
         if pip_elsewhere {
             self.forget_pip(effects, false);
         }
