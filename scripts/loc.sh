@@ -55,6 +55,19 @@ KOTLIN_PLATFORM=(
   app/src/main/kotlin/com/aeron/browser/AERONApplication.kt
   app/src/main/kotlin/com/aeron/browser/DeepLinkHandler.kt
   app/src/main/kotlin/com/aeron/browser/browser/TabWebViewManager.kt
+  app/src/main/kotlin/com/aeron/browser/browser/ThumbnailCapturer.kt
+  app/src/main/kotlin/com/aeron/browser/browser/FullscreenController.kt
+  app/src/main/kotlin/com/aeron/browser/browser/PipController.kt
+  app/src/main/kotlin/com/aeron/browser/browser/PipParamsFactory.kt
+  app/src/main/kotlin/com/aeron/browser/browser/PipActionReceiver.kt
+  app/src/main/kotlin/com/aeron/browser/browser/VideoProbeLoop.kt
+  app/src/main/kotlin/com/aeron/browser/browser/VideoGestureOverlay.kt
+  app/src/main/kotlin/com/aeron/browser/browser/WebViewSettingsApplier.kt
+  app/src/main/kotlin/com/aeron/browser/browser/FindInPageController.kt
+  app/src/main/kotlin/com/aeron/browser/browser/AeronWebViewClient.kt
+  app/src/main/kotlin/com/aeron/browser/browser/AeronChromeClient.kt
+  app/src/main/kotlin/com/aeron/browser/browser/FaviconStore.kt
+  app/src/main/kotlin/com/aeron/browser/browser/VideoScripts.kt
   app/src/main/kotlin/com/aeron/browser/browser/DownloadUtil.kt
   app/src/main/kotlin/com/aeron/browser/browser/DownloadCoordinator.kt
   app/src/main/kotlin/com/aeron/browser/browser/WebViewExtras.kt

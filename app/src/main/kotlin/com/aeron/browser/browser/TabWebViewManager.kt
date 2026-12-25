@@ -14,10 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 // Owns one WebView per tab (Rust TabState metadata), created lazily and
 // kept alive so each tab preserves history/scroll. Facade since v0.7.2
-// PR2: subsystems live in cohesive controllers in this package
-// (ThumbnailCapturer, FullscreenController, PipController, probe loop,
-// gesture overlay, settings applier, find, both clients, favicon store);
-// this class owns the maps + WebView creation and delegates. API same.
+// PR2: subsystems live in cohesive controllers in this package; this
+// class owns the maps + WebView creation and delegates. API unchanged.
 class TabWebViewManager(private val context: android.content.Context) {
     // Callbacks used to push WebView events back into the UI state.
     interface BrowserEvents {
@@ -29,23 +27,16 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onError(tabId: String)
         fun onPageScrolled(tabId: String, y: Int)
 
-        // A fresh preview file landed for [tabId] (background capture done).
+        // Thumbnail ready / renderer gone / popup blocked (v0.6.2-v0.6.3).
         fun onThumbnailReady(tabId: String)
-
-        // The renderer for [tabId] died; the UI should recreate its WebView.
         fun onRenderProcessGone(tabId: String)
-
-        // A non-gesture window.open was blocked as a popup (v0.6.3 PR2).
         fun onPopupBlocked(tabId: String, url: String)
 
-        // Find in page (v0.7.0): platform search finished; Rust keeps counts.
+        // Find (v0.7.0) / fullscreen (v0.7.1) / PiP (v0.7.2): Rust keeps
+        // the counts + state machines; defaults keep simple fakes valid.
         fun onFindResult(tabId: String, current: Int, total: Int) {}
-
-        // Video fullscreen (v0.7.1): custom view appeared/gone for [tabId].
         fun onVideoFullscreenEntered(tabId: String) {}
         fun onVideoFullscreenExited(tabId: String) {}
-
-        // PiP (v0.7.2): platform lifecycle reports; Rust owns the machine.
         fun onPipEntering(tabId: String, videoOnly: Boolean) {}
         fun onPipEntered() {}
         fun onPipExited(reason: String) {}
@@ -54,8 +45,7 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onPageExitedFullscreen(tabId: String): Boolean = false
     }
 
-    // Hosting Activity for window/decor operations (fullscreen, PiP),
-    // wired by MainActivity; null before first creation / after destroy.
+    // Hosting Activity (fullscreen/PiP window ops), wired by MainActivity.
     @Volatile var activityRef: Activity? = null
 
     // Video settings (v0.7.1 PR2) from Rust-backed storage (VM-pushed).
@@ -67,12 +57,10 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     @Volatile var videoOrientationSetting: String = "auto"
 
-    // The tab Home should consider for inline-video PiP (set by the VM on
-    // every UiState apply).
+    // Tab Home considers for inline-video PiP (VM-fed on each UiState).
     @Volatile var pipSourceTabId: String = ""
 
-    // Set by the ViewModel: (tabId, thumbKey) of the foreground tab, captured
-    // when the app backgrounds (see pauseAll). Null before VM init.
+    // VM-set: foreground (tabId, thumbKey) captured on background (pauseAll).
     var foregroundThumb: (() -> Pair<String, String>?)? = null
 
     @Volatile var events: BrowserEvents? = null
@@ -190,8 +178,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             override fun videoLoadingView(): View? = fsController.videoLoadingView()
         }
 
-    // Keep the probe loop aimed at the fullscreen tab, else the armed
-    // inline tab; stop it when neither exists (the old dynamic target).
+    // Aim the probe at the fullscreen tab, else the armed inline tab.
     private fun syncProbeTarget() {
         val target = fsController.tabId ?: inlineProbeTabId
         if (target == null) {
@@ -361,8 +348,7 @@ class TabWebViewManager(private val context: android.content.Context) {
     fun handlePipAction(action: String) = pipController.handlePipAction(action)
     private fun createWebView(tab: TabState): WebView {
         val wv = WebView(context)
-        // Explicit MATCH_PARENT: without it the WebView can measure at
-        // the wrong size under the Compose AndroidView host.
+        // Explicit MATCH_PARENT (else it can measure wrong under Compose).
         wv.layoutParams =
             ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -382,8 +368,7 @@ class TabWebViewManager(private val context: android.content.Context) {
             mediaPlaybackRequiresUserGesture = !allowAutoplay
             saveFormData = false
             setSupportMultipleWindows(true)
-            // Allow HTTPS pages to load mixed insecure content only in
-            // compatibility mode (warns, but does not silently upgrade).
+            // Mixed content: compatibility mode only (never silent upgrade).
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             // Keep the system UA for maximum site compatibility.
         }
