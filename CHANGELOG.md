@@ -3,6 +3,70 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [0.7.2] — 2026-12-25 — PiP nâng cao, mở từ app khác, tính năng web (4 PR + phát hành)
+
+### PR 1 — PiP hai chế độ (toàn màn hình + video inline)
+- **Rust quyết định chế độ:** `video::pip_mode(fullscreen, playing, setting)`
+  → `fullscreen` (HTML5 fullscreen đang mở) / `video_only` (video inline
+  đang phát) / `none`. Máy trạng thái mới `PipState` (Inactive/Entering/
+  Active) + `UiState.pip_state/pip_tab_id/pip_video_only/chrome_visible`;
+  `Action::PipEntering/PipEntered/PipExited/PageExitedFullscreen` với
+  các effect `KeepFullscreenView/StopVideo/EndVideoOnly`. Trang rời
+  fullscreen lúc PiP đang vào thì giữ lớp phủ fullscreen cho PiP; đóng
+  PiP (X) thì `StopVideo` dừng video của tab nguồn.
+- **Video-only bằng JS:** không có fullscreen thì Kotlin phóng `<video>`
+  đang phát lớn nhất chiếm toàn cửa sổ (lưu phần tử gốc vào
+  `data-aeron-orig`, khôi phục nguyên trạng khi kết thúc, kể cả lỗi).
+  Nút Play/Pause trên cửa sổ PiP (`RemoteAction`) điều khiển qua lại
+  đúng tab nguồn; vào PiP chỉ khi đang phát thật (probe JS sẵn có).
+
+### PR 2 — Mở từ app khác (deep-link) + tách TabWebViewManager
+- **Deep-link hai chiều, cả nóng:** `ACTION_VIEW` (data URL) và
+  `ACTION_SEND` text/plain (URL hoặc cụm tìm kiếm) — lúc mở app lẫn khi
+  app đang chạy — đều đi qua `DeepLinkHandler` (StateFlow) rồi
+  `Action::OpenExternalUrl` ở Rust (cùng đường với Navigate: chuẩn hoá
+  URL, quyết định desktop/search, `LoadUrl`).
+- **Refactor khung quản lý:** `TabWebViewManager` (hơn 2000 dòng) tách
+  thành các controller đồng bộ trong cùng package (`FullscreenController`,
+  `PipController` + `PipParamsFactory`/`PipActionReceiver`, probe, cử chỉ,
+  settings, client, thumbnail, favicon...); facade còn ~400 dòng giữ
+  nguyên API công khai. Đây là thay đổi kỹ thuật thuần túy, không đổi
+  hành vi (đã kiểm chứng bằng toàn bộ smoke test).
+
+### PR 3 — Tốc độ phát, khoá hướng, mở bằng app khác
+- **Tốc độ phát 0.5×–2×:** menu tốc độ (`0.5/0.75/1/1.25/1.5/2`) là hằng
+  số Rust; `Action::SetSpeed` snap về mục gần nhất rồi phát
+  `ApplyPlaybackRate` để Kotlin áp `playbackRate` qua JS lên mọi
+  `<video>` (vào fullscreen lần sau vẫn giữ tốc độ đã chọn).
+- **Khoá hướng trên lớp phủ:** nút khoá ở Rust `ToggleOrientationLock`
+  chụp trục hiệu lực từ cài đặt + kích thước video (auto + video dọc khoá
+  theo trục của nội dung); mở khoá khôi phục cài đặt của người dùng.
+- **"Mở bằng ứng dụng khác":** mục menu chỉ hiện khi URL trỏ thẳng tới
+  tệp media (`url::is_direct_media` ở Rust: đuôi `.mp4/.webm/.mkv/.mp3/
+  .m3u8/...`, không tính query), mở bằng ACTION_VIEW của hệ thống.
+
+### PR 4 — Tính năng web: tải tệp lên, hộp thoại JS, kéo-để-tải-lại, quyền theo trang, in/PDF
+- **Tải tệp lên:** `onShowFileChooser` mở picker hệ thống (đúng loại
+  chấp nhận, hỗ trợ nhiều tệp), kết quả về qua `onActivityResult`; một
+  callback treo tại một thời điểm (picker mới/đóng tab huỷ cái cũ).
+- **Hộp thoại JavaScript:** `alert/confirm/prompt` hiện trên Activity
+  (kèm ô nhập cho prompt, đúng một câu trả lời cho `JsResult`).
+- **Quyền theo trang (mặc định HỎI):** module Rust `permissions`
+  (`origin_of` chuẩn hoá origin; kho quyết định `origin|tài nguyên|
+  quyết định` cho camera/microphone/location, mặc định `ask`). Đã lưu
+  thì trả lời lặng lẽ (một `deny` đã lưu chặn cả yêu cầu, không hỏi lại);
+  chưa có thì hiện hộp thoại cho phép/chặn kèm "ghi nhớ lựa chọn".
+  Nguyên tắc cũ "không bao giờ tự cấp quyền" được giữ nguyên.
+- **Kéo xuống để tải lại** trang (`SwipeRefreshLayout` quanh WebView) và
+  **In / Lưu PDF** qua khung in hệ thống từ menu trang.
+
+### Số liệu
+- **LOC** (`scripts/loc.sh`): Rust src 4422, Kotlin logic 969, platform
+  3229, UI 3849; tỉ lệ Rust/logic 4.56 ≥ 3.0 (ngân sách CI đạt). Chuỗi ký
+  tự giao diện: 218 khóa mỗi ngôn ngữ EN/VI.
+- **Chưa kiểm chứng trên máy thật** cho toàn bộ 0.7.2 — xem danh sách
+  thử máy thật trong `TODO.md`.
+
 ## [0.7.1] — 2026-12-24 — Nâng cấp trải nghiệm xem video (2 PR + phát hành)
 
 ### PR 1 — Toàn màn hình và xoay ngang

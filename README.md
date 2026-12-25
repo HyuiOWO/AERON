@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.7.1** (the Latest release). Most logic has moved to Rust and CI
+> Status: **version 0.7.2** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -95,10 +95,19 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   bars, display-cutout support, screen stays on, sensor-landscape (portrait
   videos are never forced sideways), and Back exits fullscreen first.
   **Picture-in-picture** when you leave the app while a fullscreen video
-  plays (the gate is decided in Rust), an **autoplay toggle**, and
-  fullscreen **touch gestures** (left-half swipe = brightness, right-half
-  swipe = volume, double-tap sides = ∓10s seek; all optional in
-  Settings → Video, where the fullscreen orientation lock also lives).
+  plays, and for inline videos too — the largest playing `<video>` fills
+  the PiP window (the mode choice is decided in Rust). An **autoplay
+  toggle**, fullscreen **touch gestures** (left-half swipe = brightness,
+  right-half swipe = volume, double-tap sides = ∓10s seek), on-screen
+  **playback-speed** chips (0.5×–2×, snapped to the menu in Rust) and an
+  **orientation-lock** button (all optional in Settings → Video).
+- **Open from other apps & web features**: links and shared text from
+  other apps land in the selected tab (cold or warm start); direct media
+  links can be handed to another app from the menu. File uploads,
+  JavaScript dialogs, pull-to-refresh, printing / save-as-PDF via the
+  system print framework, and **per-site camera/microphone/location
+  permissions** (default: ask; decisions remembered per origin, parsed
+  in Rust).
 - History: browse, search (works for Vietnamese without diacritics), delete.
   Bookmarks: add, rename, search.
 - JSON backup and restore; bookmark import from Chrome's HTML export.
@@ -214,6 +223,6 @@ interception API, so they cannot be blocked with the current approach. Details i
 [`AGENTS.md`](AGENTS.md).
 
 Video notes: background playback (keeping audio going with the screen off)
-is **not** in 0.7.1 — it is planned for the next release. In-stream video ads
+is **not** in 0.7.2 — it is planned for a later release. In-stream video ads
 (e.g. YouTube) cannot be blocked, because media requests do not pass through
 WebView's interception API.
