@@ -131,11 +131,7 @@ class VideoUxOverlay(
         }
     }
 
-    private fun chip(
-        ctx: android.content.Context,
-        label: String,
-        density: Float,
-    ): TextView {
+    private fun chip(ctx: android.content.Context, label: String, density: Float): TextView {
         val tv = TextView(ctx)
         tv.text = label
         tv.textSize = 15f

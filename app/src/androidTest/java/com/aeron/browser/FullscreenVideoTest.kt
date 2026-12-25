@@ -737,10 +737,7 @@ class FullscreenVideoTest {
 
     // The speed button label (only shown "\u00D7" chip while the option row is
     // closed — the row hides itself as soon as an option is picked).
-    private fun speedChipText(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicReference<String> {
+    private fun speedChipText(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
         val ref = AtomicReference("")
         instrumentation.runOnMainSync {
             val all = mutableListOf<android.widget.TextView>()
@@ -754,10 +751,7 @@ class FullscreenVideoTest {
         return ref
     }
 
-    private fun lockChip(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicReference<View?> {
+    private fun lockChip(instrumentation: Instrumentation, activity: Activity): AtomicReference<View?> {
         val ref = AtomicReference<View?>(null)
         instrumentation.runOnMainSync {
             val all = mutableListOf<android.widget.TextView>()
@@ -864,10 +858,7 @@ class FullscreenVideoTest {
     }
 
     // The speed button itself = the shown x chip (row closed at rest).
-    private fun speedButtonHolder(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): View? {
+    private fun speedButtonHolder(instrumentation: Instrumentation, activity: Activity): View? {
         val ref = AtomicReference<View?>(null)
         instrumentation.runOnMainSync {
             val all = mutableListOf<android.widget.TextView>()
@@ -877,10 +868,7 @@ class FullscreenVideoTest {
         return ref.get()
     }
 
-    private fun lockChipText(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicReference<String> {
+    private fun lockChipText(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
         val ref = AtomicReference("")
         instrumentation.runOnMainSync {
             val txt = (lockChipRef(activity) as? android.widget.TextView)?.text?.toString()
