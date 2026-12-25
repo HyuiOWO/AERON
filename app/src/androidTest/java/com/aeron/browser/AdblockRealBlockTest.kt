@@ -266,10 +266,22 @@ class AdblockRealBlockTest {
                 }
             }
             latch2.await(5, TimeUnit.SECONDS)
+            // TEMP-DIAGNOSTIC (v0.7.2 PR2): distinguish engine-state loss
+            // from a live-path divergence. Strip before merge.
+            val reprobe =
+                AdblockManager.shouldBlock(
+                    "http://127.0.0.1:${server.port}/ads/banner.gif",
+                    url,
+                    "image",
+                )
             assertTrue(
                 "no request was blocked (total=${AdblockManager.blockedCount()} " +
                     "inspected=${AdblockManager.engineStats().inspected} " +
-                    "wvUrl=${wvUrl.get()} d1=$d1 d2=$d2 style=${styleTxt.get()})",
+                    "wvUrl=${wvUrl.get()} d1=$d1 d2=$d2 style=${styleTxt.get()} " +
+                    // TEMP-DIAGNOSTIC
+                    "reprobe=$reprobe customEnabled=${AdblockManager.listEnabled("custom")} " +
+                    "preset=${app.storage.getSetting("filter_preset")} " +
+                    "src=${AdblockManager.engineSource} en=${AdblockManager.adblockEnabled})",
                 blocked > 0,
             )
             assertTrue(".ad-banner not hidden, display=$d1", d1.contains("none"))
