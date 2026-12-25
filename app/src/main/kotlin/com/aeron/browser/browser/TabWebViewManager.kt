@@ -2,12 +2,12 @@ package com.aeron.browser.browser
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
-import android.webkit.JsResult
-import android.webkit.ValueCallback
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JsResult
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView

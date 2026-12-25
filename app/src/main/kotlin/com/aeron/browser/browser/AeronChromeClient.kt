@@ -1,9 +1,9 @@
 package com.aeron.browser.browser
 
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Message
 import android.view.View
-import android.net.Uri
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -43,21 +43,11 @@ class AeronChromeClient(
 
         // File chooser (v0.7.2 PR4): the facade launches the system picker
         // and answers the callback from MainActivity.onActivityResult.
-        fun onShowFileChooser(
-            callback: ValueCallback<Array<Uri>>,
-            acceptTypes: Array<String>,
-            allowMultiple: Boolean,
-        )
+        fun onShowFileChooser(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>, allowMultiple: Boolean)
 
         // JS dialogs (v0.7.2 PR4): alert/confirm/prompt rendered by the
         // facade on the hosting Activity; the answer goes to [result].
-        fun showJsDialog(
-            webView: WebView,
-            kind: String,
-            message: String,
-            defaultValue: String?,
-            result: JsResult,
-        )
+        fun showJsDialog(webView: WebView, kind: String, message: String, defaultValue: String?, result: JsResult)
 
         // Per-site permissions (v0.7.2 PR4): decisions come from the
         // Rust-parsed store behind the VM; "ask" prompts via answer.
@@ -198,23 +188,13 @@ class AeronChromeClient(
 
     // JavaScript dialogs (v0.7.2 PR4): rendered by the facade on the
     // hosting Activity; true = the JsResult is answered asynchronously.
-    override fun onJsAlert(
-        view: WebView,
-        url: String?,
-        message: String?,
-        result: JsResult?,
-    ): Boolean {
+    override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult?): Boolean {
         val r = result ?: return false
         host.showJsDialog(view, "alert", message ?: "", null, r)
         return true
     }
 
-    override fun onJsConfirm(
-        view: WebView,
-        url: String?,
-        message: String?,
-        result: JsResult?,
-    ): Boolean {
+    override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult?): Boolean {
         val r = result ?: return false
         host.showJsDialog(view, "confirm", message ?: "", null, r)
         return true

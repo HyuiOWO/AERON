@@ -34,10 +34,8 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @RunWith(AndroidJUnit4::class)
 class WebFeaturesTest {
-    private class PermissionEvents(
-        var decisionValue: String = "ask",
-        var promptAnswer: Boolean = true,
-    ) : TabWebViewManager.BrowserEvents {
+    private class PermissionEvents(var decisionValue: String = "ask", var promptAnswer: Boolean = true) :
+        TabWebViewManager.BrowserEvents {
         @Volatile var promptCount = 0
 
         @Volatile var lastOrigin: String? = null
@@ -66,11 +64,7 @@ class WebFeaturesTest {
 
         override fun permissionDecision(origin: String, resource: String): String = decisionValue
 
-        override fun onPermissionPrompt(
-            origin: String,
-            resources: List<String>,
-            answer: (Boolean, Boolean) -> Unit,
-        ) {
+        override fun onPermissionPrompt(origin: String, resources: List<String>, answer: (Boolean, Boolean) -> Unit) {
             promptCount++
             lastOrigin = origin
             lastResources = resources
@@ -78,10 +72,8 @@ class WebFeaturesTest {
         }
     }
 
-    private class FakePermissionRequest(
-        private val originUri: Uri,
-        private val resArray: Array<String>,
-    ) : PermissionRequest() {
+    private class FakePermissionRequest(private val originUri: Uri, private val resArray: Array<String>) :
+        PermissionRequest() {
         @Volatile var granted: Array<String>? = null
 
         @Volatile var denied = false
@@ -118,11 +110,7 @@ class WebFeaturesTest {
         override fun isCaptureEnabled(): Boolean = false
     }
 
-    private fun awaitMain(
-        instrumentation: Instrumentation,
-        description: String,
-        cond: () -> Boolean,
-    ) {
+    private fun awaitMain(instrumentation: Instrumentation, description: String, cond: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline) {
             val ok = AtomicBoolean(false)

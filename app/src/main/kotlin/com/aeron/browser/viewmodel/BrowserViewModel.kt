@@ -491,18 +491,13 @@ class BrowserViewModel(app: Application) :
 
     // Per-site permissions (v0.7.2 PR4): decisions read the Rust-parsed
     // serialized store; a prompt supersedes (denies) any pending one.
-    override fun permissionDecision(origin: String, resource: String): String =
-        permissionDecision(
-            storage.getSetting(SITE_PERMISSIONS_KEY) ?: "",
-            origin,
-            resource,
-        )
+    override fun permissionDecision(origin: String, resource: String): String = permissionDecision(
+        storage.getSetting(SITE_PERMISSIONS_KEY) ?: "",
+        origin,
+        resource,
+    )
 
-    override fun onPermissionPrompt(
-        origin: String,
-        resources: List<String>,
-        answer: (Boolean, Boolean) -> Unit,
-    ) {
+    override fun onPermissionPrompt(origin: String, resources: List<String>, answer: (Boolean, Boolean) -> Unit) {
         permissionAnswer?.invoke(false, false)
         permissionAnswer = { granted, remember ->
             if (remember) {

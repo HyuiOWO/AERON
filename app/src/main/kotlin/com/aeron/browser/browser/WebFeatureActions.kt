@@ -15,18 +15,11 @@ internal const val FILE_CHOOSER_REQUEST = 4211
 // plumbing, JS alert/confirm/prompt dialogs on the hosting Activity, and
 // system-framework printing. Pure platform execution — permission
 // decisions live in Rust behind the VM (see BrowserEvents).
-class WebFeatureActions(
-    private val activity: () -> Activity?,
-) {
+class WebFeatureActions(private val activity: () -> Activity?) {
     // At most one picker pending; a new one cancels the previous callback.
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
-
-    fun handleFileChooser(
-        callback: ValueCallback<Array<Uri>>,
-        acceptTypes: Array<String>,
-        allowMultiple: Boolean,
-    ) {
+    fun handleFileChooser(callback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>, allowMultiple: Boolean) {
         cancelPending()
         pendingFileCallback = callback
         val act = activity()
@@ -82,13 +75,7 @@ class WebFeatureActions(
     // alert/confirm/prompt on the hosting Activity (framework dialog: the
     // WebView runs on the main thread, so no posting is needed). Exactly
     // one JsResult answer wins; later dismiss/cancel noise is dropped.
-    fun showJsDialog(
-        webView: WebView,
-        kind: String,
-        message: String,
-        defaultValue: String?,
-        result: JsResult,
-    ) {
+    fun showJsDialog(webView: WebView, kind: String, message: String, defaultValue: String?, result: JsResult) {
         val act = activity()
         if (act == null) {
             runCatching { result.cancel() }
