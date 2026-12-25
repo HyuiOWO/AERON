@@ -105,7 +105,9 @@ class WebFeaturesTest {
     private class FakeChooserParams : WebChromeClient.FileChooserParams() {
         override fun getAcceptTypes(): Array<String> = arrayOf("*/*")
 
-        override fun getMode(): Int = FileChooserParams.MODE_OPEN
+        override fun getMode(): Int = WebChromeClient.FileChooserParams.MODE_OPEN
+
+        override fun getTitle(): CharSequence? = null
 
         override fun isCaptureEnabled(): Boolean = false
     }
