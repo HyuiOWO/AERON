@@ -90,7 +90,7 @@ private const val VIDEO_ONLY_PIP_JS =
         "var st=document.createElement('style');st.id='aeron-pip-style';" +
         "st.textContent='html,body{background:#000!important;margin:0!important;" +
         "padding:0!important}body *{visibility:hidden}" +
-        "video[data-aeron-pip="1"]{visibility:visible!important;position:fixed!important;" +
+        "video[data-aeron-pip='1']{visibility:visible!important;position:fixed!important;" +
         "left:0!important;top:0!important;width:100vw!important;height:100vh!important;" +
         "object-fit:contain!important;background:#000!important;z-index:2147483647!important}';" +
         "(document.head||document.documentElement).appendChild(st);return 'ok';" +
