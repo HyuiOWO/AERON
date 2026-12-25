@@ -61,6 +61,13 @@ class BrowserViewModel(app: Application) :
     // Video fullscreen (v0.7.1), mirrored from Rust UiState.
     val videoFullscreen = mutableStateOf(false)
     val videoFullscreenTab = mutableStateOf("")
+
+    // Picture-in-picture (v0.7.2), mirrored from Rust UiState. chromeVisible
+    // is false in fullscreen and PiP; Compose renders no chrome then.
+    val pipState = mutableStateOf(PipState.INACTIVE)
+    val pipTabId = mutableStateOf("")
+    val pipVideoOnly = mutableStateOf(false)
+    val chromeVisible = mutableStateOf(true)
     val isReady = mutableStateOf(false)
 
     val currentTab: TabState? get() = tabs.firstOrNull { it.id == currentTabId.value }
@@ -89,6 +96,8 @@ class BrowserViewModel(app: Application) :
                 findCurrent.value = uiState.value.findCurrent
                 findTotal.value = uiState.value.findTotal
                 desktopMode.value = uiState.value.desktopMode
+                chromeVisible.value = uiState.value.chromeVisible
+                tabManager.pipSourceTabId = currentTabId.value
                 tabManager.setDesktopMode(currentTabId.value, uiState.value.desktopMode)
                 // Video settings (v0.7.1 PR2) from Rust-backed storage; the
                 // defaults here mirror StorageViewModel's exactly.
@@ -138,6 +147,10 @@ class BrowserViewModel(app: Application) :
         desktopMode = session.desktopMode(),
         videoFullscreen = false,
         videoFullscreenTab = "",
+        pipState = PipState.INACTIVE,
+        pipTabId = "",
+        pipVideoOnly = false,
+        chromeVisible = true,
     )
 
     private fun syncTabs(list: List<TabState>) {
@@ -176,6 +189,11 @@ class BrowserViewModel(app: Application) :
         desktopMode.value = s.desktopMode
         videoFullscreen.value = s.videoFullscreen
         videoFullscreenTab.value = s.videoFullscreenTab
+        pipState.value = s.pipState
+        pipTabId.value = s.pipTabId
+        pipVideoOnly.value = s.pipVideoOnly
+        chromeVisible.value = s.chromeVisible
+        tabManager.pipSourceTabId = s.selectedTabId
         tabGroups.clear()
         tabGroups.addAll(s.groups)
         tabSections.clear()
@@ -197,6 +215,12 @@ class BrowserViewModel(app: Application) :
                 is Effect.ClearFind -> tabManager.clearFind(currentTabId.value)
                 is Effect.ApplyDesktopMode -> tabManager.setDesktopMode(currentTabId.value, e.enabled)
                 is Effect.ExitFullscreen -> tabManager.exitFullscreen()
+                is Effect.KeepFullscreenView -> {
+                    // Rust says the fullscreen overlay survives into PiP;
+                    // Kotlin deliberately does nothing here (v0.7.2 fix).
+                }
+                is Effect.StopVideo -> tabManager.stopPipVideo(e.tabId)
+                is Effect.EndVideoOnly -> tabManager.endVideoOnlyPip(e.tabId)
             }
         }
     }
@@ -407,7 +431,23 @@ class BrowserViewModel(app: Application) :
     fun exitFullscreen() = tabManager.exitFullscreen()
 
     // PiP menu entry (v0.7.1 PR2): the manager asks Rust before entering.
-    fun enterPip() = tabManager.enterPip()
+    fun enterPip() = tabManager.enterPipFor(currentTabId.value)
+
+    // Picture-in-picture lifecycle (v0.7.2): pure forwards; Rust owns the
+    // state machine and tells the manager whether to keep the overlay.
+    override fun onPipEntering(tabId: String, videoOnly: Boolean) =
+        applyUpdate(session.dispatch(Action.PipEntering(tabId, videoOnly)))
+
+    override fun onPipEntered() = applyUpdate(session.dispatch(Action.PipEntered))
+
+    override fun onPipExited(reason: String) = applyUpdate(session.dispatch(Action.PipExited(reason)))
+
+    override fun onPageExitedFullscreen(tabId: String): Boolean {
+        val u = session.dispatch(Action.PageExitedFullscreen)
+        val keep = u.effects.any { it is Effect.KeepFullscreenView }
+        applyUpdate(u)
+        return keep
+    }
 
     override fun onVideoFullscreenEntered(tabId: String) =
         applyUpdate(session.dispatch(Action.VideoFullscreenEntered(tabId)))

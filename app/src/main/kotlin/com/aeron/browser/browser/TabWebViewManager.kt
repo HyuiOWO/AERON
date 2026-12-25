@@ -1,10 +1,17 @@
 package com.aeron.browser.browser
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.*
 import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.util.Rational
 import android.view.MotionEvent
@@ -22,10 +29,12 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.aeron.browser.AERONApplication
+import com.aeron.browser.R
 import uniffi.aeron_core.TabState
 import java.io.*
 import java.io.ByteArrayInputStream
@@ -41,17 +50,59 @@ import kotlin.math.roundToInt
 private const val ERR_ABORTED = -3
 private const val ERR_USER_CANCELLED = -2
 
-// Probes the first <video> on the page while fullscreen: returns
-// 'playing|videoWidth|videoHeight' ('' when there is no video). Runs on the
-// WebView's JS engine; the result arrives on the main thread and feeds the
-// Rust orientation/PiP decisions (v0.7.1 PR2).
+// Picks the page's main <video>: the largest currently playing one, else
+// the largest overall (inline players, PiP fallback and controls all use
+// the same choice, v0.7.2). A JS expression, JS-evaluated (no <video> ->
+// null).
+private const val PICK_VIDEO_JS =
+    "(function(){var vs=document.querySelectorAll('video');" +
+        "var best=null,barea=-1,pbest=null,parea=-1;" +
+        "for(var i=0;i<vs.length;i++){var v=vs[i];" +
+        "var a=(v.videoWidth||0)*(v.videoHeight||0);" +
+        "if(a>barea){barea=a;best=v;}" +
+        "if(!v.paused&&!v.ended&&a>parea){parea=a;pbest=v;}}" +
+        "return pbest||best;})()"
+
+// Probes the main <video> while fullscreen or inline-pip-armed: returns
+// 'playing|videoWidth|videoHeight' ('' when there is no video).
 private const val VIDEO_PROBE_JS =
-    "(function(){try{var v=document.querySelector('video');if(!v)return '';" +
+    "(function(){try{var v=" + PICK_VIDEO_JS + ";if(!v)return '';" +
         "return (!v.paused&&!v.ended)+'|'+v.videoWidth+'|'+v.videoHeight;}catch(e){return '';}})()"
 
-// Pause the first <video> (PiP dismissed / activity stopped in PiP).
+// Pause every <video> on the page (PiP closed).
 private const val PAUSE_VIDEO_JS =
-    "(function(){try{var v=document.querySelector('video');if(v){v.pause();}}catch(e){}})()"
+    "(function(){try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}})()"
+
+// Toggle the main <video>; returns 'playing' | 'paused' | '' (no video).
+private const val TOGGLE_VIDEO_JS =
+    "(function(){try{var v=" + PICK_VIDEO_JS + ";if(!v)return '';" +
+        "if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){});}else{v.pause();}" +
+        "return v.paused?'paused':'playing';}catch(e){return '';}})()"
+
+// Video-only PiP presentation (v0.7.2 fallback): the main <video> fills the
+// viewport over a black page; the element's previous inline style is kept
+// in data-aeron-orig so exit can restore it exactly.
+private const val VIDEO_ONLY_PIP_JS =
+    "(function(){try{var v=" + PICK_VIDEO_JS + ";if(!v)return 'none';" +
+        "if(document.getElementById('aeron-pip-style'))return 'ok';" +
+        "v.dataset.aeronOrig=v.style.cssText;" +
+        "v.setAttribute('data-aeron-pip','1');" +
+        "var st=document.createElement('style');st.id='aeron-pip-style';" +
+        "st.textContent='html,body{background:#000!important;margin:0!important;" +
+        "padding:0!important}body *{visibility:hidden}" +
+        "video[data-aeron-pip=\"1\"]{visibility:visible!important;position:fixed!important;" +
+        "left:0!important;top:0!important;width:100vw!important;height:100vh!important;" +
+        "object-fit:contain!important;background:#000!important;z-index:2147483647!important}';" +
+        "(document.head||document.documentElement).appendChild(st);return 'ok';" +
+        "}catch(e){return 'err';}})()"
+
+// Undo VIDEO_ONLY_PIP_JS: drop the style sheet, restore inline styles.
+private const val VIDEO_ONLY_RESTORE_JS =
+    "(function(){try{" +
+        "var st=document.getElementById('aeron-pip-style');if(st)st.remove();" +
+        "var vs=document.querySelectorAll('video[data-aeron-pip]');" +
+        "vs.forEach(function(v){if(v.dataset.aeronOrig!==undefined){v.style.cssText=v.dataset.aeronOrig;}" +
+        "v.removeAttribute('data-aeron-pip');});}catch(e){}})()"
 
 // While fullscreen, re-probe the player every 2s for PiP/orientation state.
 private const val PROBE_INTERVAL_MS = 2_000L
@@ -95,6 +146,20 @@ class TabWebViewManager(private val context: android.content.Context) {
         fun onVideoFullscreenEntered(tabId: String) {}
 
         fun onVideoFullscreenExited(tabId: String) {}
+
+        // Picture-in-picture (v0.7.2): platform lifecycle reports. Rust
+        // owns the state machine; the manager only mirrors it locally for
+        // enter/pause gating.
+        fun onPipEntering(tabId: String, videoOnly: Boolean) {}
+
+        fun onPipEntered() {}
+
+        fun onPipExited(reason: String) {}
+
+        // The page asked to leave HTML5 fullscreen (onHideCustomView).
+        // Returns true when Rust says the overlay must survive (PiP is
+        // entering/active); the manager then skips its teardown.
+        fun onPageExitedFullscreen(tabId: String): Boolean = false
     }
 
     // Hosting Activity for window/decor operations (fullscreen, PiP),
@@ -130,6 +195,28 @@ class TabWebViewManager(private val context: android.content.Context) {
     private var probeAnswered: Boolean = false
     private var pipTabId: String? = null
     private var indicatorView: TextView? = null
+
+    // Picture-in-picture mirrors (v0.7.2): Rust owns the truth; these
+    // main-thread copies gate calls that cannot round-trip (pauseAll
+    // skip, double-enter guard). 0 = inactive, 1 = entering, 2 = active.
+    private var pipPhase: Int = 0
+    private var pipVideoOnlyTab: String? = null
+    private var pendingPipExpand: Boolean = false
+    private var pipReceiver: PipActionReceiver? = null
+
+    // The tab Home should consider for inline-video PiP (set by the VM on
+    // every UiState apply) and the inline probe loop's target.
+    @Volatile var pipSourceTabId: String = ""
+    private var inlineProbeTabId: String? = null
+
+    /** Whether the PiP window is currently showing (Android reports). */
+    val inPip: Boolean get() = pipPhase == 2
+
+    /** Whether a PiP entry is in flight (Entering dispatched). */
+    val pipEntering: Boolean get() = pipPhase == 1
+
+    /** Whether the JS video-only PiP presentation is armed/applied. */
+    val pipVideoOnlyActive: Boolean get() = pipVideoOnlyTab != null
     private var indicatorHide: Runnable? = null
 
     private val webViews = ConcurrentHashMap<String, WebView>()
@@ -183,6 +270,13 @@ class TabWebViewManager(private val context: android.content.Context) {
                 mainHandler.post { exitFullscreen() }
             }
         }
+        if (pipVideoOnlyTab == tabId) {
+            endVideoOnlyPip(tabId)
+            if (pipTabId == tabId) pipTabId = null
+            if (pipPhase == 1) pipPhase = 0
+        }
+        if (inlineProbeTabId == tabId) inlineProbeTabId = null
+        if (pipSourceTabId == tabId) pipSourceTabId = ""
         pendingCaptures.remove(tabId)?.let { mainHandler.removeCallbacks(it) }
         val dead = webViews.remove(tabId)
         cosmeticInjector.detach(tabId)
@@ -606,9 +700,15 @@ class TabWebViewManager(private val context: android.content.Context) {
     /** Pause every WebView (Activity moved to the background). */
     fun pauseAll() {
         // A tab streaming into PiP keeps playing: WebView.onPause would
-        // freeze it inside the floating window (v0.7.1 PR2). The source is
-        // marked before onPause is dispatched, so this skip is reliable.
-        val pipSource = pipTabId
+        // freeze it inside the floating window (v0.7.1 PR2, kept in
+        // v0.7.2). The source is marked at PipEntering, which precedes
+        // both the platform enter call and Activity.onPause.
+        val pipSource =
+            if (pipPhase != 0) {
+                pipTabId ?: pipVideoOnlyTab ?: fsTabId
+            } else {
+                null
+            }
         if (pipSource == null) {
             foregroundThumb?.invoke()?.let { (id, key) ->
                 pendingCaptures.remove(id)?.let { mainHandler.removeCallbacks(it) }
@@ -895,18 +995,30 @@ class TabWebViewManager(private val context: android.content.Context) {
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         if (!probeAnswered) {
             probeAnswered = true
-            // Correct the entry-default orientation with the real dims.
-            act.requestedOrientation =
-                orientationConstantFor(
-                    videoOrientationSetting,
-                    parsed.width,
-                    parsed.height,
-                )
+            // Correct the entry-default orientation with the real dims
+            // (fullscreen only; inline probes must not rotate the app).
+            if (fsView != null) {
+                act.requestedOrientation =
+                    orientationConstantFor(
+                        videoOrientationSetting,
+                        parsed.width,
+                        parsed.height,
+                    )
+            }
             if (isSPlus) updatePipAutoEnter(act)
         } else if (changed && isSPlus) {
             updatePipAutoEnter(act)
         }
+        if (changed && inPip) {
+            // Aspect + play/pause RemoteAction icon follow the real
+            // player state while the PiP window is up.
+            refreshPipParams()
+        }
     }
+
+    // Tab the probe loop currently watches: the fullscreen tab, else the
+    // inline tab armed for a PiP entry attempt (v0.7.2).
+    private fun probeTargetTab(): String? = fsTabId ?: inlineProbeTabId
 
     private fun startVideoProbe(tabId: String) {
         videoPlaying = false
@@ -928,12 +1040,12 @@ class TabWebViewManager(private val context: android.content.Context) {
         object : Runnable {
             override fun run() {
                 try {
-                    val tabId = fsTabId
+                    val tabId = probeTargetTab()
                     val wv = tabId?.let { webViews[it] }
-                    if (tabId == null || fsView == null || wv == null) return
+                    if (tabId == null || wv == null) return
                     wv.evaluateJavascript(VIDEO_PROBE_JS) { result ->
                         try {
-                            if (fsView != null) onProbeResult(result)
+                            if (probeTargetTab() != null) onProbeResult(result)
                         } catch (t: Throwable) {
                             android.util.Log.e(
                                 "TabWebViewManager",
@@ -949,43 +1061,239 @@ class TabWebViewManager(private val context: android.content.Context) {
             }
         }
 
-    /** Enter PiP if the Rust gate allows it for the current state. */
-    fun enterPip() {
-        try {
-            val act = activityRef ?: return
-            val allowed =
-                uniffi.aeron_core.shouldEnterPip(
-                    inFullscreen,
-                    videoPlaying,
-                    pipEnabled,
-                )
-            if (!allowed) return
-            act.enterPictureInPictureMode(buildPipParams(autoEnter = false))
-            pipTabId = fsTabId
-        } catch (t: Throwable) {
-            android.util.Log.e("TabWebViewManager", "enterPip failed", t)
-        }
-    }
-
-    /** Home / recents while watching: auto-enter PiP when Rust allows. */
-    fun onUserLeaveHint() = enterPip()
-
-    /** PiP visibility report from the Activity (marks the source tab). */
-    fun onPipModeChanged(inPip: Boolean) {
-        if (inPip) pipTabId = fsTabId
+    /** Rust PiP flavour for the cached probe state (v0.7.2). */
+    private fun pipModeNow(fullscreen: Boolean): String = try {
+        uniffi.aeron_core.pipMode(fullscreen, videoPlaying, pipEnabled)
+    } catch (t: Throwable) {
+        android.util.Log.e("TabWebViewManager", "pipMode failed", t)
+        "none"
     }
 
     /**
-     * Activity stopped (PiP dismissed via its close affordance stops the
-     * Activity): end the source video. Expand-from-PiP resumes instead of
-     * stopping, so playback correctly continues there.
+     * Enter PiP from fullscreen if the Rust gate allows it (v0.7.1 path,
+     * kept): synchronous, uses the probe-cached playing state.
+     */
+    fun enterPip() {
+        val tabId = fsTabId ?: return
+        if (pipModeNow(true) == "none") return
+        beginPip(tabId, videoOnly = false)
+        tryEnterPip(tabId)
+    }
+
+    /**
+     * Enter PiP for [tabId] (v0.7.2): fullscreen keeps the custom view;
+     * an inline playing video goes through the JS video-only fallback
+     * after a fresh probe.
+     */
+    fun enterPipFor(tabId: String) {
+        try {
+            if (tabId.isEmpty() || pipPhase != 0) return
+            if (fsView != null) {
+                enterPip()
+            } else {
+                enterPipInline(tabId)
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "enterPipFor failed", t)
+        }
+    }
+
+    private fun enterPipInline(tabId: String) {
+        // Fresh probe first (the cached state may be stale), then apply
+        // the video-only presentation, then enter. All JS callbacks land
+        // on the main thread, so the platform enter call stays legal.
+        inlineProbeTabId = tabId
+        probeAnswered = false
+        val wv = webViews[tabId] ?: return
+        wv.evaluateJavascript(VIDEO_PROBE_JS) { result ->
+            try {
+                onProbeResult(result)
+                if (pipModeNow(false) != "none") {
+                    applyVideoOnly(tabId) {
+                        beginPip(tabId, videoOnly = true)
+                        tryEnterPip(tabId)
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "inline PiP probe failed", t)
+            }
+        }
+        // Keep probing so RemoteAction state/aspect stay fresh in PiP.
+        mainHandler.removeCallbacks(videoProbeRunnable)
+        mainHandler.postDelayed(videoProbeRunnable, PROBE_INTERVAL_MS)
+    }
+
+    /**
+     * Apply the JS video-only presentation to [tabId]'s page and, once it
+     * landed, run [onApplied]. Public so integration tests can drive the
+     * fallback without a real PiP window (v0.7.2).
+     */
+    fun beginVideoOnlyPip(tabId: String) {
+        try {
+            if (tabId.isEmpty() || pipPhase != 0) return
+            inlineProbeTabId = tabId
+            applyVideoOnly(tabId) { beginPip(tabId, videoOnly = true) }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "beginVideoOnlyPip failed", t)
+        }
+    }
+
+    private fun applyVideoOnly(tabId: String, onApplied: () -> Unit) {
+        val wv = webViews[tabId] ?: return
+        wv.evaluateJavascript(VIDEO_ONLY_PIP_JS) { result ->
+            try {
+                val clean = result?.trim()?.trim('"') ?: ""
+                if (clean == "ok") {
+                    pipVideoOnlyTab = tabId
+                    onApplied()
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "video-only JS failed", t)
+            }
+        }
+    }
+
+    /** Rust-side PipEntering + local mirrors + RemoteAction receiver. */
+    private fun beginPip(tabId: String, videoOnly: Boolean) {
+        if (pipPhase != 0) return
+        pipPhase = 1
+        pipTabId = tabId
+        if (videoOnly) pipVideoOnlyTab = tabId
+        events?.onPipEntering(tabId, videoOnly)
+        registerPipReceiver()
+    }
+
+    private fun tryEnterPip(tabId: String) {
+        try {
+            val act = activityRef ?: run {
+                unwindPipEnter(tabId)
+                return
+            }
+            val entered = act.enterPictureInPictureMode(buildPipParams(autoEnter = false))
+            if (!entered) unwindPipEnter(tabId)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "enterPictureInPictureMode failed", t)
+            unwindPipEnter(tabId)
+            return
+        }
+    }
+
+    // The platform refused/refused-to-start PiP: unwind Entering quietly
+    // (Rust forgets the phase and restores any video-only presentation).
+    private fun unwindPipEnter(tabId: String) {
+        try {
+            val wasVideoOnly = pipVideoOnlyTab == tabId
+            pipPhase = 0
+            pipTabId = null
+            pipVideoOnlyTab = null
+            inlineProbeTabId = null
+            unregisterPipReceiver()
+            val ev = events
+            if (ev != null) {
+                ev.onPipExited("failed")
+            } else if (wasVideoOnly) {
+                endVideoOnlyPip(tabId)
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "unwindPipEnter failed", t)
+        }
+    }
+
+    /** Home / recents while watching: enter PiP when Rust allows. */
+    fun onUserLeaveHint() {
+        try {
+            if (pipPhase != 0) return
+            val tabId = fsTabId ?: pipSourceTabId.ifEmpty { null } ?: return
+            enterPipFor(tabId)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "onUserLeaveHint failed", t)
+        }
+    }
+
+    /**
+     * PiP visibility report from the Activity. true settles Entering ->
+     * Active (dispatching PipEntered defensively for auto-enter races).
+     * false only RECORDS the exit: expand and close look identical here,
+     * so the settle waits for the Activity to prove which one it is
+     * (onStart = expanded, onStop = closed).
+     */
+    fun onPipModeChanged(inPipNow: Boolean) {
+        try {
+            if (inPipNow) {
+                pendingPipExpand = false
+                if (pipPhase == 0) {
+                    val tab =
+                        fsTabId ?: pipTabId ?: pipVideoOnlyTab ?: pipSourceTabId.ifEmpty { null }
+                    if (tab != null) beginPip(tab, videoOnly = fsView == null)
+                }
+                pipPhase = 2
+                registerPipReceiver()
+                events?.onPipEntered()
+            } else if (pipPhase != 0) {
+                pendingPipExpand = true
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "onPipModeChanged failed", t)
+        }
+    }
+
+    /** Activity (re)started: a PiP exit that led here was an expand. */
+    fun onActivityStart() {
+        try {
+            if (pendingPipExpand) settlePipExited("expanded")
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "onActivityStart failed", t)
+        }
+    }
+
+    // Settle a finished PiP phase in Rust and locally. Effects from the
+    // dispatch (EndVideoOnly / ExitFullscreen / StopVideo) run through
+    // the VM; without events (bare tests) the unwind happens locally.
+    private fun settlePipExited(reason: String) {
+        val tab = pipTabId ?: pipVideoOnlyTab ?: fsTabId
+        val wasVideoOnly = pipVideoOnlyTab != null
+        pendingPipExpand = false
+        pipPhase = 0
+        pipTabId = null
+        pipVideoOnlyTab = null
+        inlineProbeTabId = null
+        unregisterPipReceiver()
+        val ev = events
+        if (ev != null) {
+            ev.onPipExited(reason)
+        } else {
+            if (wasVideoOnly && tab != null) endVideoOnlyPip(tab)
+            if (reason == "closed" && tab != null) stopVideo(tab)
+        }
+    }
+
+    /**
+     * Activity stopped. PiP dismissed via its close affordance stops the
+     * Activity without a restart: that is the "closed" settle (the Rust
+     * StopVideo effect pauses the video). A plain background stop with
+     * no PiP phase does nothing here (pauseAll already ran).
      */
     fun onActivityStop() {
         try {
-            pipTabId?.let { stopVideo(it) }
-            pipTabId = null
+            if (pipPhase != 0) settlePipExited("closed")
         } catch (t: Throwable) {
             android.util.Log.e("TabWebViewManager", "onActivityStop failed", t)
+        }
+    }
+
+    /** PiP closed (Rust effect): pause that tab's video for good. */
+    fun stopPipVideo(tabId: String) {
+        if (tabId.isNotEmpty()) stopVideo(tabId)
+    }
+
+    /** Undo the JS video-only presentation for [tabId] (Rust effect). */
+    fun endVideoOnlyPip(tabId: String) {
+        try {
+            if (tabId.isEmpty()) return
+            webViews[tabId]?.evaluateJavascript(VIDEO_ONLY_RESTORE_JS, null)
+            if (pipVideoOnlyTab == tabId) pipVideoOnlyTab = null
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "endVideoOnlyPip failed", t)
         }
     }
 
@@ -998,14 +1306,153 @@ class TabWebViewManager(private val context: android.content.Context) {
         runCatching { webViews[tabId]?.onPause() }
     }
 
+    // --- PiP RemoteActions (v0.7.2): broadcast to our own receiver. ---
+
+    private fun registerPipReceiver() {
+        try {
+            if (pipReceiver != null) return
+            val receiver = PipActionReceiver()
+            val filter =
+                IntentFilter().apply {
+                    addAction(PipActionReceiver.ACTION_TOGGLE)
+                    addAction(PipActionReceiver.ACTION_SEEK_BACK)
+                    addAction(PipActionReceiver.ACTION_SEEK_FORWARD)
+                }
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            pipReceiver = receiver
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "registerPipReceiver failed", t)
+        }
+    }
+
+    private fun unregisterPipReceiver() {
+        try {
+            val receiver = pipReceiver ?: return
+            pipReceiver = null
+            context.unregisterReceiver(receiver)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "unregisterPipReceiver failed", t)
+        }
+    }
+
+    /** RemoteAction taps land here (main thread): JS player control. */
+    fun handlePipAction(action: String) {
+        mainHandler.post {
+            try {
+                val tabId = pipTabId ?: pipVideoOnlyTab ?: fsTabId ?: return@post
+                val wv = webViews[tabId] ?: return@post
+                when (action) {
+                    PipActionReceiver.ACTION_TOGGLE ->
+                        wv.evaluateJavascript(TOGGLE_VIDEO_JS) { result ->
+                            try {
+                                val clean = result?.trim()?.trim('"')
+                                if (clean == "playing" || clean == "paused") {
+                                    videoPlaying = clean == "playing"
+                                    refreshPipParams()
+                                }
+                            } catch (t: Throwable) {
+                                android.util.Log.e(
+                                    "TabWebViewManager",
+                                    "pip toggle result failed",
+                                    t,
+                                )
+                            }
+                        }
+                    PipActionReceiver.ACTION_SEEK_BACK -> seekVideoBy(-10, tabId)
+                    PipActionReceiver.ACTION_SEEK_FORWARD -> seekVideoBy(10, tabId)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "handlePipAction failed", t)
+            }
+        }
+    }
+
+    private fun refreshPipParams() {
+        try {
+            activityRef?.setPictureInPictureParams(buildPipParams(autoEnter = false))
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "refreshPipParams failed", t)
+        }
+    }
+
+    private fun pipActionIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, PipActionReceiver::class.java).apply { this.action = action }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun pipRemoteActions(): MutableList<RemoteAction> {
+        val actions = mutableListOf<RemoteAction>()
+        val playTitle =
+            context.getString(if (videoPlaying) R.string.pip_pause else R.string.pip_play)
+        actions.add(
+            RemoteAction(
+                Icon.createWithResource(
+                    context,
+                    if (videoPlaying) {
+                        android.R.drawable.ic_media_pause
+                    } else {
+                        android.R.drawable.ic_media_play
+                    },
+                ),
+                playTitle,
+                playTitle,
+                pipActionIntent(PipActionReceiver.ACTION_TOGGLE, 1),
+            ),
+        )
+        val backTitle = context.getString(R.string.pip_seek_back_10)
+        actions.add(
+            RemoteAction(
+                Icon.createWithResource(context, android.R.drawable.ic_media_rew),
+                backTitle,
+                backTitle,
+                pipActionIntent(PipActionReceiver.ACTION_SEEK_BACK, 2),
+            ),
+        )
+        val fwdTitle = context.getString(R.string.pip_seek_forward_10)
+        actions.add(
+            RemoteAction(
+                Icon.createWithResource(context, android.R.drawable.ic_media_ff),
+                fwdTitle,
+                fwdTitle,
+                pipActionIntent(PipActionReceiver.ACTION_SEEK_FORWARD, 3),
+            ),
+        )
+        return actions
+    }
+
     private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder()
         builder.setAspectRatio(pipAspectRatio())
+        // Animation starts from the actual video surface (v0.7.2).
+        pipSourceRect()?.let { builder.setSourceRectHint(it) }
+        builder.setActions(pipRemoteActions())
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(autoEnter)
             builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()
+    }
+
+    private fun pipSourceRect(): Rect? {
+        return try {
+            val view = fsView ?: pipVideoOnlyTab?.let { webViews[it] } ?: return null
+            val rect = Rect()
+            view.getGlobalVisibleRect(rect)
+            if (rect.isEmpty) null else rect
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "pipSourceRect failed", t)
+            null
+        }
     }
 
     // PiP aspect must stay inside the platform bounds [0.418410, 2.390000].
@@ -1023,12 +1470,10 @@ class TabWebViewManager(private val context: android.content.Context) {
 
     private fun updatePipAutoEnter(act: Activity) {
         try {
-            val enable =
-                uniffi.aeron_core.shouldEnterPip(
-                    inFullscreen,
-                    videoPlaying,
-                    pipEnabled,
-                )
+            // Auto-enter stays a fullscreen-custom-view feature: the
+            // inline fallback needs JS applied before the window shrinks,
+            // which the leave-time probe path handles instead (v0.7.2).
+            val enable = inFullscreen && pipModeNow(true) != "none"
             act.setPictureInPictureParams(buildPipParams(autoEnter = enable))
         } catch (t: Throwable) {
             android.util.Log.e("TabWebViewManager", "updatePipAutoEnter failed", t)
@@ -1081,11 +1526,15 @@ class TabWebViewManager(private val context: android.content.Context) {
     }
 
     private fun seekVideoBy(deltaSeconds: Int) {
+        seekVideoBy(deltaSeconds, fsTabId ?: pipTabId ?: pipVideoOnlyTab)
+    }
+
+    private fun seekVideoBy(deltaSeconds: Int, tabId: String?) {
         try {
-            val tabId = fsTabId ?: return
+            if (tabId == null) return
             val delta = if (deltaSeconds >= 0) "+$deltaSeconds" else "$deltaSeconds"
             val js =
-                "(function(){try{var v=document.querySelector('video');" +
+                "(function(){try{var v=" + PICK_VIDEO_JS + ";" +
                     "if(v){v.currentTime=Math.max(0,v.currentTime" + delta +
                     ");}}catch(e){}})()"
             webViews[tabId]?.evaluateJavascript(js, null)
@@ -1573,11 +2022,41 @@ class TabWebViewManager(private val context: android.content.Context) {
         }
 
         override fun onHideCustomView() {
-            this@TabWebViewManager.cleanupFullscreen()
+            // v0.7.2 PiP fix: the page leaves fullscreen when the window
+            // shrinks into PiP. Rust decides whether the overlay must
+            // survive (PiP entering/active); only then is cleanup skipped.
+            val tab = this@TabWebViewManager.fsTabId
+            val keep =
+                tab != null &&
+                    this@TabWebViewManager.events?.onPageExitedFullscreen(tab) == true
+            if (!keep) this@TabWebViewManager.cleanupFullscreen()
         }
 
         override fun getDefaultVideoPoster(): Bitmap = transparentPoster()
 
         override fun getVideoLoadingProgressView(): View? = videoLoadingView()
+    }
+}
+
+/**
+ * Receives PiP RemoteAction taps (play/pause, seek ±10s, v0.7.2).
+ * Registered dynamically (RECEIVER_NOT_EXPORTED) by TabWebViewManager for
+ * the PiP phase only; forwards to the manager on the main thread.
+ */
+class PipActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        try {
+            val action = intent.action ?: return
+            val app = context.applicationContext as? AERONApplication ?: return
+            app.tabManager.handlePipAction(action)
+        } catch (t: Throwable) {
+            android.util.Log.e("PipActionReceiver", "onReceive failed", t)
+        }
+    }
+
+    companion object {
+        const val ACTION_TOGGLE = "com.aeron.browser.pip.TOGGLE"
+        const val ACTION_SEEK_BACK = "com.aeron.browser.pip.SEEK_BACK"
+        const val ACTION_SEEK_FORWARD = "com.aeron.browser.pip.SEEK_FORWARD"
     }
 }

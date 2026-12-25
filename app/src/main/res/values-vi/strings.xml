@@ -193,6 +193,12 @@
     <string name="allow_autoplay_desc">Khi tắt (mặc định), media chỉ phát sau khi chạm. Khi bật, trang có thể tự phát video kèm âm thanh — kể cả ở tab ẩn danh.</string>
     <string name="picture_in_picture">Hình trong hình</string>
     <string name="picture_in_picture_desc">Khi video toàn màn hình đang phát, rời ứng dụng (Home / gần đây) sẽ thu video thành cửa sổ PiP nổi.</string>
+    <string name="video_pip_system_settings">Cài đặt Hình trong hình của hệ thống</string>
+    <string name="video_pip_system_settings_desc">Nếu Hình trong hình không mở (thường gặp trên Xiaomi/MIUI), hãy cho phép cửa sổ pop-up cho AERON trong cài đặt hệ thống.</string>
+    <string name="pip_play">Phát</string>
+    <string name="pip_pause">Tạm dừng</string>
+    <string name="pip_seek_back_10">Lùi 10 giây</string>
+    <string name="pip_seek_forward_10">Tiến 10 giây</string>
     <string name="fullscreen_gestures">Cử chỉ toàn màn hình</string>
     <string name="fullscreen_gestures_desc">Khi xem video toàn màn hình: vuốt nửa trái chỉnh độ sáng, nửa phải chỉnh âm lượng; chạm đúp hai bên để tua −10 giây / +10 giây. Chạm đơn vẫn chuyển cho trình phát.</string>
     <string name="video_orientation">Hướng toàn màn hình</string>

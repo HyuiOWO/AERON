@@ -193,6 +193,12 @@
     <string name="allow_autoplay_desc">When off (default), media starts only after a tap. When on, pages may start videos with sound on their own — including in incognito tabs.</string>
     <string name="picture_in_picture">Picture-in-picture</string>
     <string name="picture_in_picture_desc">While a fullscreen video plays, leaving the app (Home / recents) shrinks it into a floating PiP window.</string>
+    <string name="video_pip_system_settings">System picture-in-picture settings</string>
+    <string name="video_pip_system_settings_desc">If PiP never opens (common on Xiaomi/MIUI), allow pop-up windows for AERON in the system settings.</string>
+    <string name="pip_play">Play</string>
+    <string name="pip_pause">Pause</string>
+    <string name="pip_seek_back_10">Back 10 seconds</string>
+    <string name="pip_seek_forward_10">Forward 10 seconds</string>
     <string name="fullscreen_gestures">Fullscreen gestures</string>
     <string name="fullscreen_gestures_desc">In fullscreen video: swipe on the left half for brightness, right half for volume; double-tap the sides to seek −10s / +10s. Single taps still go to the player.</string>
     <string name="video_orientation">Fullscreen orientation</string>

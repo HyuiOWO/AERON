@@ -31,6 +31,17 @@ use crate::storage::Storage;
 // `include_scaffolding!` from the `enum BackAction` declaration in
 // `aeron_core.udl`; do NOT also `#[derive(uniffi::Enum)]` here or the two
 // implementations conflict (E0119).
+/// Picture-in-picture lifecycle (v0.7.2), mirrored in the UDL `PipState`
+/// enum. `Entering` is set synchronously with the platform enter call so
+/// the page leaving fullscreen mid-transition can be told apart from a
+/// plain fullscreen exit (which must tear the overlay down).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PipState {
+    Inactive,
+    Entering,
+    Active,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackAction {
     ExitFullscreen,
@@ -204,6 +215,14 @@ struct SessionInner {
     // the platform view; this marker drives Back priority and the
     // forced-exit paths (tab switch/close, renderer death).
     video_fullscreen_tab: String,
+    // Picture-in-picture (v0.7.2): lifecycle + source tab + flavour.
+    // `pip_page_exited_fs` remembers that the page left HTML5 fullscreen
+    // while PiP was entering/active (overlay kept artificially); the
+    // expanded-exit path uses it to tear the kept overlay down.
+    pip_state: PipState,
+    pip_tab: String,
+    pip_video_only: bool,
+    pip_page_exited_fs: bool,
 }
 
 /// Max tabs kept for one-shot restore (`RestoreClosedTab`).
@@ -367,6 +386,10 @@ impl Default for SessionInner {
             desktop_sites: Vec::new(),
             desktop_loaded: false,
             video_fullscreen_tab: String::new(),
+            pip_state: PipState::Inactive,
+            pip_tab: String::new(),
+            pip_video_only: false,
+            pip_page_exited_fs: false,
         }
     }
 }
@@ -478,6 +501,42 @@ impl BrowserSession {
             inner.video_fullscreen_tab.clear();
             effects.push(Effect::ExitFullscreen);
         }
+        drop(inner);
+        // A fullscreen teardown also ends any PiP sourced from a video
+        // (its window can no longer present anything meaningful).
+        self.forget_pip(effects, true);
+    }
+
+    /// Reset PiP to Inactive, queueing the platform unwind: end the JS
+    /// video-only presentation, tear down an artificially kept overlay,
+    /// and (on close) stop the source video. No-op when already inactive.
+    fn forget_pip(&self, effects: &mut Vec<Effect>, stop_video: bool) {
+        let (tab, video_only, page_exited) = {
+            let mut inner = self.lock();
+            if inner.pip_state == PipState::Inactive {
+                return;
+            }
+            let tab = std::mem::take(&mut inner.pip_tab);
+            let video_only = inner.pip_video_only;
+            let page_exited = inner.pip_page_exited_fs;
+            inner.pip_state = PipState::Inactive;
+            inner.pip_video_only = false;
+            inner.pip_page_exited_fs = false;
+            (tab, video_only, page_exited)
+        };
+        if page_exited {
+            let mut inner = self.lock();
+            if !inner.video_fullscreen_tab.is_empty() {
+                inner.video_fullscreen_tab.clear();
+                effects.push(Effect::ExitFullscreen);
+            }
+        }
+        if video_only && !tab.is_empty() {
+            effects.push(Effect::EndVideoOnly { tab_id: tab.clone() });
+        }
+        if stop_video && !tab.is_empty() {
+            effects.push(Effect::StopVideo { tab_id: tab });
+        }
     }
 
     /// Shared tab-switch path (v0.7.0 PR3): capture the outgoing tab's
@@ -503,10 +562,21 @@ impl BrowserSession {
             let inner = self.lock();
             !inner.video_fullscreen_tab.is_empty() && inner.video_fullscreen_tab != id
         };
+        // Switching away from the PiP source tab ends PiP too (v0.7.2);
+        // computed before select_tab moves `id`.
+        let pip_elsewhere = {
+            let inner = self.lock();
+            inner.pip_state != PipState::Inactive &&
+                !inner.pip_tab.is_empty() &&
+                inner.pip_tab != id
+        };
         self.select_tab(id);
         if exit_fs {
             self.lock().video_fullscreen_tab.clear();
             effects.push(Effect::ExitFullscreen);
+        }
+        if pip_elsewhere {
+            self.forget_pip(effects, false);
         }
         reset_find(&mut self.lock());
         effects.push(Effect::ApplyDesktopMode {
@@ -892,6 +962,9 @@ impl BrowserSession {
     /// exit video fullscreen → collapse an expanded address bar → go back on
     /// a real page → go Home → minimise the app (v0.7.1).
     pub fn decide_back_action(&self, address_bar_expanded: bool) -> BackAction {
+        if self.lock().pip_state != PipState::Inactive {
+            return BackAction::ExitFullscreen;
+        }
         if !self.lock().video_fullscreen_tab.is_empty() {
             return BackAction::ExitFullscreen;
         }
@@ -1122,6 +1195,11 @@ impl BrowserSession {
             desktop_mode: selected_is_desktop(&inner),
             video_fullscreen: !inner.video_fullscreen_tab.is_empty(),
             video_fullscreen_tab: inner.video_fullscreen_tab.clone(),
+            pip_state: inner.pip_state,
+            pip_tab_id: inner.pip_tab.clone(),
+            pip_video_only: inner.pip_video_only,
+            chrome_visible: inner.video_fullscreen_tab.is_empty() &&
+                inner.pip_state == PipState::Inactive,
         };
         drop(inner);
         state
@@ -1182,8 +1260,12 @@ impl BrowserSession {
             }
             Action::CloseTab { id } => {
                 let was_fs = self.lock().video_fullscreen_tab == id;
+                let was_pip = {
+                    let inner = self.lock();
+                    inner.pip_state != PipState::Inactive && inner.pip_tab == id
+                };
                 self.close_tab(id);
-                if was_fs {
+                if was_fs || was_pip {
                     self.exit_fullscreen_effect(&mut effects);
                 }
             }
@@ -1312,9 +1394,16 @@ impl BrowserSession {
                     inner.video_fullscreen_tab.clear();
                     exit_fs = true;
                 }
+                let pip_hit = inner.pip_state != PipState::Inactive && inner.pip_tab == id;
                 drop(inner);
                 if exit_fs {
                     effects.push(Effect::ExitFullscreen);
+                }
+                if pip_hit {
+                    if !exit_fs {
+                        effects.push(Effect::ExitFullscreen);
+                    }
+                    self.forget_pip(&mut effects, true);
                 }
             }
             Action::ClearLoadError => {
@@ -1326,7 +1415,10 @@ impl BrowserSession {
             Action::CloseOthers { id } => {
                 let fs_elsewhere = {
                     let inner = self.lock();
-                    !inner.video_fullscreen_tab.is_empty() && inner.video_fullscreen_tab != id
+                    (!inner.video_fullscreen_tab.is_empty() && inner.video_fullscreen_tab != id) ||
+                        (inner.pip_state != PipState::Inactive &&
+                            !inner.pip_tab.is_empty() &&
+                            inner.pip_tab != id)
                 };
                 self.close_others(id);
                 if fs_elsewhere {
@@ -1334,7 +1426,11 @@ impl BrowserSession {
                 }
             }
             Action::CloseAll => {
-                let had_fs = !self.lock().video_fullscreen_tab.is_empty();
+                let had_fs = {
+                    let inner = self.lock();
+                    !inner.video_fullscreen_tab.is_empty() ||
+                        inner.pip_state != PipState::Inactive
+                };
                 self.close_all_tabs();
                 if had_fs {
                     self.exit_fullscreen_effect(&mut effects);
@@ -1447,10 +1543,56 @@ impl BrowserSession {
                 }
             }
             Action::VideoFullscreenEntered { tab_id } => {
-                self.lock().video_fullscreen_tab = tab_id;
+                let mut inner = self.lock();
+                inner.video_fullscreen_tab = tab_id;
+                inner.pip_page_exited_fs = false;
             }
             Action::VideoFullscreenExited => {
-                self.lock().video_fullscreen_tab.clear();
+                let mut inner = self.lock();
+                inner.video_fullscreen_tab.clear();
+                inner.pip_page_exited_fs = false;
+            }
+            Action::PipEntering { tab_id, video_only } => {
+                let mut inner = self.lock();
+                if inner.pip_state == PipState::Inactive {
+                    inner.pip_state = PipState::Entering;
+                    inner.pip_tab = tab_id;
+                    inner.pip_video_only = video_only;
+                    inner.pip_page_exited_fs = false;
+                }
+            }
+            Action::PipEntered => {
+                let mut inner = self.lock();
+                if inner.pip_state == PipState::Inactive {
+                    // Defensive: the platform accepted PiP without our
+                    // Entering report (auto-enter race); attribute it to
+                    // the selected tab so teardown stays coherent.
+                    inner.pip_tab = selected_id(&inner);
+                }
+                inner.pip_state = PipState::Active;
+            }
+            Action::PipExited { reason } => {
+                // "closed" stops the source video so nothing keeps playing
+                // invisibly; "expanded"/"failed" unwind without pausing.
+                self.forget_pip(&mut effects, reason == "closed");
+            }
+            Action::PageExitedFullscreen => {
+                let keep = {
+                    let mut inner = self.lock();
+                    if inner.pip_state != PipState::Inactive {
+                        // The v0.7.2 PiP bug: the page leaves fullscreen
+                        // because the window shrank. Keep the overlay so
+                        // the PiP window shows only the video.
+                        inner.pip_page_exited_fs = true;
+                        true
+                    } else {
+                        inner.video_fullscreen_tab.clear();
+                        false
+                    }
+                };
+                if keep {
+                    effects.push(Effect::KeepFullscreenView);
+                }
             }
             Action::NextTab => {
                 if let Some(id) = self.adjacent_tab_id(true) {
@@ -1576,6 +1718,11 @@ pub enum Action {
     // the forced-exit paths stay in Rust. ---
     VideoFullscreenEntered { tab_id: String },
     VideoFullscreenExited,
+    // --- Picture-in-picture (v0.7.2): platform lifecycle reports. ---
+    PipEntering { tab_id: String, video_only: bool },
+    PipEntered,
+    PipExited { reason: String },
+    PageExitedFullscreen,
 }
 
 /// One-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -1601,6 +1748,13 @@ pub enum Effect {
     // --- Video fullscreen (v0.7.1): tear down the platform fullscreen
     // overlay (tab switched/closed or renderer gone while fullscreen). ---
     ExitFullscreen,
+    // --- Picture-in-picture (v0.7.2) ---
+    // Page left fullscreen while PiP is entering/active: keep the overlay.
+    KeepFullscreenView,
+    // PiP closed (or its tab closed/died): pause that tab's video.
+    StopVideo { tab_id: String },
+    // Undo the JS video-only presentation for that tab.
+    EndVideoOnly { tab_id: String },
 }
 
 /// Renderable state returned by `dispatch`. Kotlin draws this and holds no
@@ -1638,6 +1792,12 @@ pub struct UiState {
     // which tab it is ("" when none). Compose hides chrome while true.
     pub video_fullscreen: bool,
     pub video_fullscreen_tab: String,
+    // Picture-in-picture (v0.7.2): lifecycle + source tab + flavour, and
+    // the derived chrome visibility (hidden in fullscreen and in PiP).
+    pub pip_state: PipState,
+    pub pip_tab_id: String,
+    pub pip_video_only: bool,
+    pub chrome_visible: bool,
 }
 
 /// The result of `dispatch`: the new [`UiState`] plus the [`Effect`]s to run.
@@ -1742,6 +1902,138 @@ mod tests {
         let u = s.dispatch(Action::RenderGone { id: first.clone() });
         assert!(has_exit(&u), "render-gone must exit fullscreen");
         assert!(!u.state.video_fullscreen);
+    }
+
+    #[test]
+    fn pip_entering_page_exit_keeps_overlay_until_active() {
+        // The v0.7.2 PiP bug chain: Entering -> the page leaves fullscreen
+        // (window shrank) -> the overlay must be KEPT, chrome hidden both
+        // while Entering and Active, and only an expanded exit unwinds.
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::Navigate {
+            input: "https://m.example.com/watch".to_string(),
+            engine_id: "google".to_string(),
+        });
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: id.clone() });
+        let u = s.dispatch(Action::PipEntering { tab_id: id.clone(), video_only: false });
+        assert_eq!(u.state.pip_state, PipState::Entering);
+        assert_eq!(u.state.pip_tab_id, id);
+        assert!(!u.state.pip_video_only);
+        assert!(!u.state.chrome_visible, "chrome hides from Entering on");
+        // Page exits fullscreen mid-transition: keep the overlay.
+        let u = s.dispatch(Action::PageExitedFullscreen);
+        assert!(
+            u.effects.iter().any(|e| matches!(e, Effect::KeepFullscreenView)),
+            "pip phase must keep the fullscreen view"
+        );
+        assert!(u.state.video_fullscreen, "overlay marker survives");
+        let u = s.dispatch(Action::PipEntered);
+        assert_eq!(u.state.pip_state, PipState::Active);
+        assert!(!u.state.chrome_visible);
+        // Still active: another page-exit report keeps it too.
+        let u = s.dispatch(Action::PageExitedFullscreen);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::KeepFullscreenView)));
+        // Expand: PiP inactive, kept overlay torn down, chrome back.
+        let u = s.dispatch(Action::PipExited { reason: "expanded".to_string() });
+        assert_eq!(u.state.pip_state, PipState::Inactive);
+        assert!(u.state.pip_tab_id.is_empty());
+        assert!(u.state.chrome_visible);
+        assert!(!u.state.video_fullscreen, "kept overlay marker cleared");
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::ExitFullscreen)));
+        assert!(
+            !u.effects.iter().any(|e| matches!(e, Effect::StopVideo { .. })),
+            "expand must not pause the video"
+        );
+    }
+
+    #[test]
+    fn pip_closed_stops_video_and_failed_unwinds_quietly() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::Navigate {
+            input: "https://m.example.com/watch".to_string(),
+            engine_id: "google".to_string(),
+        });
+        // Video-only fallback flavour: closing PiP ends the presentation
+        // and stops the video so nothing plays invisibly.
+        s.dispatch(Action::PipEntering { tab_id: id.clone(), video_only: true });
+        s.dispatch(Action::PipEntered);
+        let u = s.dispatch(Action::PipExited { reason: "closed".to_string() });
+        assert_eq!(u.state.pip_state, PipState::Inactive);
+        assert!(u.state.chrome_visible);
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::EndVideoOnly { tab_id } if tab_id.as_str() == id.as_str())));
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::StopVideo { tab_id } if tab_id.as_str() == id.as_str())));
+        // Platform refused the entry: unwind with no stop.
+        s.dispatch(Action::PipEntering { tab_id: id.clone(), video_only: true });
+        let u = s.dispatch(Action::PipExited { reason: "failed".to_string() });
+        assert_eq!(u.state.pip_state, PipState::Inactive);
+        assert!(!u.effects.iter().any(|e| matches!(e, Effect::StopVideo { .. })));
+        assert!(u.effects.iter().any(|e| matches!(e, Effect::EndVideoOnly { .. })));
+        // PipExited while already inactive is a harmless no-op.
+        let u = s.dispatch(Action::PipExited { reason: "closed".to_string() });
+        assert!(u.effects.is_empty());
+    }
+
+    #[test]
+    fn page_exited_fullscreen_without_pip_clears_marker() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        s.dispatch(Action::VideoFullscreenEntered { tab_id: id.clone() });
+        let u = s.dispatch(Action::PageExitedFullscreen);
+        assert!(!u.state.video_fullscreen);
+        assert!(
+            !u.effects.iter().any(|e| matches!(e, Effect::KeepFullscreenView)),
+            "no PiP phase: nothing to keep"
+        );
+        assert!(u.state.chrome_visible);
+    }
+
+    #[test]
+    fn pip_source_tab_close_switch_and_render_gone_reset_pip() {
+        let s = BrowserSession::new();
+        s.dispatch(Action::Navigate {
+            input: "https://m.example.com/watch".to_string(),
+            engine_id: "google".to_string(),
+        });
+        let first = s.selected_tab_id();
+        let u2 = s.dispatch(Action::NewTab { incognito: false });
+        let second = u2.state.selected_tab_id.clone();
+        assert_ne!(first, second);
+        let has_stop = |u: &Update| u.effects.iter().any(|e| matches!(e, Effect::StopVideo { .. }));
+        // Closing the PiP source tab (video-only: no fs marker) resets PiP
+        // and stops its video.
+        s.dispatch(Action::SwitchTab { id: first.clone() });
+        s.dispatch(Action::PipEntering { tab_id: first.clone(), video_only: true });
+        s.dispatch(Action::PipEntered);
+        let u = s.dispatch(Action::CloseTab { id: first.clone() });
+        assert_eq!(u.state.pip_state, PipState::Inactive);
+        assert!(u.state.chrome_visible);
+        assert!(has_stop(&u), "closing the pip tab must stop its video");
+        // Switching away from the PiP source ends PiP without stopping.
+        s.dispatch(Action::PipEntering { tab_id: second.clone(), video_only: false });
+        let u = s.dispatch(Action::SwitchTab { id: first.clone() });
+        assert_eq!(u.state.pip_state, PipState::Inactive);
+        assert!(!has_stop(&u), "switching tabs must not pause another tab's video");
+        // Renderer death of the PiP source resets PiP.
+        s.dispatch(Action::PipEntering { tab_id: second.clone(), video_only: false });
+        let u = s.dispatch(Action::RenderGone { id: second.clone() });
+        assert_eq!(u.state.pip_state, PipState::Inactive);
+        assert!(has_stop(&u));
+    }
+
+    #[test]
+    fn pip_back_priority_and_chrome_follow_fullscreen() {
+        let s = BrowserSession::new();
+        let id = s.selected_tab_id();
+        assert!(s.dispatch(Action::PipEntered).state.pip_state == PipState::Active);
+        // Active PiP wins Back just like fullscreen does.
+        assert_eq!(s.decide_back_action(false), BackAction::ExitFullscreen);
+        let u = s.dispatch(Action::PipExited { reason: "expanded".to_string() });
+        assert!(u.state.chrome_visible);
+        // Fullscreen alone still hides chrome (v0.7.1 behaviour kept).
+        let u = s.dispatch(Action::VideoFullscreenEntered { tab_id: id });
+        assert!(!u.state.chrome_visible);
     }
 
     #[test]

@@ -71,6 +71,13 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun onStart() {
+        super.onStart()
+        // A PiP exit that reaches onStart was an expand back into the app
+        // (a PiP close stops the Activity instead): settle it as such.
+        (applicationContext as? AERONApplication)?.tabManager?.onActivityStart()
+    }
+
     override fun onStop() {
         super.onStop()
         // PiP dismissed (its close button stops the Activity): the manager
