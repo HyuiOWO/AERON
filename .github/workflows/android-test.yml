@@ -76,6 +76,25 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # TEMP-DIAGNOSTIC: surface fmt/clippy/test failures as annotations
+      # (job logs are not readable from the agent sandbox). Strip before merge.
+      - name: TEMP-DIAGNOSTIC rust errors
+        if: failure()
+        run: |
+          cargo fmt --all --check > /tmp/fmt.log 2>&1 || true
+          python3 - <<'PYEOF'
+          import re
+          for title, path in [('RCERR','/tmp/fmt.log'),('RCERR','/tmp/clippy.log'),('RTERR','/tmp/test.log')]:
+              try:
+                  lines = open(path).read().splitlines()
+              except OSError:
+                  continue
+              hits = [l for l in lines if re.search(r'(^error|warning:|panicked|-->|FAILED|failures:)', l)]
+              for l in hits[:60]:
+                  msg = l.replace('%', ' ').strip()[:280]
+                  print(f"::error title={title}::{msg}")
+          PYEOF
+
       - name: Compile tests (cached even if tests fail)
         run: cargo test --no-run --timings
 
@@ -189,6 +208,23 @@ jobs:
 
       - name: Spotless check (ktlint, 120 cols)
         run: gradle :app:spotlessCheck --no-daemon
+
+      # TEMP-DIAGNOSTIC: surface host-build/compile failures as annotations.
+      - name: TEMP-DIAGNOSTIC kotlin errors
+        if: failure()
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          for title, path in [('RCERR','/tmp/hostbuild.log'),('KERR','/tmp/gradle_compile.log')]:
+              try:
+                  lines = open(path).read().splitlines()
+              except OSError:
+                  continue
+              hits = [l for l in lines if re.search(r'(^error|warning:|panicked|-->|e: file|cannot find|could not compile|Unresolved|Redeclaration)', l)]
+              for l in hits[:60]:
+                  msg = l.replace('%', ' ').strip()[:280]
+                  print(f"::error title={title}::{msg}")
+          PYEOF
 
       - name: Report gradle log to job summary
         if: always()
