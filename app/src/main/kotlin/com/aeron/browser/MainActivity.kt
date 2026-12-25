@@ -29,8 +29,9 @@ class MainActivity : ComponentActivity() {
         // Install the splash screen before Compose takes over; it swaps to
         // Theme.AERON automatically once the first frame is ready.
         installSplashScreen()
-        // A URL opened from another app is handled by AERONApp on first composition.
-        intent?.data?.toString()?.let { DeepLinkHandler.pendingUrl = it }
+        // A URL/text opened from another app is handled by AERONApp's
+        // collector (cold start here, warm start in onNewIntent).
+        intentText(intent)?.let { DeepLinkHandler.pendingUrl.value = it }
 
         DownloadCoordinator.activity = this
         DownloadCoordinator.storageLauncher = storagePermissionLauncher
@@ -51,7 +52,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        intent.data?.toString()?.let { DeepLinkHandler.pendingUrl = it }
+        setIntent(intent)
+        // Warm start (v0.7.2): the collector in AERONApp dispatches this
+        // into Rust the moment it lands, even while the app is running.
+        intentText(intent)?.let { DeepLinkHandler.pendingUrl.value = it }
+    }
+
+    // VIEW carries the URL as data; SEND carries URL-or-search text.
+    private fun intentText(intent: android.content.Intent?): String? {
+        intent ?: return null
+        if (intent.action == android.content.Intent.ACTION_SEND) {
+            return intent
+                .getStringExtra(android.content.Intent.EXTRA_TEXT)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+        return intent.data?.toString()
     }
 
     override fun onUserLeaveHint() {

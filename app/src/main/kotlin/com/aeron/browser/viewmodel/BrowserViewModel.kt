@@ -256,6 +256,14 @@ class BrowserViewModel(app: Application) :
         session.dispatch(Action.Navigate(input, storage.getSetting("search_engine") ?: "google")),
     ).also { persistSession() }
 
+    // External VIEW/SEND payloads (v0.7.2): Rust normalizes (URL vs
+    // search text) and loads into the selected tab, cold or warm.
+    fun openExternalUrl(input: String) = applyUpdate(
+        session.dispatch(
+            Action.OpenExternalUrl(input, storage.getSetting("search_engine") ?: "google"),
+        ),
+    ).also { persistSession() }
+
     fun goHome() = applyUpdate(session.dispatch(Action.GoHome)).also { persistSession() }
 
     fun goBack() = applyUpdate(session.dispatch(Action.Back))

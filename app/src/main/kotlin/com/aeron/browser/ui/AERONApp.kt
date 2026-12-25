@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import com.aeron.browser.ui.screens.WhitelistScreen
 import com.aeron.browser.ui.theme.AERONTheme
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun AERONApp() {
@@ -59,11 +61,16 @@ fun AERONApp() {
     // Keep the native blocker enabled flag in sync with the persisted setting.
     LaunchedEffect(adblockEnabled) { AdblockManager.setEnabled(adblockEnabled) }
 
-    // Open URLs launched from outside the app (e.g. clicking a link).
+    // Open URLs/text launched from outside the app (VIEW/SEND, cold or
+    // warm): wait for the restored session, then dispatch every arrival
+    // into Rust (v0.7.2; the StateFlow makes warm intents observable).
     LaunchedEffect(Unit) {
-        DeepLinkHandler.pendingUrl?.let {
-            browserVm.navigate(it)
-            DeepLinkHandler.pendingUrl = null
+        snapshotFlow { browserVm.isReady.value }.first { it }
+        DeepLinkHandler.pendingUrl.collect { url ->
+            if (url != null) {
+                browserVm.openExternalUrl(url)
+                DeepLinkHandler.pendingUrl.value = null
+            }
         }
     }
 
