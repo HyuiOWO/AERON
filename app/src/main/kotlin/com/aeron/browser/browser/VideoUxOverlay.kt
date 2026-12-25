@@ -304,7 +304,7 @@ class VideoUxOverlay(
         true
     }
 
-    private fun formatRate(rate: Float): String = "$rate\\u00D7"
+    private fun formatRate(rate: Float): String = "$rate\u00D7"
 
     private fun pill(ctx: Context, selected: Boolean): GradientDrawable {
         val density = ctx.resources.displayMetrics.density
