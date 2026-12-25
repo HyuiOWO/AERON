@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- Rounded speedometer (v0.7.3 PR2): upper arc band + needle + hub. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,3 a9,9 0 0,1 9,9 L18.4,12 a6.4,6.4 0 0,0 -12.8,0 L3,12 a9,9 0 0,1 9,-9 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,12.9 L17.6,6.2 L19,7.6 L13.3,14.1 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,10.4 a1.8,1.8 0 1,1 -0.01,0 Z" />
+</vector>

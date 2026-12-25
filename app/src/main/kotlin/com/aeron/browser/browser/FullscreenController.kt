@@ -53,6 +53,10 @@ class FullscreenController(
         // The fullscreen container is on the decorView; the facade hangs
         // the video UX chips (speed/lock) on it (v0.7.2 PR3).
         fun onFullscreenShown(container: FrameLayout) {}
+
+        // Confirmed single tap (v0.7.3 PR2): the facade routes it to
+        // Rust (toggle, or re-arm when it lands on the controls).
+        fun onControlsTapConfirmed(x: Float, y: Float) {}
     }
 
     private var fsView: View? = null
@@ -347,6 +351,10 @@ class FullscreenController(
         } catch (t: Throwable) {
             android.util.Log.e("FullscreenController", "applyVolumeLevel failed", t)
         }
+    }
+
+    override fun onControlsTapConfirmed(x: Float, y: Float) {
+        host.onControlsTapConfirmed(x, y)
     }
 
     override fun seekVideoBy(deltaSeconds: Int) {

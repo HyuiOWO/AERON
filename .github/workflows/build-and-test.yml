@@ -148,6 +148,20 @@ jobs:
           done
           exit 1
 
+      # TEMP-DIAGNOSTIC: surface androidTest compile errors. Strip before merge.
+      - name: TEMP-DIAGNOSTIC androidTest errors
+        if: failure()
+        run: |
+          python3 - <<'PYEOF'
+          try:
+              lines = open('/tmp/gradle_testapk.log').read().splitlines()
+          except OSError:
+              lines = []
+          hits = [l for l in lines if l.lstrip().startswith('e: file')]
+          for l in hits[:50]:
+              print(f"::error title=KERR::{l.replace('%', ' ').strip()[:280]}")
+          PYEOF
+
 
       # `assembleDebug` only resolves the main compile/runtime classpath, so the
       # unit-test dependencies (JUnit, etc.) are NOT fetched until the test task

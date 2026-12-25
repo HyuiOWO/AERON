@@ -322,8 +322,16 @@ interface Action {
     VideoFullscreenEntered(string tab_id);
     VideoFullscreenExited();
     // --- Video UX (v0.7.2 PR3) ---
-    SetSpeed(float speed);
-    ToggleOrientationLock(string setting, i32 width, i32 height);
+    // now_ms is the caller's uptimeMillis basis for the controls timer.
+    SetSpeed(float speed, i64 now_ms);
+    ToggleOrientationLock(string setting, i32 width, i32 height, i64 now_ms);
+    // --- Fullscreen controls (v0.7.3 PR2): Rust owns show/hide; Kotlin
+    // forwards confirmed single taps and runs one hide timer back into
+    // ControlsTimeout (now_ms = SystemClock.uptimeMillis() basis). ---
+    ControlsTapped(i64 now_ms);
+    ControlsInteracted(i64 now_ms);
+    ControlsTimeout(i64 now_ms);
+    SpeedMenuToggled(boolean open, i64 now_ms);
 };
 
 // State to render — Kotlin draws this and holds no navigation logic of its own.
@@ -367,6 +375,9 @@ dictionary UiState {
     // --- Video UX (v0.7.2 PR3). ---
     float video_speed;
     boolean orientation_locked;
+    // --- Fullscreen controls (v0.7.3 PR2). ---
+    boolean controls_visible;
+    boolean speed_menu_open;
 };
 
 // A one-shot side-effect Kotlin must execute (the WebView/OS op the core can't).
@@ -402,6 +413,10 @@ interface Effect {
     // --- Video UX (v0.7.2 PR3) ---
     ApplyPlaybackRate(float rate);
     ApplyOrientation(string value);
+    // --- Fullscreen controls (v0.7.3 PR2): run/replace or cancel the
+    // single controls-hide timer (deadline in uptimeMillis basis). ---
+    ScheduleControlsHide(i64 deadline_ms);
+    CancelControlsHide();
 };
 
 // Result of dispatching one Action: the new state plus effects to run.

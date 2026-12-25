@@ -51,6 +51,18 @@ class TabWebViewManager(private val context: android.content.Context) {
 
         fun toggleOrientationLock(setting: String, width: Int, height: Int) {}
 
+        // Fullscreen controls (v0.7.3 PR2): confirmed taps + the hide
+        // timer report into Rust, which owns show/hide + the deadline
+        // (effects come back via applyControlsVisible and the
+        // schedule/cancel facade calls). Defaults keep fakes valid.
+        fun controlsTapped(nowMs: Long) {}
+
+        fun controlsInteracted(nowMs: Long) {}
+
+        fun controlsTimeout(nowMs: Long) {}
+
+        fun speedMenuToggled(open: Boolean, nowMs: Long) {}
+
         // Per-site permissions (v0.7.2 PR4): the VM owns the Rust-parsed
         // decision store; the default prompt answer denies outright.
         fun permissionDecision(origin: String, resource: String): String = "ask"
@@ -116,8 +128,23 @@ class TabWebViewManager(private val context: android.content.Context) {
                 fsVideoOverlay.attachTo(container)
                 if (cachedSpeed != 1.0f) applyPlaybackRate(cachedSpeed)
             }
+            override fun onControlsTapConfirmed(x: Float, y: Float) {
+                // A tap on the visible control group re-arms the hide
+                // countdown; anywhere else toggles visibility (Rust).
+                val now = android.os.SystemClock.uptimeMillis()
+                try {
+                    if (fsVideoOverlay.containsPoint(x, y)) {
+                        events?.controlsInteracted(now)
+                    } else {
+                        events?.controlsTapped(now)
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("TabWebViewManager", "controls tap failed", t)
+                }
+            }
             override fun onFullscreenCleaned(tabId: String?) {
                 fsVideoOverlay.detach()
+                cancelControlsHide()
             }
         }
 
@@ -147,6 +174,9 @@ class TabWebViewManager(private val context: android.content.Context) {
             onLockClick = {
                 val dims = fsController.currentDims()
                 events?.toggleOrientationLock(videoOrientationSetting, dims.first, dims.second)
+            },
+            onSpeedMenuToggle = { open ->
+                events?.speedMenuToggled(open, android.os.SystemClock.uptimeMillis())
             },
         )
 
@@ -332,6 +362,44 @@ class TabWebViewManager(private val context: android.content.Context) {
         cachedLocked = value != videoOrientationSetting
         fsController.applyOrientationValue(value)
         fsVideoOverlay.refresh(cachedSpeed, cachedLocked)
+    }
+
+    // Fullscreen controls mirror (v0.7.3 PR2): Rust decided visibility +
+    // menu state; the overlay just draws it (hidden passes taps through).
+    fun applyControlsVisible(visible: Boolean, menuOpen: Boolean) {
+        fsVideoOverlay.setControlsVisible(visible)
+        fsVideoOverlay.setSpeedMenuOpen(menuOpen)
+    }
+
+    // The one hide timer for the control group (main thread): Schedule
+    // replaces any pending hide; firing reports back into Rust, which
+    // hides only if its deadline really passed.
+    private val controlsHideRun =
+        Runnable {
+            try {
+                events?.controlsTimeout(android.os.SystemClock.uptimeMillis())
+            } catch (t: Throwable) {
+                android.util.Log.e("TabWebViewManager", "controls timeout failed", t)
+            }
+        }
+
+    fun scheduleControlsHide(deadlineMs: Long) {
+        try {
+            mainHandler.removeCallbacks(controlsHideRun)
+            val delay =
+                (deadlineMs - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0)
+            mainHandler.postDelayed(controlsHideRun, delay)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "scheduleControlsHide failed", t)
+        }
+    }
+
+    fun cancelControlsHide() {
+        try {
+            mainHandler.removeCallbacks(controlsHideRun)
+        } catch (t: Throwable) {
+            android.util.Log.e("TabWebViewManager", "cancelControlsHide failed", t)
+        }
     }
 
     private fun applyRateToWebView(wv: WebView, rate: Float) {

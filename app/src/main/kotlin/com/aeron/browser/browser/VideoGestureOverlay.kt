@@ -1,5 +1,6 @@
 package com.aeron.browser.browser
 
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import kotlin.math.roundToInt
@@ -17,6 +18,12 @@ import kotlin.math.roundToInt
 // the intercept hook, so MOVE/UP bookkeeping must live here too).
 // The shared state machine is idempotent per event — do NOT collapse
 // it to a single path (that was the v0.7.1 smoke-test failure).
+//
+// v0.7.3 PR2: a GestureDetector also watches the same stream (deduped
+// per event) and reports onSingleTapConfirmed — a lone tap toggles the
+// Rust-owned control group without ever consuming the event, so the
+// page's own controls still receive every tap. Works with the
+// gestures setting off (only swipe/double-tap are gated by it).
 class VideoGestureOverlay internal constructor(ctx: android.content.Context, private val host: Host) :
     FrameLayout(ctx) {
     interface Host {
@@ -35,6 +42,10 @@ class VideoGestureOverlay internal constructor(ctx: android.content.Context, pri
         fun scheduleIndicatorHide()
 
         fun seekVideoBy(deltaSeconds: Int)
+
+        // Confirmed single tap at container coords: the facade asks
+        // Rust to toggle/re-arm the controls (never consumes the tap).
+        fun onControlsTapConfirmed(x: Float, y: Float)
     }
 
     private val touchSlop: Float =
@@ -49,8 +60,43 @@ class VideoGestureOverlay internal constructor(ctx: android.content.Context, pri
     private var lastDownTime = -1L
     private var lastTapX = 0f
     private var lastTapY = 0f
+    private var lastFedTime = -1L
+    private var lastFedAction = -1
+
+    // Reports lone taps (onSingleTapConfirmed waits out the double-tap
+    // window, so a seek double-tap never toggles the controls).
+    private val gestureDetector =
+        GestureDetector(
+            ctx,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    try {
+                        host.onControlsTapConfirmed(e.x, e.y)
+                    } catch (t: Throwable) {
+                        android.util.Log.e(
+                            "VideoGestureOverlay",
+                            "controls tap report failed",
+                            t,
+                        )
+                    }
+                    return false
+                }
+            },
+        )
+
+    // Feed the detector exactly once per physical event: the same
+    // event can arrive via intercept AND onTouchEvent (see header).
+    private fun feedDetector(ev: MotionEvent) {
+        val t = ev.eventTime
+        val a = ev.actionMasked
+        if (t == lastFedTime && a == lastFedAction) return
+        lastFedTime = t
+        lastFedAction = a
+        gestureDetector.onTouchEvent(ev)
+    }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        feedDetector(ev)
         if (!host.gesturesEnabled()) return false
         return try {
             when (ev.actionMasked) {
@@ -97,6 +143,7 @@ class VideoGestureOverlay internal constructor(ctx: android.content.Context, pri
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean = try {
+        feedDetector(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 recordDown(ev)
@@ -181,12 +228,13 @@ class VideoGestureOverlay internal constructor(ctx: android.content.Context, pri
         val fraction = (downY - y) / height.coerceAtLeast(1)
         val level = uniffi.aeron_core.adjustLevel(startLevel, fraction)
         val pct = (level * 100).roundToInt()
+        // Plain percent text: no emoji/symbol glyphs as icons (v0.7.3).
         if (brightnessSide) {
             host.applyBrightnessLevel(level)
-            host.showIndicator("☀ $pct%")
+            host.showIndicator("$pct%")
         } else {
             host.applyVolumeLevel(level)
-            host.showIndicator("🔊 $pct%")
+            host.showIndicator("$pct%")
         }
     }
 
