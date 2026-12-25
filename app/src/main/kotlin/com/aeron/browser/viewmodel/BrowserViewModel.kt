@@ -457,36 +457,31 @@ class BrowserViewModel(app: Application) :
     // Video UX buttons (v0.7.2 PR3): the overlay lacks Rust access, so it
     // reports through these callbacks and Rust decides the snapped rate /
     // locked axis; the resulting Apply* effects execute on the manager.
-    override fun setVideoSpeed(speed: Float) =
-        applyUpdate(
-            session.dispatch(
-                Action.SetSpeed(speed, android.os.SystemClock.uptimeMillis()),
-            ),
-        )
+    override fun setVideoSpeed(speed: Float) = applyUpdate(
+        session.dispatch(
+            Action.SetSpeed(speed, android.os.SystemClock.uptimeMillis()),
+        ),
+    )
 
-    override fun toggleOrientationLock(setting: String, width: Int, height: Int) =
-        applyUpdate(
-            session.dispatch(
-                Action.ToggleOrientationLock(
-                    setting,
-                    width,
-                    height,
-                    android.os.SystemClock.uptimeMillis(),
-                ),
+    override fun toggleOrientationLock(setting: String, width: Int, height: Int) = applyUpdate(
+        session.dispatch(
+            Action.ToggleOrientationLock(
+                setting,
+                width,
+                height,
+                android.os.SystemClock.uptimeMillis(),
             ),
-        )
+        ),
+    )
 
     // Fullscreen controls (v0.7.3 PR2): pure forwards; Rust owns the
     // show/hide decisions and answers with Schedule/Cancel effects that
     // the manager executes as its single hide timer.
-    override fun controlsTapped(nowMs: Long) =
-        applyUpdate(session.dispatch(Action.ControlsTapped(nowMs)))
+    override fun controlsTapped(nowMs: Long) = applyUpdate(session.dispatch(Action.ControlsTapped(nowMs)))
 
-    override fun controlsInteracted(nowMs: Long) =
-        applyUpdate(session.dispatch(Action.ControlsInteracted(nowMs)))
+    override fun controlsInteracted(nowMs: Long) = applyUpdate(session.dispatch(Action.ControlsInteracted(nowMs)))
 
-    override fun controlsTimeout(nowMs: Long) =
-        applyUpdate(session.dispatch(Action.ControlsTimeout(nowMs)))
+    override fun controlsTimeout(nowMs: Long) = applyUpdate(session.dispatch(Action.ControlsTimeout(nowMs)))
 
     override fun speedMenuToggled(open: Boolean, nowMs: Long) =
         applyUpdate(session.dispatch(Action.SpeedMenuToggled(open, nowMs)))

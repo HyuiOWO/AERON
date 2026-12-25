@@ -598,10 +598,7 @@ class FullscreenVideoTest {
         return false
     }
 
-    private fun speedChipText(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicReference<String> {
+    private fun speedChipText(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
         val ref = AtomicReference("")
         instrumentation.runOnMainSync { ref.set(speedValueTextNow(activity)) }
         return ref
@@ -630,22 +627,15 @@ class FullscreenVideoTest {
 
     // The lock button's contentDescription = its action string
     // (lock/unlock); the vector-icon state signal since v0.7.3 PR2.
-    private fun lockDescNow(activity: Activity): String =
-        lockButtonRef(activity)?.contentDescription?.toString() ?: ""
+    private fun lockDescNow(activity: Activity): String = lockButtonRef(activity)?.contentDescription?.toString() ?: ""
 
-    private fun lockDesc(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicReference<String> {
+    private fun lockDesc(instrumentation: Instrumentation, activity: Activity): AtomicReference<String> {
         val ref = AtomicReference("")
         instrumentation.runOnMainSync { ref.set(lockDescNow(activity)) }
         return ref
     }
 
-    private fun lockChip(
-        instrumentation: Instrumentation,
-        activity: Activity,
-    ): AtomicReference<View?> {
+    private fun lockChip(instrumentation: Instrumentation, activity: Activity): AtomicReference<View?> {
         val ref = AtomicReference<View?>(null)
         instrumentation.runOnMainSync { ref.set(lockButtonRef(activity)) }
         return ref
@@ -966,7 +956,6 @@ class FullscreenVideoTest {
         }
         return ref.get()
     }
-
 
     // Direct readers for use inside awaitMain conds: those already run on
     // the main thread, and nesting runOnMainSync there is illegal

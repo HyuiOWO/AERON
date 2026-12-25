@@ -294,16 +294,14 @@ class VideoUxOverlay(
         return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
     }
 
-    private fun animatorsEnabled(ctx: Context): Boolean {
-        return try {
-            Settings.Global.getFloat(
-                ctx.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) > 0f
-        } catch (t: Throwable) {
-            true
-        }
+    private fun animatorsEnabled(ctx: Context): Boolean = try {
+        Settings.Global.getFloat(
+            ctx.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) > 0f
+    } catch (t: Throwable) {
+        true
     }
 
     private fun formatRate(rate: Float): String = "$rate\\u00D7"
