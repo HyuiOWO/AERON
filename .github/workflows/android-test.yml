@@ -49,13 +49,30 @@ jobs:
           cache-on-failure: true
 
       # TEMP-DIAG PR3. STRIP before merge.
-      - name: TEMP clippy dump 1
+      - name: TEMP clippy prep
         run: |
-          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clip.log | grep -E "^(error|warning)" | head -10 | while IFS= read -r l; do echo "::error::CLIP $l"; done
-          grep -E "^ *-->" /tmp/clip.log | head -10 | while IFS= read -r l; do echo "::error::LOC $l"; done
-      - name: TEMP clippy dump 2
+          set +e
+          cargo clippy --all-targets -- -D warnings > /tmp/clip.log 2>&1
+          grep -E "^error" -A 14 /tmp/clip.log > /tmp/errs.txt
+          wc -l /tmp/errs.txt /tmp/clip.log
+      - name: TEMP dump 1
         run: |
-          cargo test --no-run 2>&1 | grep -E "^error" -A 4 | head -40 | while IFS= read -r l; do echo "::error::TC $l"; done
+          sed -n '1,10p' /tmp/errs.txt | while IFS= read -r l; do echo "::error::E $l"; done
+      - name: TEMP dump 2
+        run: |
+          sed -n '11,20p' /tmp/errs.txt | while IFS= read -r l; do echo "::error::E $l"; done
+      - name: TEMP dump 3
+        run: |
+          sed -n '21,30p' /tmp/errs.txt | while IFS= read -r l; do echo "::error::E $l"; done
+      - name: TEMP dump 4
+        run: |
+          sed -n '31,40p' /tmp/errs.txt | while IFS= read -r l; do echo "::error::E $l"; done
+      - name: TEMP dump 5
+        run: |
+          sed -n '41,50p' /tmp/errs.txt | while IFS= read -r l; do echo "::error::E $l"; done
+      - name: TEMP dump 6
+        run: |
+          sed -n '51,60p' /tmp/errs.txt | while IFS= read -r l; do echo "::error::E $l"; done
       - name: Format (auto-fix + check)
         run: |
           set -o pipefail
