@@ -215,17 +215,3 @@ jobs:
             exit 1
           fi
           echo "SMOKE_RELEASE_OK pid=$PID"
-
-      # TEMP-DIAGNOSTIC: always surface PERF lines + instrumented failures. Strip before merge.
-      - name: TEMP-DIAGNOSTIC instrumented failures
-        if: always()
-        run: |
-          python3 - <<'PYEOF'
-          try:
-              lines = open('instr.txt').read().splitlines()
-          except OSError:
-              lines = []
-          hits = [l for l in lines if any(k in l for k in ('FAILURES', 'Tests run', 'AssertionError', 'FAIL', 'Error', 'Exception', 'OK (', 'PERF '))]
-          for l in hits[:60]:
-              print(f"::error title=ITEST::{l.replace('%', ' ')[:280]}")
-          PYEOF

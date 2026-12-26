@@ -15,6 +15,11 @@
   8 chuỗi/locale (nay 210), test PiP; migrate khoá `pip_enabled` cũ ở Rust
   kèm test. Các mục v0.7.3 cũ (phát nền + chế độ đọc) dời xuống v0.7.4,
   QR/tải xuống/sao lưu thành v0.7.5 (đánh số lại ở mục Tiếp theo).
+- **PR3** (nhánh này, PR #48): token Material 3 (`Shapes` theo
+  `AERONRadius`, `AERONMotion`), biểu tượng `Icons.Rounded` toàn bộ ui/,
+  animation vị trí item cho danh sách + gợi ý địa chỉ có transition,
+  instrument đo cold-start/mở-Tab (trước ~1032ms/74ms → sau ~403ms/98ms
+  trên emulator CI).
 - **PR2** (nhánh này): chip tốc độ/khoá chỉ hiện khi chạm đơn ở video
   toàn màn hình, tự ẩn ~3s (Rust sở hữu deadline + `ScheduleControlsHide`),
   menu tốc độ mở không tự ẩn; biểu tượng vector `ic_speed/ic_lock*` thay
