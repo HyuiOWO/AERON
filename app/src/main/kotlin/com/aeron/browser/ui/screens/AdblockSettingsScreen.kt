@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +57,7 @@ fun AdblockSettingsScreen(
                 title = { Text(stringResource(R.string.adblock_settings)) },
                 navigationIcon = {
                     IconButton(onClick = { nav.performSafePop() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -187,7 +187,7 @@ fun AdblockSettingsScreen(
                         adblockVm.updateFilterList(l.id)
                     }) {
                         Icon(
-                            Icons.Filled.Refresh,
+                            Icons.Rounded.Refresh,
                             contentDescription =
                             stringResource(
                                 R.string.adblock_update_list_cd,
@@ -221,7 +221,7 @@ fun AdblockSettingsScreen(
                         adblockVm.updateFilterList("custom")
                     }) {
                         Icon(
-                            Icons.Filled.Refresh,
+                            Icons.Rounded.Refresh,
                             contentDescription = stringResource(R.string.adblock_download_custom_cd),
                         )
                     }

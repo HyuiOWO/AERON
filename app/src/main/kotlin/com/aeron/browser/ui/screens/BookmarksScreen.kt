@@ -2,13 +2,19 @@ package com.aeron.browser.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.unit.IntOffset
+import com.aeron.browser.ui.rememberReducedMotion
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,13 +40,24 @@ fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browse
     var editingUrl by remember { mutableStateOf<String?>(null) }
     var editingTitle by remember { mutableStateOf("") }
 
+    val reduceMotion = rememberReducedMotion()
+    val itemSpec: FiniteAnimationSpec<IntOffset> =
+        if (reduceMotion) {
+            snap<IntOffset>()
+        } else {
+            spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.bookmarks)) },
                 navigationIcon = {
                     IconButton(onClick = { nav.performSafePop() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -59,7 +76,7 @@ fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browse
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(stringResource(R.string.search_bookmarks)) },
                     singleLine = true,
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 )
             }
 
@@ -75,6 +92,7 @@ fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browse
                     items(items, key = { it.url }) { b ->
                         Row(
                             Modifier
+                                .animateItemPlacement(itemSpec)
                                 .fillMaxWidth()
                                 .clickable {
                                     browserVm.navigate(b.url)
@@ -94,9 +112,9 @@ fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browse
                             IconButton(onClick = {
                                 editingUrl = b.url
                                 editingTitle = b.title
-                            }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit)) }
+                            }) { Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.edit)) }
                             IconButton(onClick = { bookmarkVm.remove(b.url) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
+                                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete))
                             }
                         }
                     }

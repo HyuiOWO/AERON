@@ -25,16 +25,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.aeron.browser.ui.theme.AERONRadius
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -142,7 +142,7 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                 title = { Text("${stringResource(R.string.tabs)} · ${tabs.size}") },
                 navigationIcon = {
                     IconButton(onClick = { nav.performSafePop() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
@@ -162,11 +162,11 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                                 }
                             },
                         ) {
-                            Icon(Icons.Filled.Restore, contentDescription = stringResource(R.string.restore_closed_tab))
+                            Icon(Icons.Rounded.Restore, contentDescription = stringResource(R.string.restore_closed_tab))
                         }
                     }
                     IconButton(onClick = { showSortDialog = true }) {
-                        Icon(Icons.Filled.Sort, contentDescription = stringResource(R.string.sort_tabs))
+                        Icon(Icons.Rounded.Sort, contentDescription = stringResource(R.string.sort_tabs))
                     }
                     IconButton(
                         onClick = {
@@ -174,11 +174,11 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                             nav.performSafePop()
                         },
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_tab))
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.new_tab))
                     }
                     Box {
                         IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu))
+                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.menu))
                         }
                         DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
                             DropdownMenuItem(
@@ -392,7 +392,7 @@ private fun SectionHeader(title: String, onDelete: (() -> Unit)? = null) {
         )
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_group))
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete_group))
             }
         }
     }
@@ -451,7 +451,7 @@ private fun TabCard(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
-                    Icons.Filled.Delete,
+                    Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.close_tab),
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.padding(end = 16.dp),
@@ -514,7 +514,7 @@ private fun TabCard(
                             if (tab.isIncognito || tab.onHome || tab.url.isBlank()) {
                                 // Blank / incognito tabs never have previews.
                                 Icon(
-                                    if (tab.isIncognito) Icons.Filled.VisibilityOff else Icons.Filled.Dashboard,
+                                    if (tab.isIncognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Dashboard,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(40.dp),
@@ -546,7 +546,7 @@ private fun TabCard(
                             modifier = Modifier.align(Alignment.TopStart),
                         ) {
                             Icon(
-                                Icons.Filled.PushPin,
+                                Icons.Rounded.PushPin,
                                 contentDescription = stringResource(R.string.pinned_tabs),
                                 modifier = Modifier.padding(6.dp).size(16.dp),
                             )
@@ -565,7 +565,7 @@ private fun TabCard(
                             .size(32.dp),
                     ) {
                         Icon(
-                            Icons.Filled.Close,
+                            Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.close_tab),
                             modifier = Modifier.size(18.dp),
                         )
@@ -617,7 +617,7 @@ private fun TabCard(
                                 onClick = { menuExpanded = true },
                                 modifier = Modifier.size(36.dp),
                             ) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu))
+                                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.menu))
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 DropdownMenuItem(

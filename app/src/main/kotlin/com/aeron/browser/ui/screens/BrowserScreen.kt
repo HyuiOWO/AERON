@@ -23,18 +23,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -295,7 +295,7 @@ fun BrowserScreen(
                                         enabled = canGoBack,
                                     ) {
                                         Icon(
-                                            Icons.Filled.ArrowBack,
+                                            Icons.Rounded.ArrowBack,
                                             contentDescription = stringResource(R.string.back),
                                         )
                                     }
@@ -305,19 +305,19 @@ fun BrowserScreen(
                                         enabled = canGoForward,
                                     ) {
                                         Icon(
-                                            Icons.Filled.ArrowForward,
+                                            Icons.Rounded.ArrowForward,
                                             contentDescription = stringResource(R.string.forward),
                                         )
                                     }
 
                                     IconButton(onClick = { browserVm.goHome() }) {
-                                        Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.home))
+                                        Icon(Icons.Rounded.Home, contentDescription = stringResource(R.string.home))
                                     }
 
                                     IconButton(onClick = { nav.navigate(Screen.Tabs.route) }) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                Icons.Filled.Dashboard,
+                                                Icons.Rounded.Dashboard,
                                                 contentDescription = stringResource(R.string.tabs),
                                             )
                                             Spacer(Modifier.width(2.dp))
@@ -328,7 +328,7 @@ fun BrowserScreen(
                                     Box {
                                         IconButton(onClick = { menuExpanded = true }) {
                                             Icon(
-                                                Icons.Filled.MoreVert,
+                                                Icons.Rounded.MoreVert,
                                                 contentDescription = stringResource(R.string.menu),
                                             )
                                         }
@@ -340,7 +340,7 @@ fun BrowserScreen(
                                                 text = { Text(stringResource(R.string.desktop_site)) },
                                                 trailingIcon = {
                                                     if (desktopMode) {
-                                                        Icon(Icons.Filled.Check, contentDescription = null)
+                                                        Icon(Icons.Rounded.Check, contentDescription = null)
                                                     }
                                                 },
                                                 onClick = {
@@ -721,7 +721,7 @@ private fun FindBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Filled.Search,
+                    Icons.Rounded.Search,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
@@ -766,19 +766,19 @@ private fun FindBar(
                 }
                 IconButton(onClick = onPrevious, enabled = total > 0, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        Icons.Filled.KeyboardArrowUp,
+                        Icons.Rounded.KeyboardArrowUp,
                         contentDescription = stringResource(R.string.find_previous),
                     )
                 }
                 IconButton(onClick = onNext, enabled = total > 0, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        Icons.Filled.KeyboardArrowDown,
+                        Icons.Rounded.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.find_next),
                     )
                 }
                 IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        Icons.Filled.Close,
+                        Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.close),
                     )
                 }
@@ -813,7 +813,7 @@ private fun SiteInfoDialog(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        if (securityClass == "https") Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        if (securityClass == "https") Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),

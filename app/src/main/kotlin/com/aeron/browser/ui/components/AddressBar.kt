@@ -1,27 +1,37 @@
 package com.aeron.browser.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.aeron.browser.ui.rememberReducedMotion
+import com.aeron.browser.ui.theme.AERONMotion
 import com.aeron.browser.ui.theme.AERONRadius
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,8 +95,26 @@ fun AddressBar(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (expanded && suggestions.isNotEmpty()) {
-            Surface(
+        val reduceMotion = rememberReducedMotion()
+        AnimatedVisibility(
+            visible = expanded && suggestions.isNotEmpty(),
+            enter =
+                if (reduceMotion) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(AERONMotion.DurationMedium)) +
+                        expandVertically(tween(AERONMotion.DurationMedium))
+                },
+            exit =
+                if (reduceMotion) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(AERONMotion.DurationShort)) +
+                        shrinkVertically(tween(AERONMotion.DurationShort))
+                },
+        ) {
+            Column {
+                Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 tonalElevation = 3.dp,
                 shape = RoundedCornerShape(AERONRadius.Large),
@@ -104,9 +132,9 @@ fun AddressBar(
                         ) {
                             Icon(
                                 when {
-                                    row.kind == "search" -> Icons.Filled.Search
-                                    row.isBookmark || row.kind == "bookmark" -> Icons.Filled.Star
-                                    else -> Icons.Filled.History
+                                    row.kind == "search" -> Icons.Rounded.Search
+                                    row.isBookmark || row.kind == "bookmark" -> Icons.Rounded.Star
+                                    else -> Icons.Rounded.History
                                 },
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
@@ -134,7 +162,8 @@ fun AddressBar(
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(4.dp))
+            }
         }
 
         Surface(
@@ -226,7 +255,7 @@ private fun CollapsedAddressBar(
                 if (blockedCount > 0) {
                     // Shield + count of ads blocked on the page being viewed.
                     Icon(
-                        Icons.Filled.Shield,
+                        Icons.Rounded.Shield,
                         contentDescription = stringResource(R.string.blocked_count, blockedCount),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
@@ -239,7 +268,7 @@ private fun CollapsedAddressBar(
                     )
                 } else {
                     Icon(
-                        if (isSecure) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        if (isSecure) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                         contentDescription =
                         if (isSecure) {
                             stringResource(
@@ -279,7 +308,7 @@ private fun CollapsedAddressBar(
         )
         IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
-                if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                if (isLoading) Icons.Rounded.Stop else Icons.Rounded.Refresh,
                 contentDescription =
                 if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -321,7 +350,7 @@ private fun ExpandedAddressBar(
         // Minimize: collapse back to the domain-only view.
         IconButton(onClick = onCollapse, modifier = Modifier.size(40.dp)) {
             Icon(
-                Icons.Filled.KeyboardArrowDown,
+                Icons.Rounded.KeyboardArrowDown,
                 contentDescription = stringResource(R.string.collapse),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -356,7 +385,7 @@ private fun ExpandedAddressBar(
         // Clear the text but keep the cursor in the field.
         IconButton(onClick = { field = TextFieldValue("", TextRange(0, 0)) }, modifier = Modifier.size(40.dp)) {
             Icon(
-                Icons.Filled.Close,
+                Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.clear),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -367,7 +396,7 @@ private fun ExpandedAddressBar(
             modifier = Modifier.size(40.dp),
         ) {
             Icon(
-                Icons.Filled.ContentCopy,
+                Icons.Rounded.ContentCopy,
                 contentDescription = stringResource(R.string.copy),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -380,14 +409,14 @@ private fun ExpandedAddressBar(
             modifier = Modifier.size(40.dp),
         ) {
             Icon(
-                Icons.Filled.ContentPaste,
+                Icons.Rounded.ContentPaste,
                 contentDescription = stringResource(R.string.paste),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         IconButton(onClick = onReload, modifier = Modifier.size(40.dp)) {
             Icon(
-                if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
+                if (isLoading) Icons.Rounded.Stop else Icons.Rounded.Refresh,
                 contentDescription =
                 if (isLoading) stringResource(R.string.stop) else stringResource(R.string.reload),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
