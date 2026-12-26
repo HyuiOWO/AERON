@@ -1,5 +1,7 @@
 package com.aeron.browser.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +12,7 @@ import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,11 +24,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,7 +42,13 @@ import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.util.CrashReporter
+import com.aeron.browser.browser.BackupController
+import com.aeron.browser.browser.BackupErrorKind
+import com.aeron.browser.browser.BackupFailure
 import com.aeron.browser.viewmodel.StorageViewModel
+import kotlinx.coroutines.launch
+import uniffi.aeron_core.BackupMode
+import uniffi.aeron_core.BackupPreview
 import uniffi.aeron_core.searchEngines
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +69,106 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
 
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as AERONApplication
     val crashLog = remember(app) { CrashReporter.getLastCrash(app) }
+
+    // --- backup & restore (v0.7.4 PR2): SAF pickers + BackupController ---
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val scope = rememberCoroutineScope()
+    val backupController = remember(app.storage) { BackupController(app.storage) }
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupError by remember { mutableStateOf<BackupErrorKind?>(null) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    var pendingPreview by remember { mutableStateOf<BackupPreview?>(null) }
+    var restoreReplace by remember { mutableStateOf(false) }
+
+    val backupExportLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            if (uri != null) {
+                backupBusy = true
+                scope.launch {
+                    try {
+                        val summary = backupController.exportBackupTo(resolver, uri)
+                        backupMessage =
+                            context.getString(
+                                R.string.backup_export_done,
+                                summary.bookmarks,
+                                summary.history,
+                            )
+                    } catch (e: BackupFailure) {
+                        backupError = e.kind
+                    }
+                    backupBusy = false
+                }
+            }
+        }
+    val restoreLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                backupBusy = true
+                scope.launch {
+                    try {
+                        val json = backupController.readBackupJson(resolver, uri)
+                        val preview = backupController.previewBackup(json)
+                        if (preview.newerVersion) {
+                            backupError = BackupErrorKind.NEWER_VERSION
+                        } else {
+                            pendingRestoreJson = json
+                            pendingPreview = preview
+                            restoreReplace = false
+                        }
+                    } catch (e: BackupFailure) {
+                        backupError = e.kind
+                    }
+                    backupBusy = false
+                }
+            }
+        }
+    val bookmarksImportLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                backupBusy = true
+                scope.launch {
+                    try {
+                        val report = backupController.importBookmarksHtml(resolver, uri)
+                        settingsVm.reloadAllFromStorage()
+                        backupMessage =
+                            context.getString(
+                                R.string.backup_import_done,
+                                report.imported,
+                                report.duplicates,
+                                report.skipped,
+                            )
+                    } catch (e: BackupFailure) {
+                        backupError = e.kind
+                    }
+                    backupBusy = false
+                }
+            }
+        }
+    val bookmarksExportLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/html"),
+        ) { uri ->
+            if (uri != null) {
+                backupBusy = true
+                scope.launch {
+                    try {
+                        val count = backupController.exportBookmarksHtmlTo(resolver, uri)
+                        backupMessage = context.getString(R.string.backup_export_bookmarks_done, count)
+                    } catch (e: BackupFailure) {
+                        backupError = e.kind
+                    }
+                    backupBusy = false
+                }
+            }
+        }
 
     Scaffold(
         topBar = {
@@ -129,6 +240,50 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
             ClickableRow(stringResource(R.string.bookmarks)) { nav.safeNavigate(Screen.Bookmarks.route) }
             ClickableRow(stringResource(R.string.downloads)) { nav.safeNavigate(Screen.Downloads.route) }
             ClickableRow(stringResource(R.string.cache_title)) { nav.safeNavigate(Screen.Cache.route) }
+            Spacer8()
+
+            SectionTitle(stringResource(R.string.backup_section))
+            Text(
+                stringResource(R.string.backup_contains_history_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+            ClickableRow(stringResource(R.string.backup_export)) {
+                if (!backupBusy) backupExportLauncher.launch(BackupController.suggestedBackupFileName())
+            }
+            Text(
+                stringResource(R.string.backup_export_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+            ClickableRow(stringResource(R.string.backup_restore)) {
+                if (!backupBusy) {
+                    restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            }
+            Text(
+                stringResource(R.string.backup_restore_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+            ClickableRow(stringResource(R.string.backup_import_bookmarks)) {
+                if (!backupBusy) bookmarksImportLauncher.launch(arrayOf("text/html", "*/*"))
+            }
+            ClickableRow(stringResource(R.string.backup_export_bookmarks)) {
+                if (!backupBusy) bookmarksExportLauncher.launch("aeron-bookmarks.html")
+            }
+            if (backupBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                Text(
+                    stringResource(R.string.backup_working),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
             Spacer8()
 
             SectionTitle(stringResource(R.string.about_aeron))
@@ -210,6 +365,137 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                 showEngine = false
             },
             onDismiss = { showEngine = false },
+        )
+    }
+
+    // --- restore preview dialog: counts first, mode choice, then apply ---
+    val preview = pendingPreview
+    if (preview != null) {
+        AlertDialog(
+            onDismissRequest = {
+                pendingPreview = null
+                pendingRestoreJson = null
+            },
+            title = { Text(stringResource(R.string.backup_preview_title)) },
+            text = {
+                Column {
+                    Text(
+                        stringResource(
+                            R.string.backup_preview_counts,
+                            preview.bookmarks,
+                            preview.history,
+                            preview.settings,
+                            preview.whitelist,
+                        ),
+                    )
+                    if (preview.skipped > 0) {
+                        Text(
+                            stringResource(R.string.backup_skipped_count, preview.skipped),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.backup_contains_history_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Spacer(Modifier.padding(4.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { restoreReplace = false }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = !restoreReplace, onClick = { restoreReplace = false })
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(stringResource(R.string.backup_mode_merge))
+                            Text(
+                                stringResource(R.string.backup_mode_merge_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { restoreReplace = true }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = restoreReplace, onClick = { restoreReplace = true })
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(stringResource(R.string.backup_mode_replace))
+                            Text(
+                                stringResource(R.string.backup_mode_replace_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val json = pendingRestoreJson
+                        val replace = restoreReplace
+                        pendingPreview = null
+                        pendingRestoreJson = null
+                        if (json != null) {
+                            backupBusy = true
+                            scope.launch {
+                                try {
+                                    val report =
+                                        backupController.applyBackup(
+                                            json,
+                                            if (replace) BackupMode.REPLACE else BackupMode.MERGE,
+                                        )
+                                    settingsVm.reloadAllFromStorage()
+                                    backupMessage =
+                                        context.getString(
+                                            R.string.backup_result_counts,
+                                            report.bookmarksImported,
+                                            report.historyImported,
+                                            report.settingsWritten,
+                                        ) + "\n" + context.getString(R.string.backup_restart_note)
+                                } catch (e: BackupFailure) {
+                                    backupError = e.kind
+                                }
+                                backupBusy = false
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.backup_apply)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingPreview = null
+                        pendingRestoreJson = null
+                    },
+                ) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    backupError?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { backupError = null },
+            title = { Text(stringResource(R.string.backup_error_title)) },
+            text = { Text(backupErrorText(kind)) },
+            confirmButton = {
+                TextButton(onClick = { backupError = null }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+
+    backupMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { backupMessage = null },
+            title = { Text(stringResource(R.string.backup_result_title)) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { backupMessage = null }) { Text(stringResource(R.string.close)) }
+            },
         )
     }
 }
@@ -308,3 +594,18 @@ private fun themeRowLabel(mode: String): String {
         }
     return stringResource(R.string.theme) + ": " + label
 }
+
+@Composable
+private fun backupErrorText(kind: BackupErrorKind): String =
+    stringResource(
+        when (kind) {
+            BackupErrorKind.NOT_AN_AERON_BACKUP -> R.string.backup_err_not_aeron
+            BackupErrorKind.CORRUPT -> R.string.backup_err_corrupt
+            BackupErrorKind.NEWER_VERSION -> R.string.backup_err_newer
+            BackupErrorKind.EMPTY -> R.string.backup_err_empty
+            BackupErrorKind.TOO_LARGE -> R.string.backup_err_too_large
+            BackupErrorKind.READ_FAILED -> R.string.backup_err_read
+            BackupErrorKind.WRITE_FAILED -> R.string.backup_err_write
+            BackupErrorKind.INTERNAL -> R.string.backup_err_internal
+        },
+    )

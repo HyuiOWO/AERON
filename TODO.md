@@ -36,8 +36,9 @@
 - **PR1 Sao lưu v2 ở Rust:** `preview_backup`/`apply_backup` (Merge/
   Replace nguyên tử + snapshot `.bak`), sửa import HTML bookmark (tiêu
   đề thật, thư mục, dedupe), `BackupError` qua UniFFI, test Rust đầy đủ.
-- **PR2 (kế tiếp):** UI Settings "Dữ liệu và sao lưu" (SAF), nhập/xuất
-  dấu trang HTML; `BackupController` + instrumented test.
+- **PR2 UI sao lưu/khôi phục:** nhóm "Dữ liệu và sao lưu" trong
+  Settings (SAF backup/restore Merge/Replace/preview, nhập/xuất dấu
+  trang HTML), `BackupController` + instrumented test.
 - **PR3:** Downloads hoàn chỉnh (bảng `downloads`, `DownloadTracker`,
   màn hình Downloads mới).
 - **PR4:** Settings gom nhóm + README + phát hành v0.7.4 (versionCode 24).

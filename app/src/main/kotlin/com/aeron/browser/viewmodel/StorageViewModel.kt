@@ -300,6 +300,42 @@ class StorageViewModel(app: Application) : AndroidViewModel(app) {
         _blockedCount.value = 0
     }
 
+    /**
+     * Re-read every persisted setting/list from Rust storage and push it
+     * into the live flows (and the tab manager / adblock engine where
+     * applicable). Called after a backup restore so restored preferences
+     * take effect immediately; state that only the Rust session reads at
+     * startup (desktop sites, site permissions, open tabs) still applies
+     * on next launch — the UI says so.
+     */
+    fun reloadAllFromStorage() = viewModelScope.launch(Dispatchers.IO) {
+        val adblock = storage.getSetting("adblock_enabled")?.toBooleanStrictOrNull() ?: true
+        _adblockEnabled.value = adblock
+        AdblockManager.setEnabled(adblock)
+        _themeMode.value = storage.getSetting("theme_mode") ?: "SYSTEM"
+        _searchEngineId.value = storage.getSetting("search_engine") ?: "google"
+        val autoplay = storage.getSetting("allow_autoplay")?.toBooleanStrictOrNull() ?: false
+        _allowAutoplay.value = autoplay
+        aeronApp.tabManager.applyAllowAutoplay(autoplay)
+        val gestures = storage.getSetting("fullscreen_gestures")?.toBooleanStrictOrNull() ?: true
+        _fullscreenGestures.value = gestures
+        aeronApp.tabManager.applyFullscreenGestures(gestures)
+        val orientation = storage.getSetting("video_orientation") ?: "auto"
+        _videoOrientation.value = orientation
+        aeronApp.tabManager.applyVideoOrientationSetting(orientation)
+        _filterListUrl.value = storage.getSetting("filter_list_url") ?: ""
+        // Sync the engine whitelist with storage (restore may have added
+        // or, on Replace, removed domains).
+        val storedWhitelist = storage.listWhitelist().toSet()
+        val current = _whitelist.value
+        (storedWhitelist - current).forEach { AdblockManager.addWhitelist(it) }
+        (current - storedWhitelist).forEach { AdblockManager.removeWhitelist(it) }
+        _whitelist.value = storedWhitelist
+        refreshBookmarks()
+        refreshHistory()
+        refreshFilterLists()
+    }
+
     fun clearError() {
         _lastError.value = null
     }
