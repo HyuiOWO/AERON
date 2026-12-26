@@ -49,11 +49,13 @@ jobs:
           cache-on-failure: true
 
       # TEMP-DIAG PR3. STRIP before merge.
-      - name: TEMP fmt+clippy dump
+      - name: TEMP clippy dump 1
         run: |
-          cargo fmt --all --check 2>&1 | head -12 | while IFS= read -r l; do echo "::error::FMT $l"; done
-          cargo clippy --all-targets -- -D warnings 2>&1 | grep -E "^(error|warning)" | head -10 | while IFS= read -r l; do echo "::error::CLIP $l"; done
-          cargo test --no-run 2>&1 | grep -E "^error" | head -8 | while IFS= read -r l; do echo "::error::TC $l"; done
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/clip.log | grep -E "^(error|warning)" | head -10 | while IFS= read -r l; do echo "::error::CLIP $l"; done
+          grep -E "^ *-->" /tmp/clip.log | head -10 | while IFS= read -r l; do echo "::error::LOC $l"; done
+      - name: TEMP clippy dump 2
+        run: |
+          cargo test --no-run 2>&1 | grep -E "^error" -A 4 | head -40 | while IFS= read -r l; do echo "::error::TC $l"; done
       - name: Format (auto-fix + check)
         run: |
           set -o pipefail
