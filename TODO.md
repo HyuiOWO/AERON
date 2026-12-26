@@ -4,27 +4,31 @@
 > [`docs/HISTORY.md`](docs/HISTORY.md); lịch sử phát hành theo bản nằm ở
 > [`CHANGELOG.md`](CHANGELOG.md). Cập nhật sau mỗi phiên làm việc.
 
-## Hiện tại: v0.7.3 — gỡ PiP, sửa điều khiển fullscreen, đại tu UI/animation (đang triển khai, chưa phát hành)
+## Hiện tại: v0.7.3 — gỡ PiP, sửa điều khiển fullscreen, đại tu UI/animation (ĐÃ PHÁT HÀNH, chờ thử máy thật)
 
-- Thứ tự: PR1 gỡ PiP hoàn toàn (không để mã chết) → PR2 sửa chip tốc độ +
-  nút khoá hướng (chỉ hiện khi chạm, tự ẩn ~3s, biểu tượng vector thay
-  emoji) → PR3 đại tu Material 3/token/animation → phát hành 0.7.3 Latest
-  rồi dừng chờ thử máy thật.
-- **PR1** (đã merge #46): xoá `PipController`/`PipParamsFactory`/
-  `PipActionReceiver`, toàn bộ state PiP ở Rust, `supportsPictureInPicture`,
-  8 chuỗi/locale (nay 210), test PiP; migrate khoá `pip_enabled` cũ ở Rust
-  kèm test. Các mục v0.7.3 cũ (phát nền + chế độ đọc) dời xuống v0.7.4,
-  QR/tải xuống/sao lưu thành v0.7.5 (đánh số lại ở mục Tiếp theo).
-- **PR3** (nhánh này, PR #48): token Material 3 (`Shapes` theo
-  `AERONRadius`, `AERONMotion`), biểu tượng `Icons.Rounded` toàn bộ ui/,
-  animation vị trí item cho danh sách + gợi ý địa chỉ có transition,
-  instrument đo cold-start/mở-Tab (trước ~1032ms/74ms → sau ~403ms/98ms
-  trên emulator CI).
-- **PR2** (nhánh này): chip tốc độ/khoá chỉ hiện khi chạm đơn ở video
-  toàn màn hình, tự ẩn ~3s (Rust sở hữu deadline + `ScheduleControlsHide`),
-  menu tốc độ mở không tự ẩn; biểu tượng vector `ic_speed/ic_lock*` thay
-  emoji; quét CI chặn emoji trong mã UI; test emulator mới cho toàn bộ
-  chu trình hiển/ẩn + `playbackRate` + khoá hướng.
+- Release **v0.7.3** là Latest, kèm `app-debug.apk` + `app-release.apk`
+  (versionName 0.7.3 / versionCode 23). Cài đè từ 0.7.2 giữ tab, lịch sử,
+  dấu trang, cài đặt. Ba PR đều xanh CI thật (gồm emulator smoke) trước
+  khi merge:
+  - **PR1 (#46) Gỡ PiP:** xoá `PipController`/`PipParamsFactory`/
+    `PipActionReceiver`, toàn bộ state PiP ở Rust,
+    `supportsPictureInPicture`, 8 chuỗi/locale (nay 210), test PiP;
+    migrate khoá `pip_enabled` cũ ở Rust kèm test.
+  - **PR2 (#47) Điều khiển fullscreen:** chip tốc độ/khoá chỉ hiện khi
+    chạm đơn ở video toàn màn hình, tự ẩn sau ~3s không tương tác (Rust
+    sở hữu deadline + `ScheduleControlsHide`), menu tốc độ mở không tự
+    ẩn; biểu tượng vector `ic_speed/ic_lock*` thay emoji; quét CI chặn
+    emoji trong mã UI; test emulator cho chu trình hiển/ẩn + tốc độ +
+    khoá hướng.
+  - **PR3 (#48) Đại tu UI/animation:** `Shapes` theo `AERONRadius` +
+    `AERONMotion`, biểu tượng `Icons.Rounded` toàn bộ ui/, animation vị
+    trí item cho danh sách + gợi ý địa chỉ có transition (đều tôn trọng
+    giảm chuyển động); instrument đo cold-start/mở-Tab (trước
+    ~1032ms/74ms → sau ~403ms/98ms trên emulator CI, trong biên nhiễu).
+- Các mục v0.7.3 cũ (phát nền + chế độ đọc) đã dời xuống v0.7.4,
+  QR/tải xuống/sao lưu thành v0.7.5 (mục Tiếp theo).
+- **Chưa kiểm chứng trên máy thật** (danh sách tồn đọng cuối file; cần
+  thử các mục 0.7.3 trước khi bắt đầu v0.7.4).
 
 ## v0.7.2 — PiP nâng cao, mở từ app khác, tính năng web (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
 
@@ -54,7 +58,8 @@
 
 ## Đã xong
 
-- **v0.7.2** (2026-12-25): như mục Hiện tại; chi tiết CHANGELOG [0.7.2].
+- **v0.7.3** (2026-12-26): như mục Hiện tại; chi tiết CHANGELOG [0.7.3].
+- **v0.7.2** (2026-12-25): như mục Hiện tại ở bản trước; chi tiết CHANGELOG [0.7.2].
 - **v0.7.1** (2026-12-24): toàn màn hình + PiP cơ bản + Cài đặt Video;
   chi tiết CHANGELOG [0.7.1].
 - **v0.7.0**: tìm trong trang (không dấu), desktop theo miền + bảng thông
@@ -116,6 +121,14 @@
 
 ## Cần thử trên máy thật (tồn đọng, chưa bản nào được xác nhận đủ)
 
+- **v0.7.3 (gỡ PiP + điều khiển fullscreen + đại tu UI)**: không còn PiP
+  (nút PiP biến mất khỏi mọi player; không có trạng thái treo khi bấm
+  Home trong lúc xem toàn màn hình); chạm đơn hiện chip tốc độ/khoá
+  hướng, tự ẩn ~3s, mở menu tốc độ không tự ẩn, chọn tốc độ đóng menu
+  và đếm lại nhịp, khoá hướng giữ trục khi xoay máy; biểu tượng bo
+  tròn toàn app + bo góc mới trông nhất quán, animation danh sách/gợi
+  ý mượt và tắt khi bật giảm chuyển động của hệ thống; cài đè từ 0.7.2
+  không mất tab/lịch sử/dấu trang/cài đặt, không còn khoá `pip_enabled`.
 - **v0.7.2 (PiP nâng cao + web)**: PiP khi ở toàn màn hình và PiP video
   inline không cần toàn màn hình (YouTube web + player HTML5 khác; đóng
   bằng nút X thì video dừng, mở rộng về app thì phát tiếp trong tab);

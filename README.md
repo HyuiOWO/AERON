@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.7.2** (the Latest release). Most logic has moved to Rust and CI
+> Status: **version 0.7.3** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -223,6 +223,6 @@ interception API, so they cannot be blocked with the current approach. Details i
 [`AGENTS.md`](AGENTS.md).
 
 Video notes: background playback (keeping audio going with the screen off)
-is **not** in 0.7.2 — it is planned for a later release. In-stream video ads
+is **not** in 0.7.3 — it is planned for a later release. In-stream video ads
 (e.g. YouTube) cannot be blocked, because media requests do not pass through
 WebView's interception API.
