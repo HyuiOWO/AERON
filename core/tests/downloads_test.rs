@@ -142,27 +142,27 @@ fn day_groups_use_utc_boundaries() {
 
 #[test]
 fn categories_from_mime_then_extension() {
-    assert_eq!(download_category("image/png", "x.bin"), "image");
-    assert_eq!(download_category("", "photo.JPG"), "image");
-    assert_eq!(download_category("video/mp4", "x"), "video");
-    assert_eq!(download_category("", "movie.mkv"), "video");
-    assert_eq!(download_category("audio/mpeg", "x"), "audio");
-    assert_eq!(download_category("", "song.flac"), "audio");
-    assert_eq!(download_category("application/zip", "x"), "archive");
-    assert_eq!(download_category("", "a.7z"), "archive");
-    assert_eq!(download_category("application/pdf", "x"), "document");
-    assert_eq!(download_category("", "notes.txt"), "document");
-    assert_eq!(download_category("application/vnd.android.package-archive", "x.apk"), "apk");
-    assert_eq!(download_category("application/octet-stream", "blob.bin"), "other");
+    assert_eq!(download_category("image/png".into(), "x.bin".into()), "image");
+    assert_eq!(download_category("".into(), "photo.JPG".into()), "image");
+    assert_eq!(download_category("video/mp4".into(), "x".into()), "video");
+    assert_eq!(download_category("".into(), "movie.mkv".into()), "video");
+    assert_eq!(download_category("audio/mpeg".into(), "x".into()), "audio");
+    assert_eq!(download_category("".into(), "song.flac".into()), "audio");
+    assert_eq!(download_category("application/zip".into(), "x".into()), "archive");
+    assert_eq!(download_category("".into(), "a.7z".into()), "archive");
+    assert_eq!(download_category("application/pdf".into(), "x".into()), "document");
+    assert_eq!(download_category("".into(), "notes.txt".into()), "document");
+    assert_eq!(download_category("application/vnd.android.package-archive".into(), "x.apk".into()), "apk");
+    assert_eq!(download_category("application/octet-stream".into(), "blob.bin".into()), "other");
 }
 
 #[test]
 fn retryable_only_failed_and_cancelled() {
-    assert!(download_retryable("Failed"));
-    assert!(download_retryable("Cancelled"));
-    assert!(!download_retryable("Done"));
-    assert!(!download_retryable("Running"));
-    assert!(!download_retryable("Paused"));
+    assert!(download_retryable("Failed".into()));
+    assert!(download_retryable("Cancelled".into()));
+    assert!(!download_retryable("Done".into()));
+    assert!(!download_retryable("Running".into()));
+    assert!(!download_retryable("Paused".into()));
 }
 
 #[test]

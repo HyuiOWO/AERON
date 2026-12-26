@@ -306,9 +306,9 @@ pub fn download_day_group(created_time: i64, now_ms: i64) -> String {
 
 /// Icon category key for a download: "image", "video", "audio",
 /// "document", "archive", "apk", or "other".
-pub fn download_category(mime: &str, filename: &str) -> String {
-    let mime = normalize_mime(mime);
-    let ext = final_ext(filename);
+pub fn download_category(mime: String, filename: String) -> String {
+    let mime = normalize_mime(&mime);
+    let ext = final_ext(&filename);
     if mime == "application/vnd.android.package-archive" || ext == "apk" {
         return "apk".to_string();
     }
@@ -362,8 +362,8 @@ pub fn download_category(mime: &str, filename: &str) -> String {
 
 /// Whether a download in [status] may be retried (Failed/Cancelled yes,
 /// everything else no).
-pub fn download_retryable(status: &str) -> bool {
-    matches!(status, STATUS_FAILED | STATUS_CANCELLED)
+pub fn download_retryable(status: String) -> bool {
+    matches!(status.as_str(), STATUS_FAILED | STATUS_CANCELLED)
 }
 
 /// Seconds until completion at [speed_bps], or -1 when not estimable
@@ -590,12 +590,12 @@ impl Storage {
              CASE status WHEN 'Running' THEN 0 WHEN 'Pending' THEN 1 WHEN 'Paused' THEN 2 \
              WHEN 'Failed' THEN 3 WHEN 'Cancelled' THEN 4 ELSE 5 END, created_time DESC, id DESC"
         );
-        match conn.prepare(&sql) {
-            Ok(mut stmt) => stmt
-                .query_map(params![], row_from)
-                .ok()
-                .map(|rows| rows.filter_map(|r| r.ok()).collect())
-                .unwrap_or_default(),
+        let mut stmt = match conn.prepare(&sql) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        match stmt.query_map(params![], row_from) {
+            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
             Err(_) => Vec::new(),
         }
     }
