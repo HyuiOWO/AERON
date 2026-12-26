@@ -161,8 +161,13 @@ jobs:
         run: |
           gradle :app:compileDebugKotlin --no-daemon 2>&1 | grep -E "^e: |error:" | head -30 | while IFS= read -r l; do echo "::error::$l"; done
           gradle :app:spotlessApply --no-daemon > /tmp/spotless_apply.log 2>&1
-          find . -path "*spotless*" -type f | head -20 | while IFS= read -r l; do echo "::error::FOUND $l"; done
-          for r in $(find . -path "*reports/spotless*" -name "*.txt" | head -5); do echo "::error::REPORT $r"; cat "$r" | head -25 | while IFS= read -r l; do echo "::error::REP $l"; done; done
+          git fetch origin "${{ github.head_ref }}"
+          git checkout -B "${{ github.head_ref }}" "origin/${{ github.head_ref }}"
+          git config user.email "bot@aeron.local"
+          git config user.name "aeron-bot"
+          git add app/src/main/kotlin/com/aeron/browser/ui/screens/SettingsScreen.kt app/src/main/kotlin/com/aeron/browser/browser/BackupController.kt app/src/androidTest/java/com/aeron/browser/BackupRestoreTest.kt app/src/main/kotlin/com/aeron/browser/viewmodel/StorageViewModel.kt
+          if git diff --cached --quiet; then echo "::error::TEMP-NOCHANGES"; else git commit -m "style(pr2): spotlessApply (TEMP bot)" && echo "::error::TEMP-COMMIT-OK" || echo "::error::TEMP-COMMIT-FAIL"; fi
+          git push origin "HEAD:${{ github.head_ref }}" 2>&1 | tail -3 | while IFS= read -r l; do echo "::error::PUSH $l"; done
           echo "TEMP-DIAG done"
 
       - name: Compile debug
