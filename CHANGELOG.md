@@ -3,7 +3,7 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
-## [Chưa phát hành] — 0.7.3 (đang triển khai)
+## [0.7.3] — 2026-12-26 — Gỡ PiP, khiển fullscreen, đại tu UI (3 PR)
 
 ### PR 1 — Gỡ bỏ hoàn toàn Picture-in-picture
 - **Xoá PiP khỏi mọi tầng:** Rust (`PipState`, các `Action`/`Effect` PiP,
