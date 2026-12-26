@@ -111,6 +111,55 @@ enum StorageError {
     "OpenFailed",
 };
 
+// Backup restore failures (v0.7.4). Kotlin sees these as BackupException
+// subclasses; Rust renders no localized text — Kotlin maps each variant to
+// its EN/VI string resource.
+[Error]
+enum BackupError {
+    "NotAnAeronBackup",
+    "Corrupt",
+    "NewerVersionUnsupported",
+    "Empty",
+    "TooLarge",
+    "Io",
+};
+
+// How apply_backup reconciles a backup file with the live database.
+enum BackupMode {
+    "Merge",
+    "Replace",
+};
+
+// Counts of what a backup file would import (preview step, no writes yet).
+dictionary BackupPreview {
+    i64 bookmarks;
+    i64 history;
+    i64 settings;
+    i64 whitelist;
+    i64 skipped;
+    boolean newer_version;
+    i32 version;
+    string app_version;
+    i64 created_at;
+};
+
+// Outcome of a successful apply_backup.
+dictionary ApplyReport {
+    i64 bookmarks_imported;
+    i64 bookmarks_skipped;
+    i64 history_imported;
+    i64 history_skipped;
+    i64 settings_written;
+    i64 whitelist_added;
+};
+
+// Outcome of import_bookmarks_html (Netscape/Chrome bookmark file).
+dictionary BookmarkImportReport {
+    i64 imported;
+    i64 duplicates;
+    i64 skipped;
+};
+
 // Decision for a single system Back press (ported from Kotlin NavigationPolicy).
 // NOTE: in UDL mode UniFFI uses the variant *string* verbatim as the Rust enum
 // variant identifier (cf. the `Animal` fixture: UDL "Dog" -> Rust `Dog`). The
@@ -438,6 +487,7 @@ dictionary BookmarkRow {
     string url;
     string title;
     i64 created_time;
+    string folder;
 };
 
 // One omnibox suggestion (v0.6.1): a bookmark or a history visit. `host` is
@@ -491,9 +541,19 @@ interface Storage {
     boolean is_whitelisted(string domain);
     sequence<string> list_whitelist();
 
-    // --- backup ---
+    // --- backup v2 (v0.7.4): two-step restore. preview_backup parses and
+    // validates without writing; apply_backup is the only write path
+    // (Merge keeps existing rows, Replace is one atomic transaction after
+    // a VACUUM INTO snapshot to aeron.db.bak). ---
     string export_json();
-    boolean import_json(string json);
+    [Throws=BackupError]
+    BackupPreview preview_backup(string json);
+    [Throws=BackupError]
+    ApplyReport apply_backup(string json, BackupMode mode);
+
+    // --- bookmark HTML (Netscape format, Chrome-compatible) ---
+    string export_bookmarks_html();
+    BookmarkImportReport import_bookmarks_html(string html);
 
     // --- one-time v0.5.3 settings migration ---
     // Read the old Jetpack DataStore `aeron_settings.preferences_pb` (a protobuf

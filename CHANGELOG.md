@@ -3,6 +3,35 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
+## [Unreleased] — v0.7.4 (đang làm): tải xuống hoàn chỉnh + sao lưu an toàn + nhập dấu trang Chrome
+
+### PR 1 — Sao lưu v2 an toàn ở Rust (chưa có UI)
+- **Sửa lỗi mất dữ liệu khi khôi phục:** bản cũ `import_json` xoá sạch
+  lịch sử/dấu trang/cài đặt/whitelist trước khi kiểm tra cấu trúc (file
+  `{}` hay file của app khác cũng xoá dữ liệu rồi báo thành công) và nuốt
+  lỗi bằng `let _ =`. Thay bằng hai bước: `preview_backup` (chỉ đọc,
+  parse + validate, trả số lượng + số mục bỏ qua + cờ bản mới hơn) và
+  `apply_backup` (Merge mặc định không xoá gì; Replace chạy trong MỘT
+  transaction, lỗi bất kỳ rollback toàn bộ, trước đó tự snapshot DB ra
+  `aeron.db.bak` bằng `VACUUM INTO`). Lỗi qua UniFFI `[Throws=BackupError]`
+  (NotAnAeronBackup/Corrupt/NewerVersionUnsupported/Empty/TooLarge/Io).
+- **Định dạng v2** `{"format":"aeron-backup","version":2,...}`: thêm
+  `desktop_domains`, `site_permissions` và nhóm `adblock`; KHÔNG xuất khoá
+  nội bộ (`migrated_v1`), cache engine, phiên/token. Đọc được file v1 cũ.
+  Giới hạn: từ chối file >50MB, lịch sử ≤200k mục, lọc URL `javascript:`/
+  `data:`, cắt tiêu đề quá dài. Dấu trang trùng URL: bản `created_time`
+  mới hơn thắng; lịch sử trùng (url, visit_time) không nhân đôi.
+- **Nhập dấu trang HTML Chrome/Netscape đúng nghĩa:** lấy tiêu đề thật
+  trong `<A>` (giải mã HTML entity), `ADD_DATE`, tên thư mục `<H3>` vào
+  cột `folder` mới (migration cộng thêm, không DROP); trả số đã nhập/
+  trùng/bỏ; xuất HTML cũng giữ thư mục. Fixture Chrome lồng thư mục +
+  tiêu đề tiếng Việt trong `core/tests/fixtures/`.
+- Test Rust mới (`backup_test.rs`, 17 test): file `{}`, rỗng, JSON hỏng,
+  JSON app khác, version tương lai, v1 cũ, sai kiểu từng trường, Merge
+  nhập 2 lần không nhân đôi, Replace lỗi giữa chừng (inject trigger) →
+  DB nguyên vẹn, snapshot `.bak` được tạo, round-trip 10k lịch sử +
+  2k dấu trang, URL nguy hiểm bị lọc, HTML Chrome đúng số mục.
+
 ## [0.7.3] — 2026-12-26 — Gỡ PiP, khiển fullscreen, đại tu UI (3 PR)
 
 ### PR 1 — Gỡ bỏ hoàn toàn Picture-in-picture

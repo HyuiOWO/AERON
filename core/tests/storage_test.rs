@@ -146,7 +146,14 @@ fn export_import_json_roundtrip() {
 
     let json = storage.export_json();
     let storage2 = Storage::new(dir.join("second").to_string_lossy().into_owned()).unwrap();
-    assert!(storage2.import_json(json));
+    let preview = storage2.preview_backup(json.clone()).unwrap();
+    assert_eq!(preview.history, 1);
+    assert_eq!(preview.bookmarks, 1);
+    let report = storage2
+        .apply_backup(json, uniffi_aeron_core::BackupMode::Merge)
+        .unwrap();
+    assert_eq!(report.history_imported, 1);
+    assert_eq!(report.bookmarks_imported, 1);
     assert_eq!(storage2.recent_history().len(), 1);
     assert_eq!(storage2.list_bookmarks().len(), 1);
     assert_eq!(
