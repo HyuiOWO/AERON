@@ -8,6 +8,7 @@
 //! meter. Kotlin only enqueues, polls, and renders what Rust returns.
 
 use std::collections::VecDeque;
+use std::sync::Mutex;
 
 use rusqlite::params;
 
@@ -56,7 +57,12 @@ pub const STATUS_CANCELLED: &str = "Cancelled";
 fn is_valid_status(status: &str) -> bool {
     matches!(
         status,
-        STATUS_PENDING | STATUS_RUNNING | STATUS_PAUSED | STATUS_FAILED | STATUS_DONE | STATUS_CANCELLED
+        STATUS_PENDING
+            | STATUS_RUNNING
+            | STATUS_PAUSED
+            | STATUS_FAILED
+            | STATUS_DONE
+            | STATUS_CANCELLED
     )
 }
 
@@ -413,10 +419,12 @@ pub fn dangerous_extensions() -> Vec<String> {
 
 /// Sliding-window speed meter: keeps samples from the last 3 seconds and
 /// reports (last-first)/dt. A decreasing byte count (retry/restart) resets
-/// the window. One instance per in-flight download (Kotlin side).
+/// the window. One instance per in-flight download (Kotlin side). UniFFI
+/// objects are shared as `Arc<Self>`, so state sits behind a Mutex and
+/// methods take `&self`.
 #[derive(Debug, Default)]
 pub struct DownloadMeter {
-    samples: VecDeque<(i64, i64)>, // (now_ms, downloaded_bytes)
+    samples: Mutex<VecDeque<(i64, i64)>>, // (now_ms, downloaded_bytes)
 }
 
 const METER_WINDOW_MS: i64 = 3_000;
@@ -424,32 +432,29 @@ const METER_WINDOW_MS: i64 = 3_000;
 impl DownloadMeter {
     pub fn new() -> Self {
         DownloadMeter {
-            samples: VecDeque::new(),
+            samples: Mutex::new(VecDeque::new()),
         }
     }
 
     /// Record a sample; returns the current speed in bytes/second (0 until
     /// two samples span a positive interval).
-    pub fn push_sample(&mut self, now_ms: i64, downloaded_bytes: i64) -> i64 {
-        if let Some(&(_, last)) = self.samples.back() {
+    pub fn push_sample(&self, now_ms: i64, downloaded_bytes: i64) -> i64 {
+        let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(&(_, last)) = samples.back() {
             if downloaded_bytes < last {
-                self.samples.clear();
+                samples.clear();
             }
         }
-        self.samples.push_back((now_ms, downloaded_bytes));
-        while self.samples.len() > 1 {
-            let front_t = self.samples.front().map(|s| s.0).unwrap_or(now_ms);
+        samples.push_back((now_ms, downloaded_bytes));
+        while samples.len() > 1 {
+            let front_t = samples.front().map(|s| s.0).unwrap_or(now_ms);
             if now_ms - front_t > METER_WINDOW_MS {
-                self.samples.pop_front();
+                samples.pop_front();
             } else {
                 break;
             }
         }
-        self.speed_bps()
-    }
-
-    fn speed_bps(&self) -> i64 {
-        let (Some(&(t0, d0)), Some(&(t1, d1))) = (self.samples.front(), self.samples.back()) else {
+        let (Some(&(t0, d0)), Some(&(t1, d1))) = (samples.front(), samples.back()) else {
             return 0;
         };
         let dt = t1 - t0;
