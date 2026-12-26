@@ -41,7 +41,7 @@ class PerfMeasureTest {
             val intent =
                 Intent(context, MainActivity::class.java)
                     .addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
                     )
             activity = instrumentation.startActivitySync(intent)
             val act = activity
