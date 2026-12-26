@@ -13,9 +13,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.aeron.browser.ui.rememberReducedMotion
-import com.aeron.browser.ui.theme.AERONMotion
-import com.aeron.browser.ui.theme.AERONRadius
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,6 +56,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aeron.browser.R
+import com.aeron.browser.ui.rememberReducedMotion
+import com.aeron.browser.ui.theme.AERONMotion
+import com.aeron.browser.ui.theme.AERONRadius
 import uniffi.aeron_core.SuggestionRow
 
 /**
@@ -99,69 +99,69 @@ fun AddressBar(
         AnimatedVisibility(
             visible = expanded && suggestions.isNotEmpty(),
             enter =
-                if (reduceMotion) {
-                    EnterTransition.None
-                } else {
-                    fadeIn(tween(AERONMotion.DurationMedium)) +
-                        expandVertically(tween(AERONMotion.DurationMedium))
-                },
+            if (reduceMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(AERONMotion.DurationMedium)) +
+                    expandVertically(tween(AERONMotion.DurationMedium))
+            },
             exit =
-                if (reduceMotion) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(tween(AERONMotion.DurationShort)) +
-                        shrinkVertically(tween(AERONMotion.DurationShort))
-                },
+            if (reduceMotion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(AERONMotion.DurationShort)) +
+                    shrinkVertically(tween(AERONMotion.DurationShort))
+            },
         ) {
             Column {
                 Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                tonalElevation = 3.dp,
-                shape = RoundedCornerShape(AERONRadius.Large),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            ) {
-                Column {
-                    suggestions.take(5).forEach { row ->
-                        Row(
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { onNavigate(row.url) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                when {
-                                    row.kind == "search" -> Icons.Rounded.Search
-                                    row.isBookmark || row.kind == "bookmark" -> Icons.Rounded.Star
-                                    else -> Icons.Rounded.History
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    row.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    tonalElevation = 3.dp,
+                    shape = RoundedCornerShape(AERONRadius.Large),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                ) {
+                    Column {
+                        suggestions.take(5).forEach { row ->
+                            Row(
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigate(row.url) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    when {
+                                        row.kind == "search" -> Icons.Rounded.Search
+                                        row.isBookmark || row.kind == "bookmark" -> Icons.Rounded.Star
+                                        else -> Icons.Rounded.History
+                                    },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                if (row.host.isNotEmpty()) {
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(
-                                        row.host,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        row.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (row.host.isNotEmpty()) {
+                                        Text(
+                                            row.host,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
                 Spacer(Modifier.height(4.dp))
             }
         }

@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -67,13 +68,12 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.browser.AdblockManager
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.aeron.browser.ui.Screen
-import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.components.AddressBar
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.rememberReducedMotion
 import com.aeron.browser.ui.safeNavigate
+import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel

@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.aeron.browser.ui.theme.AERONRadius
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -81,6 +80,7 @@ import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.rememberReducedMotion
+import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.viewmodel.BrowserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -162,7 +162,10 @@ fun TabsScreen(nav: NavHostController, browserVm: BrowserViewModel) {
                                 }
                             },
                         ) {
-                            Icon(Icons.Rounded.Restore, contentDescription = stringResource(R.string.restore_closed_tab))
+                            Icon(
+                                Icons.Rounded.Restore,
+                                contentDescription = stringResource(R.string.restore_closed_tab),
+                            )
                         }
                     }
                     IconButton(onClick = { showSortDialog = true }) {
