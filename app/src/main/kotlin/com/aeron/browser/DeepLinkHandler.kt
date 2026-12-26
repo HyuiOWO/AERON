@@ -10,4 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 object DeepLinkHandler {
     val pendingUrl = MutableStateFlow<String?>(null)
+
+    /** True when a download-completion notification asked us to open the
+     * in-app Downloads screen (v0.7.4 PR3). */
+    val pendingDownloads = MutableStateFlow(false)
 }

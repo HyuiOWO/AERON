@@ -39,8 +39,10 @@
 - **PR2 UI sao lưu/khôi phục:** nhóm "Dữ liệu và sao lưu" trong
   Settings (SAF backup/restore Merge/Replace/preview, nhập/xuất dấu
   trang HTML), `BackupController` + instrumented test.
-- **PR3:** Downloads hoàn chỉnh (bảng `downloads`, `DownloadTracker`,
-  màn hình Downloads mới).
+- **PR3 Downloads hoàn chỉnh (ĐÃ CODE, chờ CI + merge):** bảng
+  `downloads` + `DownloadMeter` ở Rust, `DownloadTracker` poll
+  DownloadManager, màn hình Downloads mới (gom ngày, tốc độ/ETA,
+  tải lại/huỷ/mở), xác nhận đuôi thực thi.
 - **PR4:** Settings gom nhóm + README + phát hành v0.7.4 (versionCode 24).
 
 ## v0.7.2 — PiP nâng cao, mở từ app khác, tính năng web (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
