@@ -40,7 +40,9 @@ class PerfMeasureTest {
             val startAt = SystemClock.elapsedRealtime()
             val intent =
                 Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    )
             activity = instrumentation.startActivitySync(intent)
             val act = activity
             val deadline = startAt + 60_000
