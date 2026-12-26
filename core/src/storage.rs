@@ -1762,7 +1762,7 @@ fn parse_netscape_bookmarks(html: &str) -> Vec<RawBookmark> {
             }
             continue;
         }
-        let name_end = tag.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(tag.len());
+        let name_end = tag.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(tag.len());
         let name = &tag[..name_end];
         if name.eq_ignore_ascii_case("dl") {
             dl_depth += 1;

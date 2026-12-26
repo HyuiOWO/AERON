@@ -380,11 +380,11 @@ fn export_shape_v2_and_dedicated_fields_round_trip() {
 #[test]
 fn round_trip_large_sample() {
     let (a, dir) = seeded("roundtrip_large");
-    for i in 0..10_000 {
+    for i in 0..10_000i64 {
         a.add_visit(
             format!("https://hist.example/{i}"),
             format!("Visit {i}"),
-            i64::try_from(i).unwrap_or(0),
+            i,
         );
     }
     for i in 0..2_000 {
