@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -36,7 +37,7 @@ import com.aeron.browser.R
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.viewmodel.StorageViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun WhitelistScreen(nav: NavHostController, adblockVm: StorageViewModel) {
     val whitelist by adblockVm.whitelist.collectAsStateWithLifecycle()

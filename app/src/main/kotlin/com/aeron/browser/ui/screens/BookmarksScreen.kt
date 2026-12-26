@@ -1,6 +1,7 @@
 package com.aeron.browser.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -32,7 +33,7 @@ import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun BookmarksScreen(nav: NavHostController, bookmarkVm: StorageViewModel, browserVm: BrowserViewModel) {
     val items by bookmarkVm.filtered.collectAsStateWithLifecycle()
