@@ -23,9 +23,9 @@ object AERONRadius {
  * numbers; reduced-motion callers pass 0 / snap() instead.
  */
 object AERONMotion {
-    const val DurationShort = 150
-    const val DurationMedium = 250
-    const val DurationLong = 350
+    val DurationShort = 150
+    val DurationMedium = 250
+    val DurationLong = 350
 }
 
 object AERONSpace {
