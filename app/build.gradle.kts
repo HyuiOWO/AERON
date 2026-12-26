@@ -183,4 +183,5 @@ dependencies {
     // avoid depending on the spotty androidx.activity:activity-testing module.)
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
