@@ -156,6 +156,42 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-v2-
 
+      # TEMP-DIAG: spotlessApply diff dump across steps (annotations cap per step). STRIP before merge.
+      - name: TEMP prep diff
+        run: |
+          gradle :app:spotlessApply --no-daemon > /tmp/sa.log 2>&1
+          git diff -U1 -- app/src/main/kotlin/com/aeron/browser/ui/screens/SettingsScreen.kt app/src/main/kotlin/com/aeron/browser/browser/BackupController.kt app/src/androidTest/java/com/aeron/browser/BackupRestoreTest.kt app/src/main/kotlin/com/aeron/browser/viewmodel/StorageViewModel.kt | grep -E "^[+-]" | grep -vE "^[-+]{3}" > /tmp/d.txt
+          wc -l /tmp/d.txt
+      - name: TEMP dump 1
+        run: |
+          sed -n '1,10p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 2
+        run: |
+          sed -n '11,20p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 3
+        run: |
+          sed -n '21,30p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 4
+        run: |
+          sed -n '31,40p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 5
+        run: |
+          sed -n '41,50p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 6
+        run: |
+          sed -n '51,60p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 7
+        run: |
+          sed -n '61,70p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 8
+        run: |
+          sed -n '71,80p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 9
+        run: |
+          sed -n '81,90p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
+      - name: TEMP dump 10
+        run: |
+          sed -n '91,100p' /tmp/d.txt | while IFS= read -r l; do echo "::error::DIFF $l"; done
       - name: Compile debug
         run: |
           set -o pipefail
