@@ -584,20 +584,25 @@ impl Storage {
     /// All downloads, active first (Running, Pending, Paused), then Failed,
     /// Cancelled, Done — newest first within each group.
     pub fn list_downloads(&self) -> Vec<DownloadRow> {
+        // NOTE: mirrors query_bookmarks' shape on purpose — a let-bound
+        // `rows` (not a tail-position match) keeps rusqlite's statement
+        // temporaries inside this statement's scope.
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let sql = format!(
-            "SELECT {DOWNLOAD_COLUMNS} FROM downloads ORDER BY \
+        let rows: Vec<DownloadRow> = match conn.prepare(concat!(
+            "SELECT ",
+            DOWNLOAD_COLUMNS,
+            " FROM downloads ORDER BY \
              CASE status WHEN 'Running' THEN 0 WHEN 'Pending' THEN 1 WHEN 'Paused' THEN 2 \
              WHEN 'Failed' THEN 3 WHEN 'Cancelled' THEN 4 ELSE 5 END, created_time DESC, id DESC"
-        );
-        let mut stmt = match conn.prepare(&sql) {
-            Ok(s) => s,
-            Err(_) => return Vec::new(),
-        };
-        match stmt.query_map(params![], row_from) {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
+        )) {
+            Ok(mut stmt) => stmt
+                .query_map(params![], row_from)
+                .ok()
+                .map(|r| r.filter_map(|x| x.ok()).collect())
+                .unwrap_or_default(),
             Err(_) => Vec::new(),
-        }
+        };
+        rows
     }
 
     /// One row by DownloadManager id, if tracked.
