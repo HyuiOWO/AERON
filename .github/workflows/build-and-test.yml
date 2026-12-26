@@ -160,7 +160,9 @@ jobs:
           hits = [l for l in lines if l.lstrip().startswith('e: file')]
           for l in hits[:50]:
               print(f"::error title=KERR::{l.replace('%', ' ').strip()[:280]}")
-          for l in lines[-40:]:
+          import re as _re
+          errs = [l for l in lines if _re.search(r'(FAILURE|Caused by|Could not|429|error:|Exception|429)', l)]
+          for l in errs[:40]:
               print(f"::error title=KERR-TAIL::{l.replace('%', ' ').strip()[:280]}")
           PYEOF
 
