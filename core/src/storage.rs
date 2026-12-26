@@ -879,7 +879,8 @@ impl Storage {
                 clamp_chars(e.title.trim(), BACKUP_MAX_TITLE_CHARS)
             };
             let created = if e.add_date_ms > 0 { e.add_date_ms } else { now_ms() };
-            match existing.get(url) {
+            let existing_ct = existing.get(url).copied();
+            match existing_ct {
                 None => {
                     match tx.execute(
                         "INSERT INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, ?4)",
@@ -892,7 +893,7 @@ impl Storage {
                         Err(_) => report.skipped += 1,
                     }
                 }
-                Some(&ct) => {
+                Some(ct) => {
                     report.duplicates += 1;
                     if created > ct {
                         let _ = tx.execute(
@@ -1513,11 +1514,12 @@ fn parse_backup(json: &str) -> Result<ParsedBackup, BackupError> {
                 created_time,
                 folder,
             };
-            match by_url.get(&item.url) {
-                Some(existing) if existing.created_time >= item.created_time => {}
-                _ => {
-                    by_url.insert(item.url.clone(), item);
-                }
+            let keep_existing = matches!(
+                by_url.get(&item.url),
+                Some(existing) if existing.created_time >= item.created_time
+            );
+            if !keep_existing {
+                by_url.insert(item.url.clone(), item);
             }
         }
         parsed.bookmarks = by_url.into_values().collect();
@@ -1740,7 +1742,7 @@ fn parse_netscape_bookmarks(html: &str) -> Vec<RawBookmark> {
         if let Some(close) = tag.strip_prefix('/') {
             if close.trim().eq_ignore_ascii_case("dl") {
                 dl_depth = dl_depth.saturating_sub(1);
-                while matches!(folder_stack.last(), Some(&(d, _)) if d > dl_depth) {
+                while folder_stack.last().is_some_and(|(d, _)| *d > dl_depth) {
                     folder_stack.pop();
                 }
             }
