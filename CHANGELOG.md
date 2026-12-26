@@ -32,6 +32,22 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   DB nguyên vẹn, snapshot `.bak` được tạo, round-trip 10k lịch sử +
   2k dấu trang, URL nguy hiểm bị lọc, HTML Chrome đúng số mục.
 
+### PR 2 — UI sao lưu/khôi phục + nhập/xuất dấu trang (Settings)
+- Nhóm **"Dữ liệu và sao lưu"** trong Settings: Sao lưu dữ liệu (SAF
+  CreateDocument, tên `aeron-backup-YYYY-MM-DD.json`), Khôi phục (SAF
+  OpenDocument, đọc có giới hạn 50MB) → dialog xem trước số mục + chọn
+  Merge (mặc định) / Replace (cảnh báo, có bản an toàn) → báo kết quả và
+  tự tải lại cài đặt vào UI (`StorageViewModel.reloadAllFromStorage`;
+  desktop sites/site permissions/tab áp dụng khi khởi động lại — có ghi
+  rõ trong dialog), Nhập dấu trang Chrome (.html), Xuất dấu trang (.html).
+- `BackupController` tách riêng (mọi IO ngoài main thread, ánh xạ lỗi
+  Rust `BackupException` → chuỗi EN+VI ở Kotlin); dialog luôn ghi "Tệp
+  sao lưu chứa lịch sử duyệt web; hãy giữ an toàn". Chỉ dùng SAF — không
+  quyền storage rộng, không tự gửi tệp đi đâu.
+- Instrumented test `BackupRestoreTest` qua FileProvider trên cache:
+  backup → xoá dữ liệu → Replace trở lại khớp; Merge 2 lần không nhân
+  đôi; file `{}` bị từ chối, dữ liệu nguyên vẹn; HTML mẫu đúng số mục.
+
 ## [0.7.3] — 2026-12-26 — Gỡ PiP, khiển fullscreen, đại tu UI (3 PR)
 
 ### PR 1 — Gỡ bỏ hoàn toàn Picture-in-picture

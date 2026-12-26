@@ -541,6 +541,10 @@ interface Storage {
     boolean is_whitelisted(string domain);
     sequence<string> list_whitelist();
 
+    // --- row counts (backup UI summaries; impls already in storage.rs) ---
+    i64 history_count();
+    i64 bookmark_count();
+
     // --- backup v2 (v0.7.4): two-step restore. preview_backup parses and
     // validates without writing; apply_backup is the only write path
     // (Merge keeps existing rows, Replace is one atomic transaction after

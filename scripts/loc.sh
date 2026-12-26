@@ -71,6 +71,7 @@ KOTLIN_PLATFORM=(
   app/src/main/kotlin/com/aeron/browser/browser/FaviconStore.kt
   app/src/main/kotlin/com/aeron/browser/browser/VideoScripts.kt
   app/src/main/kotlin/com/aeron/browser/browser/DownloadUtil.kt
+  app/src/main/kotlin/com/aeron/browser/browser/BackupController.kt
   app/src/main/kotlin/com/aeron/browser/browser/DownloadCoordinator.kt
   app/src/main/kotlin/com/aeron/browser/browser/WebViewExtras.kt
   app/src/main/kotlin/com/aeron/browser/browser/CacheManager.kt
