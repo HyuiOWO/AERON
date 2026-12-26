@@ -1,11 +1,8 @@
 package com.aeron.browser
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -14,15 +11,16 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Performance measurements for the v0.7.3 PR3 UI pass (item E): cold start
- * (icon tap -> Home logo composed) and Tabs-open (bottom-bar tabs button ->
- * Tabs screen title). Results print as `PERF ...` lines into the
- * instrumentation output (surfaced by the TEMP diagnostic dump into CI
+ * (activity start -> browser UI interactive) and Tabs-open (bottom-bar tabs
+ * button -> Tabs screen title). Results report through instrumentation
+ * status as `PERF ...` lines (surfaced by the TEMP diagnostic dump into CI
  * annotations); they assert nothing about magnitude — this is a measuring
  * instrument, not a gate, so slow emulator boots cannot flake the suite.
+ * Compose has no per-node AndroidViews, so UiAutomator semantics are the
+ * observation channel.
  */
 @RunWith(AndroidJUnit4::class)
 class PerfMeasureTest {
@@ -35,17 +33,14 @@ class PerfMeasureTest {
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val activity = instrumentation.startActivitySync(intent)
-        // Cold start: until the Home wordmark (contentDescription = app
-        // name) is shown — i.e. session restore + first composition done.
-        val appName = context.getString(R.string.app_name)
+        val device = UiDevice.getInstance(instrumentation)
+        val tabsDesc = context.getString(R.string.tabs)
+        // Cold start: until the bottom-bar tabs button exists (browser UI
+        // composed, session restored, first frame interactive).
         val homeDeadline = startAt + 15_000
         var homeAt = -1L
         while (SystemClock.elapsedRealtime() < homeDeadline) {
-            val shown = AtomicBoolean(false)
-            instrumentation.runOnMainSync {
-                shown.set(findShownByDesc(activity, appName))
-            }
-            if (shown.get()) {
+            if (device.findObject(By.desc(tabsDesc)) != null) {
                 homeAt = SystemClock.elapsedRealtime()
                 break
             }
@@ -56,10 +51,7 @@ class PerfMeasureTest {
             activity.finish()
             return
         }
-        // Tabs open: tap the bottom-bar tabs button (contentDescription =
-        // R.string.tabs), wait for the "Tabs · N" title to appear.
-        val device = UiDevice.getInstance(instrumentation)
-        val tabsDesc = context.getString(R.string.tabs)
+        // Tabs open: tap the tabs button, wait for the "Tabs · N" title.
         val button = device.wait(Until.findObject(By.desc(tabsDesc)), 10_000)
         if (button == null) {
             perf("PERF tabs_open_ms=-2 (tabs button not found)")
@@ -94,19 +86,5 @@ class PerfMeasureTest {
         bundle.putString("PERF", line)
         InstrumentationRegistry.getInstrumentation().sendStatus(0, bundle)
         println(line)
-    }
-
-    // Depth-first search for a shown view with this contentDescription.
-    private fun findShownByDesc(activity: Activity, desc: String): Boolean {
-        fun walk(v: View): Boolean {
-            if (v.contentDescription?.toString() == desc && v.isShown) return true
-            if (v is ViewGroup) {
-                for (i in 0 until v.childCount) {
-                    if (walk(v.getChildAt(i))) return true
-                }
-            }
-            return false
-        }
-        return walk(activity.window.decorView)
     }
 }
