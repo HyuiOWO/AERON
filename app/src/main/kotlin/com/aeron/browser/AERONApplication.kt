@@ -55,6 +55,7 @@ class AERONApplication : Application() {
 
         runStep("TabWebViewManager") { tabManager = TabWebViewManager(this) }
         storage = openStorage()
+        com.aeron.browser.browser.DownloadTracker.start(this, storage)
 
         // --- one-time v0.5.3 → v0.5.5 data migrations (no data loss) ---
         // Settings: read the old Jetpack DataStore preferences blob and copy the

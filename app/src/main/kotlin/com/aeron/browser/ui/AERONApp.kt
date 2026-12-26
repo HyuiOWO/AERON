@@ -8,22 +8,28 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.aeron.browser.DeepLinkHandler
+import com.aeron.browser.R
 import com.aeron.browser.browser.AdblockManager
+import com.aeron.browser.browser.DownloadCoordinator
 import com.aeron.browser.ui.screens.AboutScreen
 import com.aeron.browser.ui.screens.AdblockSettingsScreen
 import com.aeron.browser.ui.screens.BookmarksScreen
@@ -76,6 +82,26 @@ fun AERONApp() {
     }
 
     AERONTheme(darkTheme = darkTheme, amoled = amoled) {
+        // Dangerous-extension confirmation (v0.7.4 PR3): shown wherever a
+        // download is triggered; the plan was already made by Rust.
+        val pendingDownload by DownloadCoordinator.pendingConfirmation.collectAsStateWithLifecycle()
+        pendingDownload?.let { pending ->
+            AlertDialog(
+                onDismissRequest = { DownloadCoordinator.cancelPending() },
+                title = { Text(stringResource(R.string.download_confirm_title)) },
+                text = { Text(stringResource(R.string.download_confirm_body, pending.filename)) },
+                confirmButton = {
+                    TextButton(onClick = { DownloadCoordinator.confirmPending() }) {
+                        Text(stringResource(R.string.download_confirm_button))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { DownloadCoordinator.cancelPending() }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
         // Root surface (v0.6.3): guarantees onBackground content color on
         // every route, so no screen can render invisible black-on-black text.
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
@@ -90,6 +116,15 @@ fun AERONApp() {
                 }
             } else {
                 val nav = rememberNavController()
+                // Download completion deep link (v0.7.4 PR3).
+                LaunchedEffect(nav) {
+                    DeepLinkHandler.pendingDownloads.collect { pending ->
+                        if (pending) {
+                            nav.navigate(Screen.Downloads.route) { launchSingleTop = true }
+                            DeepLinkHandler.pendingDownloads.value = false
+                        }
+                    }
+                }
                 // Screen transitions: soft fade + slight horizontal slide,
                 // 250 ms; instant when the system reduce-motion setting is on.
                 val reduceMotion = rememberReducedMotion()

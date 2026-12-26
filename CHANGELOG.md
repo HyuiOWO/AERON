@@ -32,6 +32,33 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   DB nguyên vẹn, snapshot `.bak` được tạo, round-trip 10k lịch sử +
   2k dấu trang, URL nguy hiểm bị lọc, HTML Chrome đúng số mục.
 
+### PR 3 — Downloads hoàn chỉnh (ledger ở Rust + DownloadTracker)
+- **Sổ cái `downloads` trong Rust:** mỗi lượt tải được ghi một dòng
+  (`system_id`, tên tệp ĐÃ DUYỆT, mime, tổng/đã-tải, trạng thái,
+  reason_code, thời gian tạo/kết thúc, URI cục bộ) — màn hình Downloads
+  không còn là nút mở thư mục hệ thống mà liệt kê thật, gom theo ngày
+  (Hôm nay/Hôm qua/Tuần này/Cũ hơn, ranh giới ngày UTC), mục đang tải
+  xếp trên. Lần mở DB đầu tiên tự tạo bảng (migration cộng thêm).
+- **Chính sách tên tệp ở Rust** (`plan_download`): lọc ký tự cấm +
+  dấu phân cách + `..` (chống path traversal), giải mã %XX từ URL, thêm
+  đuôi theo MIME khi thiếu, cắt còn 120 ký tự giữ đuôi, chống trùng tên
+  bằng hậu tố `(1)`, `(2)`…; tệp có đuôi thực thi (apk/exe/sh/…) — kể
+  cả trá hình `invoice.pdf.apk` — phải qua hộp thoại xác nhận mới tải.
+- **`DownloadTracker` (Kotlin):** vòng lặp poll DownloadManager duy nhất
+  của tiến trình: ghi mẫu tiến độ về ledger, tính tốc độ bằng
+  cửa sổ trượt 3 giây ở Rust (`DownloadMeter`, tải lại từ đầu thì reset),
+  hiển thị tiến độ + tốc độ + ETA ước lượng, và gửi đúng MỘT thông báo
+  khi hoàn tất (chạm vào mở thẳng màn hình Downloads qua deep-link).
+  DownloadManager không có API pause nên không có nút tạm dừng; thất
+  bại/đã huỷ có nút Tải lại (tạo request mới, xoá bản ghi cũ).
+- Màn hình Downloads mới: icon theo loại tệp (ảnh/video/nhạc/tài
+  liệu/zip/apk), menu từng dòng (Mở/Tải lại/Huỷ/Xoá bản ghi), menu
+  tổng (Xoá mục đã xong, Mở thư mục hệ thống).
+- Test: Rust `downloads_test.rs` (12 test: sanitize, dedupe, clamp,
+  CRUD ledger, thứ tự active-trước, nhóm ngày, phân loại, ETA/format,
+  meter trượt cửa sổ) + instrumented `DownloadTrackerTest` (plan →
+  enqueue thật → sync → cancel trên emulator).
+
 ### PR 2 — UI sao lưu/khôi phục + nhập/xuất dấu trang (Settings)
 - Nhóm **"Dữ liệu và sao lưu"** trong Settings: Sao lưu dữ liệu (SAF
   CreateDocument, tên `aeron-backup-YYYY-MM-DD.json`), Khôi phục (SAF

@@ -59,6 +59,15 @@ pub use crate::session::{
 mod url;
 pub use crate::url::SearchEngine;
 
+// Download ledger, filename policy and formatting helpers (v0.7.4 PR3).
+// Kotlin DownloadTracker polls DownloadManager; all decisions live here.
+mod downloads;
+pub use crate::downloads::{
+    dangerous_extensions, download_category, download_day_group, download_eta_seconds,
+    download_retryable, format_download_size, DownloadMeter, DownloadPlan, DownloadRow,
+    DownloadSize,
+};
+
 // QR matrix generation for the page-QR dialog (v0.7.0 PR3). Rust builds the
 // module matrix; Kotlin only draws it.
 mod qr;

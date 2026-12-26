@@ -129,7 +129,7 @@ pub struct BookmarkImportReport {
 }
 
 pub struct Storage {
-    conn: Arc<Mutex<Connection>>,
+    pub(crate) conn: Arc<Mutex<Connection>>,
     // On-disk path of the main DB file (used for the pre-restore snapshot
     // taken before a Replace-restore; see `apply_backup`).
     db_path: String,
@@ -170,7 +170,7 @@ impl SuggestionEntry {
     }
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     // `Duration::as_millis()` is a `u128`; convert via `try_from` (rather than
     // `as i64`) so clippy's `cast_possible_truncation` stays quiet on the
     // strictly-wider `u128 -> i64` conversion.
@@ -471,7 +471,23 @@ impl Storage {
                 domain TEXT PRIMARY KEY
             );
             CREATE INDEX IF NOT EXISTS idx_history_url_visit
-                ON history (url, visit_time);",
+                ON history (url, visit_time);
+            CREATE TABLE IF NOT EXISTS downloads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                system_id INTEGER NOT NULL DEFAULT 0,
+                url TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                mime TEXT NOT NULL DEFAULT '',
+                total_bytes INTEGER NOT NULL DEFAULT -1,
+                downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Pending',
+                reason_code INTEGER NOT NULL DEFAULT 0,
+                created_time INTEGER NOT NULL,
+                finished_time INTEGER NOT NULL DEFAULT 0,
+                local_uri TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_downloads_created
+                ON downloads (created_time DESC);",
         );
         // v0.7.3 migration: PiP was removed; drop its legacy setting so a
         // pre-0.7.3 install upgrades cleanly (idempotent on every open).
