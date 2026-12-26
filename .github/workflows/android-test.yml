@@ -161,11 +161,8 @@ jobs:
         run: |
           gradle :app:compileDebugKotlin --no-daemon 2>&1 | grep -E "^e: |error:" | head -30 | while IFS= read -r l; do echo "::error::$l"; done
           gradle :app:spotlessApply --no-daemon > /tmp/spotless_apply.log 2>&1
-          for f in app/src/main/kotlin/com/aeron/browser/ui/screens/SettingsScreen.kt app/src/main/kotlin/com/aeron/browser/browser/BackupController.kt app/src/androidTest/java/com/aeron/browser/BackupRestoreTest.kt; do
-            echo "::error::BEGIN $f"
-            gzip -c "$f" | base64 -w100 | while IFS= read -r l; do echo "::error::B64 $l"; done
-            echo "::error::END $f"
-          done
+          find . -path "*spotless*" -type f | head -20 | while IFS= read -r l; do echo "::error::FOUND $l"; done
+          for r in $(find . -path "*reports/spotless*" -name "*.txt" | head -5); do echo "::error::REPORT $r"; cat "$r" | head -25 | while IFS= read -r l; do echo "::error::REP $l"; done; done
           echo "TEMP-DIAG done"
 
       - name: Compile debug
