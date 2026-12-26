@@ -18,6 +18,16 @@ object AERONRadius {
     val Full = 999.dp
 }
 
+/**
+ * Shared motion durations (ms). Screens pick a tier instead of magic
+ * numbers; reduced-motion callers pass 0 / snap() instead.
+ */
+object AERONMotion {
+    val DurationShort = 150
+    val DurationMedium = 250
+    val DurationLong = 350
+}
+
 object AERONSpace {
     val XS = 4.dp
     val S = 8.dp

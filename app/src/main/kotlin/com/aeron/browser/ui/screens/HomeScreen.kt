@@ -12,10 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
+import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.theme.AERONSpace
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
@@ -43,10 +44,10 @@ private data class Shortcut(val name: String, val url: String, val icon: ImageVe
 
 private val SHORTCUTS =
     listOf(
-        Shortcut("Google", "google.com", Icons.Filled.Search),
-        Shortcut("YouTube", "youtube.com", Icons.Filled.PlayCircle),
-        Shortcut("Wikipedia", "wikipedia.org", Icons.Filled.MenuBook),
-        Shortcut("GitHub", "github.com", Icons.Filled.Code),
+        Shortcut("Google", "google.com", Icons.Rounded.Search),
+        Shortcut("YouTube", "youtube.com", Icons.Rounded.PlayCircle),
+        Shortcut("Wikipedia", "wikipedia.org", Icons.Rounded.MenuBook),
+        Shortcut("GitHub", "github.com", Icons.Rounded.Code),
     )
 
 @Composable
@@ -109,7 +110,7 @@ fun HomeScreen(nav: NavHostController, browserVm: BrowserViewModel, bookmarkVm: 
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(AERONRadius.Large),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.size(52.dp),
                     ) {

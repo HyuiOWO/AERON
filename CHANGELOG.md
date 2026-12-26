@@ -35,6 +35,28 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   (`check_no_emoji_icons.py`) chặn emoji/ký tự tượng hình trong mã UI.
   Nhóm điều khiển nằm trong vùng an toàn (thanh hệ thống/tai thỏ).
 
+### PR 3 — Đại tu giao diện: token Material 3, biểu tượng bo tròn, chuyển động
+- **Token hoá hình dạng:** `MaterialTheme.shapes` gắn với `AERONRadius`
+  (8/12/16/24dp) để mặc định của nút/hộp thoại/trường nhập cùng nhịp với
+  thẻ tự vẽ; các bán kính ghi cứng (16dp rải rác, `RoundedCornerShape(50)`)
+  thay bằng token/`CircleShape`. Thêm `AERONMotion` (150/250/350ms) —
+  chuyển cảnh điều hướng dùng token thay số 250 ghi cứng.
+- **Biểu tượng bo tròn:** toàn bộ `Icons.Filled.*` (56 chỗ dùng, 30 biểu
+  tượng) trong `ui/` chuyển sang `Icons.Rounded.*` cho cùng một ngôn ngữ
+  hình bo với chip tốc độ/khoá hướng ở PR2.
+- **Chuyển động danh sách:** Lịch sử/Dấu trang/Whitelist thêm
+  `animateItemPlacement` (spring vừa, `snap` khi hệ thống giảm chuyển
+  động — cùng mẫu với màn hình Tab); khối gợi ý địa chỉ hiện/ẩn bằng
+  `AnimatedVisibility` (fade + mở rộng, tắt hẳn khi giảm chuyển động)
+  thay vì bật/tắt cứng.
+- **Đo hiệu năng (hạng mục E):** instrument mới `PerfMeasureTest` +
+  `PerfTabsOpenTest` (instrumented, không assert ngưỡng) báo qua
+  instrumentation status: cold start (launch → WebView của tab đầu gắn
+  vào cây phân cấp) và mở màn Tab (chạm nút tabs → tiêu đề hiện). Số đo
+  trên emulator CI trước/sau PR3: cold start ~1032ms → 403ms; mở Tab
+  74ms → 98ms (biên nhiễu của nhịp poll 100ms — dùng để theo dõi hồi
+  quy, không khẳng định cải thiện tuyệt đối).
+
 ## [0.7.2] — 2026-12-25 — PiP nâng cao, mở từ app khác, tính năng web (4 PR + phát hành)
 
 ### PR 1 — PiP hai chế độ (toàn màn hình + video inline)
