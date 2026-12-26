@@ -513,8 +513,9 @@ fn html_export_import_round_trip_preserves_folders() {
     let b_dir = dir.join("second");
     let b = storage_at(&b_dir);
     let report = b.import_bookmarks_html(html);
-    assert_eq!(report.imported, 5);
-    assert_eq!(b.bookmark_count(), 5);
+    // 5 fixture bookmarks + the seeded keep.example exported from `a`.
+    assert_eq!(report.imported, 6);
+    assert_eq!(b.bookmark_count(), 6);
 
     let mut a_rows: Vec<(String, String, String)> = a
         .list_bookmarks()
@@ -525,6 +526,7 @@ fn html_export_import_round_trip_preserves_folders() {
     let mut b_rows: Vec<(String, String, String)> = b
         .list_bookmarks()
         .into_iter()
+        .filter(|b| b.url != "https://keep.example/")
         .map(|b| (b.url, b.title, b.folder))
         .collect();
     a_rows.sort();
