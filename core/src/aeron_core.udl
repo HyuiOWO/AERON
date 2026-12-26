@@ -121,7 +121,7 @@ enum BackupError {
     "NewerVersionUnsupported",
     "Empty",
     "TooLarge",
-    "Io",
+    "Internal",
 };
 
 // How apply_backup reconciles a backup file with the live database.

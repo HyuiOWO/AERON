@@ -293,7 +293,7 @@ fn replace_rolls_back_everything_on_mid_failure() {
         "settings": {"theme_mode": "DARK"}
     }"#;
     let err = s.apply_backup(json.to_string(), BackupMode::Replace).unwrap_err();
-    assert_eq!(err, BackupError::Io);
+    assert_eq!(err, BackupError::Internal);
     // The whole Replace must have rolled back: originals intact, no partials.
     assert!(s.is_bookmarked("https://keep.example/".to_string()));
     assert!(!s.is_bookmarked("https://good.example/".to_string()));

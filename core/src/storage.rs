@@ -84,6 +84,8 @@ pub enum BackupError {
     Empty,
     #[error("backup file is too large")]
     TooLarge,
+    #[error("database error while applying the backup")]
+    Internal,
 }
 
 /// How [Storage::apply_backup] reconciles the file with the live DB.
@@ -202,6 +204,18 @@ fn html_escape(s: &str) -> String {
         }
     }
     out
+}
+
+fn open_readonly(path: &str) -> Option<Connection> {
+    Connection::open(path).ok()
+}
+
+fn open_in_memory() -> Option<Connection> {
+    // Last-resort fallback so the UI always has somewhere to talk to. Returns
+    // `None` only if SQLite itself cannot create an in-memory database (about as
+    // unrecoverable as it gets); the caller then surfaces `StorageError::OpenFailed`
+    // to Kotlin instead of panicking across the FFI boundary.
+    Connection::open_in_memory().ok()
 }
 
 fn open_or_recover(main: &str, bak: &Path) -> Option<Connection> {
@@ -1093,7 +1107,7 @@ impl Storage {
     ///   snapshot of the current DB is written to `aeron.db.bak` (the same
     ///   file the crash-recovery path uses).
     ///
-    /// Every `execute` result is checked; errors abort with `Io` after
+    /// Every `execute` result is checked; errors abort with `Internal` after
     /// rollback. No `let _ =` error swallowing on the write path.
     pub fn apply_backup(&self, json: String, mode: BackupMode) -> Result<ApplyReport, BackupError> {
         let parsed = parse_backup(&json)?;
@@ -1113,11 +1127,11 @@ impl Storage {
         let mut report = ApplyReport::default();
         {
             let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-            let tx = conn.transaction().map_err(|_| BackupError::Io)?;
+            let tx = conn.transaction().map_err(|_| BackupError::Internal)?;
             if mode == BackupMode::Replace {
                 for table in ["history", "bookmarks", "settings", "adblock_whitelist"] {
                     tx.execute(&format!("DELETE FROM {table}"), params![])
-                        .map_err(|_| BackupError::Io)?;
+                        .map_err(|_| BackupError::Internal)?;
                 }
                 // Keep the one-time DataStore migration from ever
                 // overwriting a restored profile on a later launch.
@@ -1125,7 +1139,7 @@ impl Storage {
                     "INSERT INTO settings (key, value) VALUES ('migrated_v1', '1')",
                     params![],
                 )
-                .map_err(|_| BackupError::Io)?;
+                .map_err(|_| BackupError::Internal)?;
             }
             for h in &parsed.history {
                 let n = tx
@@ -1135,7 +1149,7 @@ impl Storage {
                          WHERE NOT EXISTS (SELECT 1 FROM history WHERE url = ?1 AND visit_time = ?3)",
                         params![h.url, h.title, h.visit_time],
                     )
-                    .map_err(|_| BackupError::Io)?;
+                    .map_err(|_| BackupError::Internal)?;
                 if n > 0 {
                     report.history_imported += 1;
                 } else {
@@ -1149,7 +1163,7 @@ impl Storage {
                             "INSERT INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, ?4)",
                             params![b.url, b.title, b.created_time, b.folder],
                         )
-                        .map_err(|_| BackupError::Io)?;
+                        .map_err(|_| BackupError::Internal)?;
                         report.bookmarks_imported += 1;
                     }
                     BackupMode::Merge => {
@@ -1166,7 +1180,7 @@ impl Storage {
                                     "INSERT INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, ?4)",
                                     params![b.url, b.title, b.created_time, b.folder],
                                 )
-                                .map_err(|_| BackupError::Io)?;
+                                .map_err(|_| BackupError::Internal)?;
                                 report.bookmarks_imported += 1;
                             }
                             Some(ct) if b.created_time > ct => {
@@ -1174,7 +1188,7 @@ impl Storage {
                                     "UPDATE bookmarks SET title = ?2, created_time = ?3, folder = ?4 WHERE url = ?1",
                                     params![b.url, b.title, b.created_time, b.folder],
                                 )
-                                .map_err(|_| BackupError::Io)?;
+                                .map_err(|_| BackupError::Internal)?;
                                 report.bookmarks_imported += 1;
                             }
                             Some(_) => report.bookmarks_skipped += 1,
@@ -1188,7 +1202,7 @@ impl Storage {
                      ON CONFLICT(key) DO UPDATE SET value = ?2",
                     params![key, value],
                 )
-                .map_err(|_| BackupError::Io)?;
+                .map_err(|_| BackupError::Internal)?;
                 report.settings_written += 1;
             }
             for domain in &parsed.whitelist {
@@ -1197,10 +1211,10 @@ impl Storage {
                         "INSERT OR IGNORE INTO adblock_whitelist (domain) VALUES (?1)",
                         params![domain],
                     )
-                    .map_err(|_| BackupError::Io)?;
+                    .map_err(|_| BackupError::Internal)?;
                 report.whitelist_added += n as i64;
             }
-            tx.commit().map_err(|_| BackupError::Io)?;
+            tx.commit().map_err(|_| BackupError::Internal)?;
         }
         self.bump_suggestion_index();
         Ok(report)
@@ -1215,7 +1229,7 @@ impl Storage {
         let literal = target.replace('\'', "''");
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         conn.execute(&format!("VACUUM INTO '{literal}'"), params![])
-            .map_err(|_| BackupError::Io)?;
+            .map_err(|_| BackupError::Internal)?;
         Ok(())
     }
     /// One-time migration of the v0.5.3 Jetpack DataStore settings
