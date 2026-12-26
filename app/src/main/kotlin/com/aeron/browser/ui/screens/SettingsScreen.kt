@@ -12,9 +12,9 @@ import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -24,9 +24,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,14 +37,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
+import com.aeron.browser.browser.BackupController
+import com.aeron.browser.browser.BackupErrorKind
+import com.aeron.browser.browser.BackupFailure
 import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.safeNavigate
 import com.aeron.browser.util.CrashReporter
-import com.aeron.browser.browser.BackupController
-import com.aeron.browser.browser.BackupErrorKind
-import com.aeron.browser.browser.BackupFailure
 import com.aeron.browser.viewmodel.StorageViewModel
 import kotlinx.coroutines.launch
 import uniffi.aeron_core.BackupMode
@@ -92,11 +92,7 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                     try {
                         val summary = backupController.exportBackupTo(resolver, uri)
                         backupMessage =
-                            context.getString(
-                                R.string.backup_export_done,
-                                summary.bookmarks,
-                                summary.history,
-                            )
+                            context.getString(R.string.backup_export_done, summary.bookmarks, summary.history)
                     } catch (e: BackupFailure) {
                         backupError = e.kind
                     }
@@ -450,13 +446,15 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                                             if (replace) BackupMode.REPLACE else BackupMode.MERGE,
                                         )
                                     settingsVm.reloadAllFromStorage()
-                                    backupMessage =
+                                    val resultText =
                                         context.getString(
                                             R.string.backup_result_counts,
                                             report.bookmarksImported,
                                             report.historyImported,
                                             report.settingsWritten,
-                                        ) + "\n" + context.getString(R.string.backup_restart_note)
+                                        )
+                                    backupMessage =
+                                        resultText + "\n" + context.getString(R.string.backup_restart_note)
                                 } catch (e: BackupFailure) {
                                     backupError = e.kind
                                 }

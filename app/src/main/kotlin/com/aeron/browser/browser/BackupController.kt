@@ -37,9 +37,8 @@ enum class BackupErrorKind(private val marker: String) {
     companion object {
         fun fromException(e: BackupException): BackupErrorKind {
             val name = e.javaClass.simpleName
-            return entries.firstOrNull {
-                it.marker.isNotEmpty() && name.contains(it.marker, ignoreCase = true)
-            } ?: INTERNAL
+            val kind = entries.firstOrNull { it.marker.isNotEmpty() && name.contains(it.marker, ignoreCase = true) }
+            return kind ?: INTERNAL
         }
     }
 }
@@ -82,41 +81,34 @@ class BackupController(
     }
 
     /** Serialize the whole profile (Rust) and write it to [uri]. */
-    suspend fun exportBackupTo(resolver: ContentResolver, uri: Uri): BackupExportSummary =
-        withContext(ioDispatcher) {
-            val json = storage.exportJson()
-            writeText(resolver, uri, json)
-            BackupExportSummary(
-                bookmarks = storage.bookmarkCount(),
-                history = storage.historyCount(),
-            )
-        }
+    suspend fun exportBackupTo(resolver: ContentResolver, uri: Uri): BackupExportSummary = withContext(ioDispatcher) {
+        val json = storage.exportJson()
+        writeText(resolver, uri, json)
+        BackupExportSummary(bookmarks = storage.bookmarkCount(), history = storage.historyCount())
+    }
 
     /** Read a restore file with a hard size cap; strips a UTF-8 BOM. */
-    suspend fun readBackupJson(resolver: ContentResolver, uri: Uri): String =
-        withContext(ioDispatcher) {
-            readTextCapped(resolver, uri, MAX_BACKUP_BYTES)
-        }
+    suspend fun readBackupJson(resolver: ContentResolver, uri: Uri): String = withContext(ioDispatcher) {
+        readTextCapped(resolver, uri, MAX_BACKUP_BYTES)
+    }
 
     /** Step 1 of restore: validation only, writes nothing. */
-    suspend fun previewBackup(json: String): BackupPreview =
-        withContext(ioDispatcher) {
-            try {
-                storage.previewBackup(json)
-            } catch (e: BackupException) {
-                throw BackupFailure(BackupErrorKind.fromException(e), e)
-            }
+    suspend fun previewBackup(json: String): BackupPreview = withContext(ioDispatcher) {
+        try {
+            storage.previewBackup(json)
+        } catch (e: BackupException) {
+            throw BackupFailure(BackupErrorKind.fromException(e), e)
         }
+    }
 
     /** Step 2 of restore: the only write path. */
-    suspend fun applyBackup(json: String, mode: BackupMode): ApplyReport =
-        withContext(ioDispatcher) {
-            try {
-                storage.applyBackup(json, mode)
-            } catch (e: BackupException) {
-                throw BackupFailure(BackupErrorKind.fromException(e), e)
-            }
+    suspend fun applyBackup(json: String, mode: BackupMode): ApplyReport = withContext(ioDispatcher) {
+        try {
+            storage.applyBackup(json, mode)
+        } catch (e: BackupException) {
+            throw BackupFailure(BackupErrorKind.fromException(e), e)
         }
+    }
 
     /** Import a Chrome/Netscape bookmark HTML file from [uri]. */
     suspend fun importBookmarksHtml(resolver: ContentResolver, uri: Uri): BookmarkImportReport =
@@ -126,12 +118,11 @@ class BackupController(
         }
 
     /** Write all bookmarks as Netscape HTML to [uri]; returns the count. */
-    suspend fun exportBookmarksHtmlTo(resolver: ContentResolver, uri: Uri): Long =
-        withContext(ioDispatcher) {
-            val html = storage.exportBookmarksHtml()
-            writeText(resolver, uri, html)
-            storage.bookmarkCount()
-        }
+    suspend fun exportBookmarksHtmlTo(resolver: ContentResolver, uri: Uri): Long = withContext(ioDispatcher) {
+        val html = storage.exportBookmarksHtml()
+        writeText(resolver, uri, html)
+        storage.bookmarkCount()
+    }
 
     private fun writeText(resolver: ContentResolver, uri: Uri, text: String) {
         try {
@@ -143,27 +134,26 @@ class BackupController(
     }
 
     private fun readTextCapped(resolver: ContentResolver, uri: Uri, maxBytes: Int): String {
-        val bytes =
-            try {
-                val input = resolver.openInputStream(uri) ?: throw IOException("no input stream for $uri")
-                input.use { stream ->
-                    val buffer = ByteArrayOutputStream()
-                    val chunk = ByteArray(64 * 1024)
-                    var total = 0
-                    while (true) {
-                        val read = stream.read(chunk)
-                        if (read < 0) break
-                        total += read
-                        if (total > maxBytes) throw BackupFailure(BackupErrorKind.TOO_LARGE)
-                        buffer.write(chunk, 0, read)
-                    }
-                    buffer.toByteArray()
+        val bytes = try {
+            val input = resolver.openInputStream(uri) ?: throw IOException("no input stream for $uri")
+            input.use { stream ->
+                val buffer = ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                var total = 0
+                while (true) {
+                    val read = stream.read(chunk)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) throw BackupFailure(BackupErrorKind.TOO_LARGE)
+                    buffer.write(chunk, 0, read)
                 }
-            } catch (e: BackupFailure) {
-                throw e
-            } catch (e: IOException) {
-                throw BackupFailure(BackupErrorKind.READ_FAILED, e)
+                buffer.toByteArray()
             }
+        } catch (e: BackupFailure) {
+            throw e
+        } catch (e: IOException) {
+            throw BackupFailure(BackupErrorKind.READ_FAILED, e)
+        }
         val text = String(bytes, Charsets.UTF_8)
         return if (text.startsWith("\uFEFF")) text.substring(1) else text
     }

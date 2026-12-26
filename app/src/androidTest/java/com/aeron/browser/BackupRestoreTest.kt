@@ -32,11 +32,10 @@ class BackupRestoreTest {
         return dir
     }
 
-    private fun uriFor(file: File) =
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    private fun uriFor(file: File) = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
     @Test
-    fun backupWipeRestoreReplaceAndMerge() =
+    fun backupWipeRestoreReplaceAndMerge() {
         runBlocking {
             val dir = testDir("roundtrip")
             val storage = Storage(dir.absolutePath)
@@ -82,9 +81,10 @@ class BackupRestoreTest {
             assertEquals(1L, storage.bookmarkCount())
             dir.deleteRecursively()
         }
+    }
 
     @Test
-    fun corruptFileRejectedWithoutDataLoss() =
+    fun corruptFileRejectedWithoutDataLoss() {
         runBlocking {
             val dir = testDir("corrupt")
             val storage = Storage(dir.absolutePath)
@@ -102,28 +102,29 @@ class BackupRestoreTest {
             assertTrue(storage.isBookmarked("https://keep.example/"))
             dir.deleteRecursively()
         }
+    }
 
     @Test
-    fun chromeHtmlImportCounts() =
+    fun chromeHtmlImportCounts() {
         runBlocking {
             val dir = testDir("html")
             val storage = Storage(dir.absolutePath)
             val controller = BackupController(storage)
+            val htmlText =
+                listOf(
+                    "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+                    "<DL><p>",
+                    "    <DT><H3>Bookmarks Bar</H3>",
+                    "    <DL><p>",
+                    "        <DT><A HREF=\"https://example.com/one\" ADD_DATE=\"1700000000\">One &amp; Two</A>",
+                    "        <DT><A HREF=\"https://example.com/two\" ADD_DATE=\"1700000001\">Two</A>",
+                    "        <DT><A HREF=\"https://example.com/one\" ADD_DATE=\"1700000000\">Dup</A>",
+                    "        <DT><A HREF=\"javascript:alert(1)\">Evil</A>",
+                    "    </DL><p>",
+                    "</DL><p>",
+                ).joinToString("\n")
             val html = File(dir, "bookmarks.html")
-            html.writeText(
-                """
-                <!DOCTYPE NETSCAPE-Bookmark-file-1>
-                <DL><p>
-                    <DT><H3>Bookmarks Bar</H3>
-                    <DL><p>
-                        <DT><A HREF="https://example.com/one" ADD_DATE="1700000000">One &amp; Two</A>
-                        <DT><A HREF="https://example.com/two" ADD_DATE="1700000001">Two</A>
-                        <DT><A HREF="https://example.com/one" ADD_DATE="1700000000">Dup</A>
-                        <DT><A HREF="javascript:alert(1)">Evil</A>
-                    </DL><p>
-                </DL><p>
-                """.trimIndent(),
-            )
+            html.writeText(htmlText)
             val report = controller.importBookmarksHtml(context.contentResolver, uriFor(html))
             assertEquals(2L, report.imported)
             assertEquals(1L, report.duplicates)
@@ -135,4 +136,5 @@ class BackupRestoreTest {
             assertEquals("Bookmarks Bar", one.folder)
             dir.deleteRecursively()
         }
+    }
 }
