@@ -60,10 +60,7 @@ data class BackupExportSummary(val bookmarks: Long, val history: Long)
  * Keeping it separate from Compose lets the instrumented test drive the
  * full backup, wipe and restore cycle with plain cache files.
  */
-class BackupController(
-    private val storage: Storage,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) {
+class BackupController(private val storage: Storage, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     companion object {
         /** Mirrors the Rust-side ceiling (50 MB); files larger than this
          * are refused while reading, before any parse is attempted. */

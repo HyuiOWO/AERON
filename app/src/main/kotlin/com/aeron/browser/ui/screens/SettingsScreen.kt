@@ -594,16 +594,15 @@ private fun themeRowLabel(mode: String): String {
 }
 
 @Composable
-private fun backupErrorText(kind: BackupErrorKind): String =
-    stringResource(
-        when (kind) {
-            BackupErrorKind.NOT_AN_AERON_BACKUP -> R.string.backup_err_not_aeron
-            BackupErrorKind.CORRUPT -> R.string.backup_err_corrupt
-            BackupErrorKind.NEWER_VERSION -> R.string.backup_err_newer
-            BackupErrorKind.EMPTY -> R.string.backup_err_empty
-            BackupErrorKind.TOO_LARGE -> R.string.backup_err_too_large
-            BackupErrorKind.READ_FAILED -> R.string.backup_err_read
-            BackupErrorKind.WRITE_FAILED -> R.string.backup_err_write
-            BackupErrorKind.INTERNAL -> R.string.backup_err_internal
-        },
-    )
+private fun backupErrorText(kind: BackupErrorKind): String = stringResource(
+    when (kind) {
+        BackupErrorKind.NOT_AN_AERON_BACKUP -> R.string.backup_err_not_aeron
+        BackupErrorKind.CORRUPT -> R.string.backup_err_corrupt
+        BackupErrorKind.NEWER_VERSION -> R.string.backup_err_newer
+        BackupErrorKind.EMPTY -> R.string.backup_err_empty
+        BackupErrorKind.TOO_LARGE -> R.string.backup_err_too_large
+        BackupErrorKind.READ_FAILED -> R.string.backup_err_read
+        BackupErrorKind.WRITE_FAILED -> R.string.backup_err_write
+        BackupErrorKind.INTERNAL -> R.string.backup_err_internal
+    },
+)
