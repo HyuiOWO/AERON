@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.aeron.browser.R
+import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.theme.AERONSpace
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
@@ -109,7 +110,7 @@ fun HomeScreen(nav: NavHostController, browserVm: BrowserViewModel, bookmarkVm: 
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(AERONRadius.Large),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.size(52.dp),
                     ) {

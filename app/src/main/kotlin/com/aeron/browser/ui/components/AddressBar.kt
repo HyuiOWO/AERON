@@ -3,7 +3,9 @@ package com.aeron.browser.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.aeron.browser.ui.theme.AERONRadius
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -87,7 +89,7 @@ fun AddressBar(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 tonalElevation = 3.dp,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(AERONRadius.Large),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             ) {
                 Column {
@@ -138,7 +140,7 @@ fun AddressBar(
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 3.dp,
-            shape = RoundedCornerShape(50),
+            shape = CircleShape,
             modifier =
             Modifier
                 .fillMaxWidth()

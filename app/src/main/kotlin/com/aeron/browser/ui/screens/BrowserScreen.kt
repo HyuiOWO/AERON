@@ -67,7 +67,9 @@ import androidx.navigation.NavHostController
 import com.aeron.browser.AERONApplication
 import com.aeron.browser.R
 import com.aeron.browser.browser.AdblockManager
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.aeron.browser.ui.Screen
+import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.ui.components.AddressBar
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.rememberReducedMotion
@@ -706,7 +708,7 @@ private fun FindBar(
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 3.dp,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(AERONRadius.Large),
             modifier =
             Modifier
                 .fillMaxWidth()

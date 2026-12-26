@@ -34,6 +34,7 @@ import com.aeron.browser.ui.screens.HistoryScreen
 import com.aeron.browser.ui.screens.SettingsScreen
 import com.aeron.browser.ui.screens.TabsScreen
 import com.aeron.browser.ui.screens.WhitelistScreen
+import com.aeron.browser.ui.theme.AERONMotion
 import com.aeron.browser.ui.theme.AERONTheme
 import com.aeron.browser.viewmodel.BrowserViewModel
 import com.aeron.browser.viewmodel.StorageViewModel
@@ -92,7 +93,7 @@ fun AERONApp() {
                 // Screen transitions: soft fade + slight horizontal slide,
                 // 250 ms; instant when the system reduce-motion setting is on.
                 val reduceMotion = rememberReducedMotion()
-                val dur = if (reduceMotion) 0 else 250
+                val dur = if (reduceMotion) 0 else AERONMotion.DurationMedium
                 NavHost(
                     navController = nav,
                     startDestination = Screen.Browser.route,

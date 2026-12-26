@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.aeron.browser.ui.theme.AERONRadius
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -445,7 +446,7 @@ private fun TabCard(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(AERONRadius.Large))
                     .background(MaterialTheme.colorScheme.errorContainer),
                 contentAlignment = Alignment.CenterEnd,
             ) {
@@ -460,7 +461,7 @@ private fun TabCard(
         modifier = modifier,
     ) {
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(AERONRadius.Large),
             border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
             modifier =
             Modifier
@@ -600,7 +601,7 @@ private fun TabCard(
                         }
                         if (groupName != null) {
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = CircleShape,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 modifier = Modifier.padding(start = 6.dp),
                             ) {

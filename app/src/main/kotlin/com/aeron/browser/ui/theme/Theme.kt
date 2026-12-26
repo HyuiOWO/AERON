@@ -1,7 +1,9 @@
 package com.aeron.browser.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -58,6 +60,18 @@ private val AMOLEDColorScheme =
         error = AERONDanger,
     )
 
+// Material 3 shape scale bound to the AERON radius tokens so component
+// defaults (buttons, fields, dialogs, sheets) follow the same geometry
+// as the hand-built cards and pills.
+private val AERONShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(AERONRadius.Small),
+        small = RoundedCornerShape(AERONRadius.Medium),
+        medium = RoundedCornerShape(AERONRadius.Large),
+        large = RoundedCornerShape(AERONRadius.XL),
+        extraLarge = RoundedCornerShape(AERONRadius.XL),
+    )
+
 /**
  * AERON theme.
  *
@@ -76,6 +90,7 @@ fun AERONTheme(darkTheme: Boolean = isSystemInDarkTheme(), amoled: Boolean = fal
     MaterialTheme(
         colorScheme = colorScheme,
         typography = AERONTypography,
+        shapes = AERONShapes,
         content = content,
     )
 }
