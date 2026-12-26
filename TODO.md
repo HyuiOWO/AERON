@@ -4,7 +4,7 @@
 > [`docs/HISTORY.md`](docs/HISTORY.md); lịch sử phát hành theo bản nằm ở
 > [`CHANGELOG.md`](CHANGELOG.md). Cập nhật sau mỗi phiên làm việc.
 
-## Hiện tại: v0.7.3 — gỡ PiP, sửa điều khiển fullscreen, đại tu UI/animation (ĐÃ PHÁT HÀNH, chờ thử máy thật)
+## Hiện tại: v0.7.4 — tải xuống hoàn chỉnh + sao lưu an toàn (ĐANG LÀM); v0.7.3 đã phát hành, chờ thử máy thật
 
 - Release **v0.7.3** là Latest, kèm `app-debug.apk` + `app-release.apk`
   (versionName 0.7.3 / versionCode 23). Cài đè từ 0.7.2 giữ tab, lịch sử,
@@ -25,10 +25,22 @@
     trí item cho danh sách + gợi ý địa chỉ có transition (đều tôn trọng
     giảm chuyển động); instrument đo cold-start/mở-Tab (trước
     ~1032ms/74ms → sau ~403ms/98ms trên emulator CI, trong biên nhiễu).
-- Các mục v0.7.3 cũ (phát nền + chế độ đọc) đã dời xuống v0.7.4,
-  QR/tải xuống/sao lưu thành v0.7.5 (mục Tiếp theo).
+- Đánh số lại sau v0.7.3: **v0.7.4 = tải xuống hoàn chỉnh + sao lưu/khôi
+  phục an toàn + nhập dấu trang Chrome**; phát nền + chế độ đọc → v0.7.5;
+  QR → v0.7.6 (mục Tiếp theo).
 - **Chưa kiểm chứng trên máy thật** (danh sách tồn đọng cuối file; cần
   thử các mục 0.7.3 trước khi bắt đầu v0.7.4).
+
+### v0.7.4 — Tải xuống hoàn chỉnh + sao lưu an toàn + nhập dấu trang Chrome (ĐANG LÀM, 4 PR tuần tự)
+
+- **PR1 Sao lưu v2 ở Rust:** `preview_backup`/`apply_backup` (Merge/
+  Replace nguyên tử + snapshot `.bak`), sửa import HTML bookmark (tiêu
+  đề thật, thư mục, dedupe), `BackupError` qua UniFFI, test Rust đầy đủ.
+- **PR2 (kế tiếp):** UI Settings "Dữ liệu và sao lưu" (SAF), nhập/xuất
+  dấu trang HTML; `BackupController` + instrumented test.
+- **PR3:** Downloads hoàn chỉnh (bảng `downloads`, `DownloadTracker`,
+  màn hình Downloads mới).
+- **PR4:** Settings gom nhóm + README + phát hành v0.7.4 (versionCode 24).
 
 ## v0.7.2 — PiP nâng cao, mở từ app khác, tính năng web (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
 
@@ -74,7 +86,7 @@
 
 ## Tiếp theo
 
-### v0.7.4 — Phát nền + Chế độ đọc (chưa bắt đầu; chỉ bắt đầu sau khi thử bản mới nhất trên máy thật, gồm các mục tồn đọng ở cuối file)
+### v0.7.5 — Phát nền + Chế độ đọc (chưa bắt đầu; chỉ bắt đầu sau khi thử bản mới nhất trên máy thật, gồm các mục tồn đọng ở cuối file)
 
 - **Phát nền (tách từ v0.7.1, hạng mục 11):** công tắc "Phát âm thanh khi
   thu nhỏ hoặc tắt màn hình" (mặc định tắt); khi bật và đang phát,
@@ -99,25 +111,14 @@
   bề rộng cột) lưu ở Rust settings; ảnh tải được, liên kết mở bằng trình
   duyệt chính.
 
-### v0.7.5 — QR quét, tải xuống, sao lưu (chưa bắt đầu)
+### v0.7.6 — QR quét (chưa bắt đầu)
 
 - Quét QR: CameraX + `ImageAnalysis`, gửi mặt phẳng độ sáng cho Rust giải
   bằng crate `rqrr`; phân loại URL/văn bản/Wi-Fi/email/SĐT/vCard; xin quyền
   camera có thông báo lý do, xử lý từ chối vĩnh viễn. Không dùng ML Kit /
   Google Play Services. Test Rust với ảnh QR mẫu nhiều kích thước/độ nghiêng.
-- Tải xuống đầy đủ: danh sách theo thời gian, tiến độ, mở/chia sẻ/xóa/thử
-  lại/xóa tất cả; Kotlin theo dõi `DownloadManager` đẩy trạng thái về Rust
-  (sắp xếp, định dạng kích thước/tốc độ/ETA, quyết định thử lại, lịch sử
-  vào SQLite); chính sách tên tệp ở Rust (đã có một phần); thông báo khi
-  tải xong.
-- Sao lưu/khôi phục: SAF CreateDocument/OpenDocument; Rust
-  `export_json`/`import_json` mở rộng thêm cài đặt, trạng thái danh sách
-  lọc, whitelist, miền desktop; kiểm tra phiên bản định dạng, từ chối tệp
-  hỏng, nhập không nhân đôi, xem trước "sẽ nhập N dấu trang, M mục lịch
-  sử"; đưa nhập dấu trang HTML Chrome lên giao diện. Test: tệp hỏng,
-  phiên bản mới hơn, nhập hai lần.
-- Cài đặt gọn theo nhóm (Chung, Giao diện, Quyền riêng tư và chặn quảng
-  cáo, Video, Đọc, Dữ liệu và sao lưu, Giới thiệu) với animation mở nhóm.
+- (Tải xuống hoàn chỉnh, sao lưu/khôi phục và nhập dấu trang Chrome đã
+  chuyển lên v0.7.4; cài đặt gom nhóm cũng thuộc v0.7.4 PR4.)
 
 ## Cần thử trên máy thật (tồn đọng, chưa bản nào được xác nhận đủ)
 

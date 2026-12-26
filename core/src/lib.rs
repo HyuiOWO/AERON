@@ -69,7 +69,10 @@ pub use crate::qr::QrMatrix;
 // Persistent on-disk storage (history, bookmarks, settings, adblock whitelist)
 // backed by rusqlite. Replaces the old Android Room / DataStore layer.
 mod storage;
-pub use crate::storage::{BookmarkRow, HistoryRow, Storage, StorageError, SuggestionRow};
+pub use crate::storage::{
+    ApplyReport, BackupError, BackupMode, BackupPreview, BookmarkImportReport, BookmarkRow,
+    HistoryRow, Storage, StorageError, SuggestionRow,
+};
 
 // Vietnamese-first text utilities (diacritic stripping, Telex input method,
 // fuzzy matching). Internal to the core; shared by the URL / search / history

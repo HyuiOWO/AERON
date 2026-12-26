@@ -11,7 +11,7 @@
 //! * If even that fails we fall back to a fresh empty DB, and as a last resort
 //!   an in-memory DB, so the UI always has somewhere to talk to.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,6 +35,9 @@ pub struct BookmarkRow {
     pub url: String,
     pub title: String,
     pub created_time: i64,
+    /// Chrome folder name from an HTML bookmark import (v0.7.4); empty for
+    /// bookmarks added in-app. Additive column (see `init_schema`).
+    pub folder: String,
 }
 
 /// One omnibox suggestion row (v0.6.1): a bookmark or a history visit.
@@ -65,8 +68,71 @@ pub enum StorageError {
     OpenFailed,
 }
 
+/// Backup import/export failures (v0.7.4). Declared in UDL as
+/// `[Error] enum BackupError` and attached with `[Throws=BackupError]`;
+/// Kotlin sees them as `BackupException` subclasses. Rust renders NO
+/// localized text — Kotlin maps each variant to its EN/VI string.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum BackupError {
+    #[error("not an AERON backup file")]
+    NotAnAeronBackup,
+    #[error("backup file is corrupt or has invalid structure")]
+    Corrupt,
+    #[error("backup was created by a newer AERON version")]
+    NewerVersionUnsupported,
+    #[error("backup contains nothing to import")]
+    Empty,
+    #[error("backup file is too large")]
+    TooLarge,
+    #[error("database error while applying the backup")]
+    Internal,
+}
+
+/// How [Storage::apply_backup] reconciles the file with the live DB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupMode {
+    Merge,
+    Replace,
+}
+
+/// Counts of what a backup file would import (from `preview_backup`).
+#[derive(Debug, Clone)]
+pub struct BackupPreview {
+    pub bookmarks: i64,
+    pub history: i64,
+    pub settings: i64,
+    pub whitelist: i64,
+    pub skipped: i64,
+    pub newer_version: bool,
+    pub version: i32,
+    pub app_version: String,
+    pub created_at: i64,
+}
+
+/// Outcome of a successful `apply_backup`.
+#[derive(Debug, Clone, Default)]
+pub struct ApplyReport {
+    pub bookmarks_imported: i64,
+    pub bookmarks_skipped: i64,
+    pub history_imported: i64,
+    pub history_skipped: i64,
+    pub settings_written: i64,
+    pub whitelist_added: i64,
+}
+
+/// Outcome of `import_bookmarks_html` (Netscape/Chrome bookmark file).
+#[derive(Debug, Clone, Default)]
+pub struct BookmarkImportReport {
+    pub imported: i64,
+    pub duplicates: i64,
+    pub skipped: i64,
+}
+
 pub struct Storage {
     conn: Arc<Mutex<Connection>>,
+    // On-disk path of the main DB file (used for the pre-restore snapshot
+    // taken before a Replace-restore; see `apply_backup`).
+    db_path: String,
     // In-memory folded suggestion index (v0.6.2 PR3), rebuilt lazily when
     // the generation counter moves (history/bookmark mutations bump it).
     index_gen: AtomicU64,
@@ -136,58 +202,6 @@ fn html_escape(s: &str) -> String {
             '\'' => out.push_str("&#39;"),
             _ => out.push(c),
         }
-    }
-    out
-}
-
-/// Return the byte-offset of the earliest occurrence of any needle in `haystack`
-/// at or after `from`, or `None` if none match.
-fn find_any(haystack: &str, from: usize, needles: &[&str]) -> Option<usize> {
-    let mut best: Option<usize> = None;
-    for n in needles {
-        if let Some(p) = haystack[from..].find(n) {
-            let abs = from + p;
-            if best.is_none_or(|b| abs < b) {
-                best = Some(abs);
-            }
-        }
-    }
-    best
-}
-
-/// Extract every `HREF` attribute value from `<A ...>` anchors in `html`.
-/// Tag and attribute case is ignored for the markers (`<a` / `<A`, `href=` /
-/// `HREF=`); the extracted URL is trimmed of surrounding whitespace. Other markup
-/// is skipped, so arbitrary HTML can be passed safely.
-fn extract_href_urls(html: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut search_from = 0;
-    while let Some(open) = find_any(html, search_from, &["<a ", "<A "]) {
-        let after = open + 2; // past "<a"
-        let Some(href_idx) = find_any(html, after, &["href=", "HREF="]) else {
-            search_from = after;
-            continue;
-        };
-        let eq = href_idx + 5; // length of "href="
-        let bytes = html.as_bytes();
-        let ch = bytes.get(eq).copied().unwrap_or(b' ');
-        let (quote, start) = if ch == b'"' || ch == b'\'' {
-            (ch as char, eq + 1)
-        } else {
-            (' ', eq)
-        };
-        let rest = &html[start..];
-        let end = if quote == ' ' {
-            rest.find(|c: char| c.is_whitespace())
-                .unwrap_or(rest.len())
-        } else {
-            rest.find(quote).unwrap_or(rest.len())
-        };
-        let url = rest[..end].trim().to_string();
-        if !url.is_empty() {
-            out.push(url);
-        }
-        search_from = start + end;
     }
     out
 }
@@ -426,6 +440,7 @@ impl Storage {
 
         let storage = Storage {
             conn: Arc::new(Mutex::new(conn)),
+            db_path: main,
             index_gen: AtomicU64::new(0),
             index: RwLock::new(None),
         };
@@ -445,7 +460,8 @@ impl Storage {
             CREATE TABLE IF NOT EXISTS bookmarks (
                 url TEXT PRIMARY KEY,
                 title TEXT,
-                created_time INTEGER NOT NULL
+                created_time INTEGER NOT NULL,
+                folder TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
@@ -453,11 +469,20 @@ impl Storage {
             );
             CREATE TABLE IF NOT EXISTS adblock_whitelist (
                 domain TEXT PRIMARY KEY
-            );",
+            );
+            CREATE INDEX IF NOT EXISTS idx_history_url_visit
+                ON history (url, visit_time);",
         );
         // v0.7.3 migration: PiP was removed; drop its legacy setting so a
         // pre-0.7.3 install upgrades cleanly (idempotent on every open).
         let _ = conn.execute("DELETE FROM settings WHERE key = 'pip_enabled'", params![]);
+        // v0.7.4 migration: bookmark folders (Chrome HTML import). Additive
+        // only; the ALTER errors with "duplicate column" on later opens and
+        // that error is deliberately ignored (same pattern as above).
+        let _ = conn.execute(
+            "ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
+            params![],
+        );
     }
 
     pub fn add_visit(&self, url: String, title: String, visit_time: i64) {
@@ -531,7 +556,7 @@ impl Storage {
     pub fn add_bookmark(&self, url: String, title: String) {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let _ = conn.execute(
-            "INSERT OR REPLACE INTO bookmarks (url, title, created_time) VALUES (?1, ?2, ?3)",
+            "INSERT OR REPLACE INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, '')",
             params![url, title, now_ms()],
         );
         self.bump_suggestion_index();
@@ -656,7 +681,7 @@ impl Storage {
         // Same accent-insensitive Rust-side filter as [query_history] (v0.6.1).
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let rows: Vec<BookmarkRow> = match conn.prepare(
-            "SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC",
+            "SELECT url, title, created_time, folder FROM bookmarks ORDER BY created_time DESC",
         ) {
             Ok(mut stmt) => stmt
                 .query_map(params![], |row| {
@@ -664,6 +689,7 @@ impl Storage {
                         url: row.get(0)?,
                         title: row.get(1)?,
                         created_time: row.get(2)?,
+                        folder: row.get(3)?,
                     })
                 })
                 .ok()
@@ -763,46 +789,180 @@ impl Storage {
             .unwrap_or(0)
     }
 
-    /// Export the saved bookmarks in the Netscape Bookmark File format used by
-    /// browser import/export. Each bookmark becomes an `<A HREF="...">` entry
-    /// with its title HTML-escaped; an empty document is returned when there are
-    /// no bookmarks (so the importer on the other side still parses cleanly).
+    // ------------------------------------------------------------------
+    // Bookmark HTML export/import (Netscape format, Chrome-compatible).
+    // ------------------------------------------------------------------
+
+    /// Export bookmarks in the Netscape Bookmark File format used by Chrome /
+    /// Firefox. Bookmarks saved from a Chrome HTML import keep their folder:
+    /// each folder becomes an `<H3>` group with a nested `<DL>`. Titles and
+    /// URLs are HTML-escaped; `ADD_DATE` carries `created_time` in seconds
+    /// (the Chrome convention).
     pub fn export_bookmarks_html(&self) -> String {
         let rows = self.query_bookmarks("");
-        if rows.is_empty() {
-            return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p></DL><p>\n".to_string();
+        let mut out = String::from(
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n\
+             <META HTTP-EQUIV=\"Content-Type\" content=\"text/html; charset=UTF-8\">\n\
+             <TITLE>Bookmarks</TITLE>\n\
+             <H1>Bookmarks</H1>\n\
+             <DL><p>\n",
+        );
+        let line = |b: &BookmarkRow| {
+            format!(
+                "<DT><A HREF=\"{}\" ADD_DATE=\"{}\">{}</A>\n",
+                html_escape(&b.url),
+                (b.created_time / 1000).max(0),
+                html_escape(&b.title)
+            )
+        };
+        // Root-level bookmarks first, then each non-empty folder group in
+        // first-seen order.
+        for row in &rows {
+            if row.folder.is_empty() {
+                out.push_str("    ");
+                out.push_str(&line(row));
+            }
         }
-        let mut out = String::from("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n");
-        for row in rows {
-            out.push_str(&format!(
-                "    <DT><A HREF=\"{}\">{}</A>\n",
-                html_escape(&row.url),
-                html_escape(&row.title)
-            ));
+        let mut folders: Vec<String> = Vec::new();
+        for row in &rows {
+            if !row.folder.is_empty() && !folders.contains(&row.folder) {
+                folders.push(row.folder.clone());
+            }
+        }
+        for folder in &folders {
+            out.push_str(&format!("    <DT><H3>{}</H3>\n    <DL><p>\n", html_escape(folder)));
+            for row in rows.iter().filter(|r| &r.folder == folder) {
+                out.push_str("        ");
+                out.push_str(&line(row));
+            }
+            out.push_str("    </DL><p>\n");
         }
         out.push_str("</DL><p>\n");
         out
     }
 
-    /// Import Netscape-format bookmark HTML. Only `<A HREF="...">` anchors are
-    /// read; every other tag is skipped. Each unique URL is upserted (replacing
-    /// the stored title if the URL already exists). Returns the number of
-    /// bookmarks imported.
-    pub fn import_bookmarks_html(&self, html: String) -> i64 {
-        let mut count = 0i64;
-        for url in extract_href_urls(&html) {
-            if url.is_empty() {
+    /// Import a Chrome/Netscape bookmark HTML file.
+    ///
+    /// * Title comes from the `<A>` element text (HTML entities decoded); a
+    ///   missing/blank title falls back to the URL.
+    /// * Folder path comes from enclosing `<H3>` groups (`"Bar / Sub"`),
+    ///   stored in the `folder` column.
+    /// * `ADD_DATE` (epoch seconds) becomes `created_time`.
+    /// * URLs containing `javascript:`/`data:` (or empty / absurdly long)
+    ///   are skipped as errors. A URL already bookmarked (in the DB or
+    ///   earlier in the same file) is a duplicate: it is only overwritten
+    ///   when the incoming `ADD_DATE` is strictly newer — never duplicated.
+    ///
+    /// Returns exact counts: imported / duplicates / skipped.
+    pub fn import_bookmarks_html(&self, html: String) -> BookmarkImportReport {
+        let mut report = BookmarkImportReport::default();
+        let entries = parse_netscape_bookmarks(&html);
+        if entries.is_empty() {
+            return report;
+        }
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = match conn.transaction() {
+            Ok(t) => t,
+            Err(_) => {
+                report.skipped = entries.len() as i64;
+                return report;
+            }
+        };
+        // Existing url -> created_time, loaded once (PK lookups after that).
+        let mut existing: HashMap<String, i64> = HashMap::new();
+        {
+            if let Ok(mut stmt) = tx.prepare("SELECT url, created_time FROM bookmarks") {
+                if let Ok(rows) =
+                    stmt.query_map(params![], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+                {
+                    for r in rows.filter_map(|x| x.ok()) {
+                        existing.insert(r.0, r.1);
+                    }
+                }
+            }
+        }
+        for e in &entries {
+            let url = e.url.trim();
+            if !backup_url_acceptable(url) {
+                report.skipped += 1;
                 continue;
             }
-            self.add_bookmark(url.clone(), url.clone());
-            count += 1;
+            let title = if e.title.trim().is_empty() {
+                url.to_string()
+            } else {
+                clamp_chars(e.title.trim(), BACKUP_MAX_TITLE_CHARS)
+            };
+            let created = if e.add_date_ms > 0 { e.add_date_ms } else { now_ms() };
+            let existing_ct = existing.get(url).copied();
+            match existing_ct {
+                None => {
+                    match tx.execute(
+                        "INSERT INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, ?4)",
+                        params![url, title, created, e.folder],
+                    ) {
+                        Ok(_) => {
+                            existing.insert(url.to_string(), created);
+                            report.imported += 1;
+                        }
+                        Err(_) => report.skipped += 1,
+                    }
+                }
+                Some(ct) => {
+                    report.duplicates += 1;
+                    if created > ct {
+                        let _ = tx.execute(
+                            "UPDATE bookmarks SET title = ?2, created_time = ?3, folder = ?4 WHERE url = ?1",
+                            params![url, title, created, e.folder],
+                        );
+                        existing.insert(url.to_string(), created);
+                    }
+                }
+            }
         }
-        count
+        match tx.commit() {
+            Ok(()) => self.bump_suggestion_index(),
+            Err(_) => {
+                report.skipped += report.imported;
+                report.imported = 0;
+            }
+        }
+        report
     }
 
+    // ------------------------------------------------------------------
+    // Backup v2 (v0.7.4): safe two-step restore (preview -> apply).
+    //
+    // Format v2: {"format":"aeron-backup","version":2,"created_at":<ms>,
+    //   "app_version":"0.7.4","history":[...],"bookmarks":[...],
+    //   "settings":{...},"whitelist":[...],"desktop_domains":[...],
+    //   "site_permissions":"...","adblock":{...}}
+    // Legacy v1 files written by <=0.7.3 (the four sections only, no
+    // format/version keys) remain readable.
+    //
+    // Exported settings: every user setting EXCEPT internal bookkeeping
+    // keys (`migrated_v1`; the removed `pip_enabled` is likewise dropped
+    // on import). Never exported: the adblock engine's compiled rule /
+    // regex cache (rebuilt on demand from the filter lists — caching it
+    // in a backup would only bloat and go stale), session/tab state, and
+    // any credential material (none is stored in this DB). Two settings
+    // get dedicated fields — `desktop_sites` -> `desktop_domains` and
+    // `site_permissions` — plus an `adblock` object mirroring the five
+    // adblock toggles; all round-trip back into their settings keys.
+    // ------------------------------------------------------------------
+
+    /// Serialize the whole user profile (history, bookmarks, settings,
+    /// whitelist, desktop-mode hosts, site permissions, adblock toggles)
+    /// as a v2 backup JSON document.
     pub fn export_json(&self) -> String {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut obj = serde_json::Map::new();
+        obj.insert("format".to_string(), serde_json::Value::String(BACKUP_FORMAT.to_string()));
+        obj.insert("version".to_string(), serde_json::json!(BACKUP_VERSION));
+        obj.insert("created_at".to_string(), serde_json::json!(now_ms()));
+        obj.insert(
+            "app_version".to_string(),
+            serde_json::Value::String(BACKUP_APP_VERSION.to_string()),
+        );
 
         let mut hist = Vec::new();
         if let Ok(mut stmt) = conn.prepare(
@@ -824,14 +984,15 @@ impl Storage {
         obj.insert("history".to_string(), serde_json::Value::Array(hist));
 
         let mut bm = Vec::new();
-        if let Ok(mut stmt) =
-            conn.prepare("SELECT url, title, created_time FROM bookmarks ORDER BY created_time DESC")
-        {
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT url, title, created_time, folder FROM bookmarks ORDER BY created_time DESC",
+        ) {
             if let Ok(rows) = stmt.query_map(params![], |row| {
                 Ok(serde_json::json!({
                     "url": row.get::<_, String>(0)?,
                     "title": row.get::<_, String>(1)?,
                     "created_time": row.get::<_, i64>(2)?,
+                    "folder": row.get::<_, String>(3)?,
                 }))
             }) {
                 for r in rows.filter_map(|r| r.ok()) {
@@ -847,14 +1008,50 @@ impl Storage {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             }) {
                 for r in rows.filter_map(|r| r.ok()) {
-                    settings.insert(r.0, serde_json::Value::String(r.1));
+                    if !setting_is_internal(&r.0) {
+                        settings.insert(r.0, serde_json::Value::String(r.1));
+                    }
                 }
             }
         }
+        // `desktop_sites` (comma-joined hosts) becomes an array field.
+        let desktop_domains: Vec<serde_json::Value> = settings
+            .remove("desktop_sites")
+            .and_then(|v| v.as_str().map(str::to_string))
+            .map(|joined| {
+                joined
+                    .split(',')
+                    .filter(|h| !h.trim().is_empty())
+                    .map(|h| serde_json::Value::String(h.trim().to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        obj.insert("desktop_domains".to_string(), serde_json::Value::Array(desktop_domains));
+        // Site permissions keep their Kotlin-owned serialized string form.
+        let site_permissions = settings
+            .remove("site_permissions")
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
+        obj.insert("site_permissions".to_string(), serde_json::Value::String(site_permissions));
+        // Adblock toggles move into a dedicated object (`enabled` is the
+        // exported name of the `adblock_enabled` setting).
+        let mut adblock = serde_json::Map::new();
+        for (key, exported_name) in [
+            ("adblock_enabled", "enabled"),
+            ("filter_preset", "filter_preset"),
+            ("cosmetic_enabled", "cosmetic_enabled"),
+            ("trackers_enabled", "trackers_enabled"),
+            ("popups_enabled", "popups_enabled"),
+        ] {
+            if let Some(v) = settings.remove(key) {
+                adblock.insert(exported_name.to_string(), v);
+            }
+        }
+        obj.insert("adblock".to_string(), serde_json::Value::Object(adblock));
         obj.insert("settings".to_string(), serde_json::Value::Object(settings));
 
         let mut wl = Vec::new();
-        if let Ok(mut stmt) = conn.prepare("SELECT domain FROM adblock_whitelist") {
+        if let Ok(mut stmt) = conn.prepare("SELECT domain FROM adblock_whitelist ORDER BY domain") {
             if let Ok(rows) = stmt.query_map(params![], |row| row.get::<_, String>(0)) {
                 for r in rows.filter_map(|r| r.ok()) {
                     wl.push(serde_json::Value::String(r));
@@ -866,71 +1063,175 @@ impl Storage {
         serde_json::Value::Object(obj).to_string()
     }
 
-    pub fn import_json(&self, json: String) -> bool {
-        let parsed: serde_json::Value = match serde_json::from_str(&json) {
-            Ok(v) => v,
-            Err(_) => return false,
+    /// Step 1 of a restore: parse + validate a backup document WITHOUT
+    /// writing anything. Returns the counts the UI shows in the confirm
+    /// dialog. `newer_version` is set (instead of an error) when the file
+    /// declares a format version this build cannot apply, so the UI can
+    /// explain that before the user commits. Errors: `TooLarge`,
+    /// `NotAnAeronBackup`, `Corrupt`, `Empty`.
+    pub fn preview_backup(&self, json: String) -> Result<BackupPreview, BackupError> {
+        let parsed = parse_backup(&json)?;
+        let newer_version = parsed.version > BACKUP_VERSION;
+        let preview = BackupPreview {
+            bookmarks: parsed.bookmarks.len() as i64,
+            history: parsed.history.len() as i64,
+            settings: parsed.settings.len() as i64,
+            whitelist: parsed.whitelist.len() as i64,
+            skipped: parsed.skipped,
+            newer_version,
+            version: parsed.version.clamp(0, i64::from(i32::MAX)) as i32,
+            app_version: parsed.app_version.clone(),
+            created_at: parsed.created_at,
         };
-        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let tx = match conn.transaction() {
-            Ok(t) => t,
-            Err(_) => return false,
-        };
-        let _ = tx.execute("DELETE FROM history", params![]);
-        let _ = tx.execute("DELETE FROM bookmarks", params![]);
-        let _ = tx.execute("DELETE FROM settings", params![]);
-        let _ = tx.execute("DELETE FROM adblock_whitelist", params![]);
-
-        if let Some(arr) = parsed.get("history").and_then(|v| v.as_array()) {
-            for item in arr {
-                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("");
-                let vt = item.get("visit_time").and_then(|v| v.as_i64()).unwrap_or(0);
-                let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-                let _ = tx.execute(
-                    "INSERT OR REPLACE INTO history (id, url, title, visit_time) VALUES (?1,?2,?3,?4)",
-                    params![id, url, title, vt],
-                );
-            }
+        if newer_version {
+            return Ok(preview);
         }
-        if let Some(arr) = parsed.get("bookmarks").and_then(|v| v.as_array()) {
-            for item in arr {
-                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("");
-                let ct = item.get("created_time").and_then(|v| v.as_i64()).unwrap_or(0);
-                let _ = tx.execute(
-                    "INSERT OR REPLACE INTO bookmarks (url, title, created_time) VALUES (?1,?2,?3)",
-                    params![url, title, ct],
-                );
-            }
+        if preview.bookmarks + preview.history + preview.settings + preview.whitelist == 0 {
+            return Err(BackupError::Empty);
         }
-        if let Some(obj) = parsed.get("settings").and_then(|v| v.as_object()) {
-            for (k, v) in obj {
-                let val = match v {
-                    serde_json::Value::String(s) => s.clone(),
-                    other => other.to_string(),
-                };
-                let _ = tx.execute(
-                    "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-                    params![k, val],
-                );
-            }
-        }
-        if let Some(arr) = parsed.get("whitelist").and_then(|v| v.as_array()) {
-            for item in arr {
-                if let Some(d) = item.as_str() {
-                    let _ = tx.execute(
-                        "INSERT OR IGNORE INTO adblock_whitelist (domain) VALUES (?1)",
-                        params![d],
-                    );
-                }
-            }
-        }
-        let ok = tx.commit().is_ok();
-        self.bump_suggestion_index();
-        ok
+        Ok(preview)
     }
 
+    /// Step 2 of a restore: the only path that writes. Re-parses and
+    /// re-validates (never trusts a stale preview).
+    ///
+    /// * `Merge` (default): nothing is deleted. Bookmarks dedupe by URL —
+    ///   the row with the strictly newer `created_time` wins (ties keep
+    ///   the stored row). History dedupes by `(url, visit_time)`
+    ///   (`INSERT ... WHERE NOT EXISTS`), so importing the same file
+    ///   twice never duplicates visits. Settings upsert per key;
+    ///   whitelist unions.
+    /// * `Replace`: the four tables are cleared and refilled inside ONE
+    ///   transaction; any failed statement rolls the whole restore back,
+    ///   leaving the DB untouched. Before the transaction a `VACUUM INTO`
+    ///   snapshot of the current DB is written to `aeron.db.bak` (the same
+    ///   file the crash-recovery path uses).
+    ///
+    /// Every `execute` result is checked; errors abort with `Internal` after
+    /// rollback. No `let _ =` error swallowing on the write path.
+    pub fn apply_backup(&self, json: String, mode: BackupMode) -> Result<ApplyReport, BackupError> {
+        let parsed = parse_backup(&json)?;
+        if parsed.version > BACKUP_VERSION {
+            return Err(BackupError::NewerVersionUnsupported);
+        }
+        if parsed.bookmarks.is_empty()
+            && parsed.history.is_empty()
+            && parsed.settings.is_empty()
+            && parsed.whitelist.is_empty()
+        {
+            return Err(BackupError::Empty);
+        }
+        if mode == BackupMode::Replace {
+            self.snapshot_db_before_replace()?;
+        }
+        let mut report = ApplyReport::default();
+        {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let tx = conn.transaction().map_err(|_| BackupError::Internal)?;
+            if mode == BackupMode::Replace {
+                for table in ["history", "bookmarks", "settings", "adblock_whitelist"] {
+                    tx.execute(&format!("DELETE FROM {table}"), params![])
+                        .map_err(|_| BackupError::Internal)?;
+                }
+                // Keep the one-time DataStore migration from ever
+                // overwriting a restored profile on a later launch.
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES ('migrated_v1', '1')",
+                    params![],
+                )
+                .map_err(|_| BackupError::Internal)?;
+            }
+            for h in &parsed.history {
+                let n = tx
+                    .execute(
+                        "INSERT INTO history (url, title, visit_time) \
+                         SELECT ?1, ?2, ?3 \
+                         WHERE NOT EXISTS (SELECT 1 FROM history WHERE url = ?1 AND visit_time = ?3)",
+                        params![h.url, h.title, h.visit_time],
+                    )
+                    .map_err(|_| BackupError::Internal)?;
+                if n > 0 {
+                    report.history_imported += 1;
+                } else {
+                    report.history_skipped += 1;
+                }
+            }
+            for b in &parsed.bookmarks {
+                match mode {
+                    BackupMode::Replace => {
+                        tx.execute(
+                            "INSERT INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, ?4)",
+                            params![b.url, b.title, b.created_time, b.folder],
+                        )
+                        .map_err(|_| BackupError::Internal)?;
+                        report.bookmarks_imported += 1;
+                    }
+                    BackupMode::Merge => {
+                        let existing: Option<i64> = tx
+                            .query_row(
+                                "SELECT created_time FROM bookmarks WHERE url = ?1",
+                                params![b.url],
+                                |r| r.get::<_, i64>(0),
+                            )
+                            .ok();
+                        match existing {
+                            None => {
+                                tx.execute(
+                                    "INSERT INTO bookmarks (url, title, created_time, folder) VALUES (?1, ?2, ?3, ?4)",
+                                    params![b.url, b.title, b.created_time, b.folder],
+                                )
+                                .map_err(|_| BackupError::Internal)?;
+                                report.bookmarks_imported += 1;
+                            }
+                            Some(ct) if b.created_time > ct => {
+                                tx.execute(
+                                    "UPDATE bookmarks SET title = ?2, created_time = ?3, folder = ?4 WHERE url = ?1",
+                                    params![b.url, b.title, b.created_time, b.folder],
+                                )
+                                .map_err(|_| BackupError::Internal)?;
+                                report.bookmarks_imported += 1;
+                            }
+                            Some(_) => report.bookmarks_skipped += 1,
+                        }
+                    }
+                }
+            }
+            for (key, value) in &parsed.settings {
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+                     ON CONFLICT(key) DO UPDATE SET value = ?2",
+                    params![key, value],
+                )
+                .map_err(|_| BackupError::Internal)?;
+                report.settings_written += 1;
+            }
+            for domain in &parsed.whitelist {
+                let n = tx
+                    .execute(
+                        "INSERT OR IGNORE INTO adblock_whitelist (domain) VALUES (?1)",
+                        params![domain],
+                    )
+                    .map_err(|_| BackupError::Internal)?;
+                report.whitelist_added += n as i64;
+            }
+            tx.commit().map_err(|_| BackupError::Internal)?;
+        }
+        self.bump_suggestion_index();
+        Ok(report)
+    }
+
+    /// Snapshot the live DB to `aeron.db.bak` (via `VACUUM INTO`, so the
+    /// copy is transactionally consistent) before a Replace restore
+    /// rewrites the tables. Failure aborts the restore.
+    fn snapshot_db_before_replace(&self) -> Result<(), BackupError> {
+        let target = format!("{}.bak", self.db_path);
+        let _ = fs::remove_file(&target);
+        let literal = target.replace('\'', "''");
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.execute(&format!("VACUUM INTO '{literal}'"), params![])
+            .map_err(|_| BackupError::Internal)?;
+        Ok(())
+    }
     /// One-time migration of the v0.5.3 Jetpack DataStore settings
     /// (`aeron_settings.preferences_pb`) into the Rust `settings` table and the
     /// adblock whitelist.
@@ -982,4 +1283,514 @@ impl Storage {
 
         self.set_setting("migrated_v1".to_string(), "1".to_string());
     }
+}
+
+// ----------------------------------------------------------------------
+// Backup parsing + Netscape bookmark parsing helpers (v0.7.4). All pure
+// functions over strings: no DB access, no panics on hostile input.
+// ----------------------------------------------------------------------
+
+const BACKUP_FORMAT: &str = "aeron-backup";
+const BACKUP_VERSION: i64 = 2;
+/// Version string stamped into new backups. Bump together with
+/// `versionName` in `app/build.gradle.kts` at each release.
+const BACKUP_APP_VERSION: &str = "0.7.4";
+/// Hard size ceiling for a restore file (checked before parsing).
+const BACKUP_MAX_BYTES: usize = 50 * 1024 * 1024;
+const BACKUP_MAX_HISTORY: usize = 200_000;
+const BACKUP_MAX_SETTINGS: usize = 1_000;
+const BACKUP_MAX_URL_CHARS: usize = 8_192;
+const BACKUP_MAX_TITLE_CHARS: usize = 1_024;
+const BACKUP_MAX_FOLDER_CHARS: usize = 256;
+
+/// Internal bookkeeping keys that must never be exported or restored.
+fn setting_is_internal(key: &str) -> bool {
+    matches!(key, "migrated_v1" | "pip_enabled")
+}
+
+/// Truncate to at most `max` chars (never splits a UTF-8 scalar).
+fn clamp_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        s.chars().take(max).collect()
+    }
+}
+
+/// Full acceptability check for a URL coming from a backup/bookmark file:
+/// non-empty, sane length, and not a script/inline-data scheme.
+fn backup_url_acceptable(url: &str) -> bool {
+    !url.is_empty()
+        && url.chars().count() <= BACKUP_MAX_URL_CHARS
+        && !url_is_dangerous(url)
+}
+
+/// URLs that must never come back from a backup/bookmark file: script or
+/// inline-data schemes have no place in history/bookmarks.
+fn url_is_dangerous(url: &str) -> bool {
+    let t = url.trim().to_ascii_lowercase();
+    t.starts_with("javascript:") || t.starts_with("data:") || t.starts_with("vbscript:")
+}
+
+struct ParsedHistoryItem {
+    url: String,
+    title: String,
+    visit_time: i64,
+}
+
+struct ParsedBookmarkItem {
+    url: String,
+    title: String,
+    created_time: i64,
+    folder: String,
+}
+
+/// A validated backup document, ready to apply. All entries have already
+/// passed type checks, dangerous-URL filtering and clamping; `skipped`
+/// counts entries that were dropped during validation.
+struct ParsedBackup {
+    version: i64,
+    app_version: String,
+    created_at: i64,
+    history: Vec<ParsedHistoryItem>,
+    bookmarks: Vec<ParsedBookmarkItem>,
+    settings: Vec<(String, String)>,
+    whitelist: Vec<String>,
+    skipped: i64,
+}
+
+fn backup_section_array<'a>(
+    obj: &'a serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Result<Option<&'a Vec<serde_json::Value>>, BackupError> {
+    match obj.get(key) {
+        None => Ok(None),
+        Some(v) => v.as_array().map(Some).ok_or(BackupError::Corrupt),
+    }
+}
+
+/// Parse + validate a backup document (v1 legacy or v2). This is the one
+/// place that decides what a hostile file can do: structural mistakes are
+/// `Corrupt`, an unrecognized document is `NotAnAeronBackup`, a newer
+/// format version parses to metadata only (callers reject/flag it).
+fn parse_backup(json: &str) -> Result<ParsedBackup, BackupError> {
+    if json.len() > BACKUP_MAX_BYTES {
+        return Err(BackupError::TooLarge);
+    }
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| BackupError::Corrupt)?;
+    let obj = value.as_object().ok_or(BackupError::NotAnAeronBackup)?;
+
+    let version: i64 = match obj.get("format") {
+        Some(f) => {
+            if f.as_str() != Some(BACKUP_FORMAT) {
+                return Err(BackupError::NotAnAeronBackup);
+            }
+            let v = obj
+                .get("version")
+                .and_then(|v| v.as_i64())
+                .ok_or(BackupError::Corrupt)?;
+            if v < 1 {
+                return Err(BackupError::Corrupt);
+            }
+            v
+        }
+        None => {
+            // Legacy v1 (<=0.7.3): no format/version keys. Accept only when
+            // at least one known section is present — `{}`, random app JSON
+            // and foreign files stop here instead of wiping the profile.
+            let has_section = ["history", "bookmarks", "settings", "whitelist"]
+                .iter()
+                .any(|k| obj.contains_key(*k));
+            if !has_section {
+                return Err(BackupError::NotAnAeronBackup);
+            }
+            1
+        }
+    };
+
+    let app_version = obj
+        .get("app_version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let created_at = obj.get("created_at").and_then(|v| v.as_i64()).unwrap_or(0);
+    let mut parsed = ParsedBackup {
+        version,
+        app_version,
+        created_at,
+        history: Vec::new(),
+        bookmarks: Vec::new(),
+        settings: Vec::new(),
+        whitelist: Vec::new(),
+        skipped: 0,
+    };
+    if version > BACKUP_VERSION {
+        // Metadata only: preview flags it, apply rejects it. Section
+        // shapes of a future format are not ours to guess at.
+        return Ok(parsed);
+    }
+
+    if let Some(arr) = backup_section_array(obj, "history")? {
+        for (idx, item) in arr.iter().enumerate() {
+            if idx >= BACKUP_MAX_HISTORY {
+                parsed.skipped += 1;
+                continue;
+            }
+            let Some(m) = item.as_object() else {
+                parsed.skipped += 1;
+                continue;
+            };
+            let Some(url_raw) = m.get("url").and_then(|v| v.as_str()) else {
+                parsed.skipped += 1;
+                continue;
+            };
+            let url = url_raw.trim();
+            if !backup_url_acceptable(url) {
+                parsed.skipped += 1;
+                continue;
+            }
+            let title = match m.get("title") {
+                None => String::new(),
+                Some(v) => match v.as_str() {
+                    Some(s) => clamp_chars(s, BACKUP_MAX_TITLE_CHARS),
+                    None => {
+                        parsed.skipped += 1;
+                        continue;
+                    }
+                },
+            };
+            let visit_time = match m.get("visit_time") {
+                None => 0,
+                Some(v) => match v.as_i64() {
+                    Some(n) => n,
+                    None => {
+                        parsed.skipped += 1;
+                        continue;
+                    }
+                },
+            };
+            parsed.history.push(ParsedHistoryItem {
+                url: url.to_string(),
+                title,
+                visit_time,
+            });
+        }
+    }
+
+    if let Some(arr) = backup_section_array(obj, "bookmarks")? {
+        // Dedupe by URL keeping the newest created_time (ties: first wins).
+        let mut by_url: HashMap<String, ParsedBookmarkItem> = HashMap::new();
+        for item in arr {
+            let Some(m) = item.as_object() else {
+                parsed.skipped += 1;
+                continue;
+            };
+            let Some(url_raw) = m.get("url").and_then(|v| v.as_str()) else {
+                parsed.skipped += 1;
+                continue;
+            };
+            let url = url_raw.trim();
+            if !backup_url_acceptable(url) {
+                parsed.skipped += 1;
+                continue;
+            }
+            let title = match m.get("title") {
+                None => url.to_string(),
+                Some(v) => match v.as_str() {
+                    Some(s) => {
+                        let t = clamp_chars(s.trim(), BACKUP_MAX_TITLE_CHARS);
+                        if t.is_empty() { url.to_string() } else { t }
+                    }
+                    None => {
+                        parsed.skipped += 1;
+                        continue;
+                    }
+                },
+            };
+            let created_time = match m.get("created_time") {
+                None => 0,
+                Some(v) => match v.as_i64() {
+                    Some(n) => n,
+                    None => {
+                        parsed.skipped += 1;
+                        continue;
+                    }
+                },
+            };
+            let folder = m
+                .get("folder")
+                .and_then(|v| v.as_str())
+                .map(|s| clamp_chars(s.trim(), BACKUP_MAX_FOLDER_CHARS))
+                .unwrap_or_default();
+            let item = ParsedBookmarkItem {
+                url: url.to_string(),
+                title,
+                created_time,
+                folder,
+            };
+            let keep_existing = matches!(
+                by_url.get(&item.url),
+                Some(existing) if existing.created_time >= item.created_time
+            );
+            if !keep_existing {
+                by_url.insert(item.url.clone(), item);
+            }
+        }
+        parsed.bookmarks = by_url.into_values().collect();
+    }
+
+    if let Some(sv) = obj.get("settings") {
+        let sobj = sv.as_object().ok_or(BackupError::Corrupt)?;
+        for (k, v) in sobj {
+            if parsed.settings.len() >= BACKUP_MAX_SETTINGS || setting_is_internal(k) {
+                parsed.skipped += 1;
+                continue;
+            }
+            let val = match v {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Bool(b) => b.to_string(),
+                serde_json::Value::Number(n) => n.to_string(),
+                _ => {
+                    parsed.skipped += 1;
+                    continue;
+                }
+            };
+            parsed.settings.push((k.clone(), val));
+        }
+    }
+
+    // Dedicated v2 fields fold back into their settings keys (appended
+    // last, so they win over any same-named settings entry).
+    if let Some(arr) = backup_section_array(obj, "desktop_domains")? {
+        let mut hosts: Vec<String> = Vec::new();
+        for item in arr {
+            match item.as_str() {
+                Some(s) if !s.trim().is_empty() => hosts.push(s.trim().to_string()),
+                _ => parsed.skipped += 1,
+            }
+        }
+        if !hosts.is_empty() {
+            parsed.settings.push(("desktop_sites".to_string(), hosts.join(",")));
+        }
+    }
+    if let Some(v) = obj.get("site_permissions") {
+        match v.as_str() {
+            Some(s) => parsed.settings.push(("site_permissions".to_string(), s.to_string())),
+            None => parsed.skipped += 1,
+        }
+    }
+    if let Some(av) = obj.get("adblock") {
+        let aobj = av.as_object().ok_or(BackupError::Corrupt)?;
+        for (k, v) in aobj {
+            let setting_key = match k.as_str() {
+                "enabled" => "adblock_enabled",
+                "filter_preset" | "cosmetic_enabled" | "trackers_enabled" | "popups_enabled" => {
+                    k.as_str()
+                }
+                _ => continue, // unknown keys: forward compatibility
+            };
+            let val = match v {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Bool(b) => b.to_string(),
+                serde_json::Value::Number(n) => n.to_string(),
+                _ => {
+                    parsed.skipped += 1;
+                    continue;
+                }
+            };
+            parsed.settings.push((setting_key.to_string(), val));
+        }
+    }
+
+    if let Some(arr) = backup_section_array(obj, "whitelist")? {
+        let mut seen: HashSet<String> = HashSet::new();
+        for item in arr {
+            match item.as_str() {
+                Some(s) => {
+                    let d = s.trim().to_ascii_lowercase();
+                    if !d.is_empty() && seen.insert(d.clone()) {
+                        parsed.whitelist.push(d);
+                    }
+                }
+                None => parsed.skipped += 1,
+            }
+        }
+    }
+
+    Ok(parsed)
+}
+
+/// One raw `<A>` entry from a Netscape bookmark file.
+struct RawBookmark {
+    url: String,
+    title: String,
+    /// `ADD_DATE` converted to epoch milliseconds (0 when absent/invalid).
+    add_date_ms: i64,
+    folder: String,
+}
+
+/// Decode the HTML entities Chrome/Firefox actually emit: the five named
+/// ones plus decimal/hex numeric references. Unknown entities pass through
+/// verbatim. Never panics on malformed input.
+fn decode_html_entities(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    loop {
+        let Some(pos) = rest.find('&') else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 1..];
+        let decoded: Option<(String, usize)> = after.find(';').and_then(|semi| {
+            if semi == 0 || semi > 10 {
+                return None;
+            }
+            let ent = &after[..semi];
+            let text: Option<String> = match ent {
+                "amp" => Some("&".to_string()),
+                "lt" => Some("<".to_string()),
+                "gt" => Some(">".to_string()),
+                "quot" => Some("\"".to_string()),
+                "apos" => Some("'".to_string()),
+                _ => {
+                    if let Some(num) = ent.strip_prefix("#x").or_else(|| ent.strip_prefix("#X")) {
+                        u32::from_str_radix(num, 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                            .map(|c| c.to_string())
+                    } else if let Some(num) = ent.strip_prefix('#') {
+                        num.parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string())
+                    } else {
+                        None
+                    }
+                }
+            };
+            text.map(|t| (t, semi + 1))
+        });
+        match decoded {
+            Some((text, consumed)) => {
+                out.push_str(&text);
+                rest = &after[consumed..];
+            }
+            None => {
+                out.push_str(&rest[pos..]);
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Read one attribute (`HREF="..."`, `ADD_DATE='...'`, `HREF=bare`) from a
+/// tag's attribute text. Matching is ASCII case-insensitive; a value may be
+/// double-quoted, single-quoted or unquoted.
+fn attr_value(attrs: &str, name: &str) -> Option<String> {
+    let upper = attrs.to_ascii_uppercase();
+    let needle = format!("{name}=");
+    let mut from = 0;
+    while let Some(rel) = upper[from..].find(&needle) {
+        let at = from + rel;
+        // Attribute boundary: start of text or whitespace before the name
+        // (so `XHREF=` never matches `HREF=`).
+        let boundary_ok = at == 0
+            || matches!(attrs.as_bytes().get(at - 1), Some(b) if b.is_ascii_whitespace());
+        if boundary_ok {
+            let mut i = at + needle.len();
+            let bytes = attrs.as_bytes();
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                return None;
+            }
+            return match bytes[i] {
+                b'"' | b'\'' => {
+                    let quote = bytes[i];
+                    let start = i + 1;
+                    let mut j = start;
+                    while j < bytes.len() && bytes[j] != quote {
+                        j += 1;
+                    }
+                    Some(attrs[start..j].to_string())
+                }
+                _ => {
+                    let start = i;
+                    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                        i += 1;
+                    }
+                    Some(attrs[start..i].to_string())
+                }
+            };
+        }
+        from = at + needle.len();
+    }
+    None
+}
+
+/// Parse a Netscape bookmark file into raw entries, tracking `<H3>` folder
+/// groups. Chrome nesting (`<H3>` followed by a nested `<DL>`) maps to a
+/// `"Parent / Child"` folder path. Malformed markup degrades gracefully:
+/// unparseable tags are skipped, never a panic, and the scan is linear so
+/// files with tens of thousands of entries stay fast.
+fn parse_netscape_bookmarks(html: &str) -> Vec<RawBookmark> {
+    let mut out: Vec<RawBookmark> = Vec::new();
+    // (DL depth at which this folder's children live, folder name)
+    let mut folder_stack: Vec<(usize, String)> = Vec::new();
+    let mut dl_depth: usize = 0;
+    let len = html.len();
+    let mut i = 0usize;
+    while i < len {
+        let Some(rel) = html[i..].find('<') else { break };
+        let lt = i + rel;
+        let Some(gt_rel) = html[lt..].find('>') else { break };
+        let gt = lt + gt_rel;
+        let tag = html[lt + 1..gt].trim();
+        let text_start = gt + 1;
+        let text_end = html[text_start..].find('<').map(|p| text_start + p).unwrap_or(len);
+        let text = &html[text_start..text_end];
+        i = text_end;
+        if let Some(close) = tag.strip_prefix('/') {
+            if close.trim().eq_ignore_ascii_case("dl") {
+                dl_depth = dl_depth.saturating_sub(1);
+                while folder_stack.last().is_some_and(|(d, _)| *d > dl_depth) {
+                    folder_stack.pop();
+                }
+            }
+            continue;
+        }
+        let name_end = tag.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(tag.len());
+        let name = &tag[..name_end];
+        if name.eq_ignore_ascii_case("dl") {
+            dl_depth += 1;
+        } else if name.eq_ignore_ascii_case("h3") {
+            let folder_name = decode_html_entities(text).trim().to_string();
+            if !folder_name.is_empty() {
+                folder_stack.push((dl_depth + 1, folder_name));
+            }
+        } else if name.eq_ignore_ascii_case("a") {
+            let attrs = &tag[name_end..];
+            if let Some(href) = attr_value(attrs, "HREF") {
+                let add_date_ms = attr_value(attrs, "ADD_DATE")
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+                    .map(|secs| secs.saturating_mul(1000))
+                    .unwrap_or(0);
+                let folder = folder_stack
+                    .iter()
+                    .map(|(_, n)| n.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                out.push(RawBookmark {
+                    url: decode_html_entities(&href),
+                    title: decode_html_entities(text).trim().to_string(),
+                    add_date_ms,
+                    folder,
+                });
+            }
+        }
+    }
+    out
 }
