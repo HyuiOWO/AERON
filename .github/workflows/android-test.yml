@@ -48,6 +48,15 @@ jobs:
           workspaces: "core -> target"
           cache-on-failure: true
 
+      # TEMP-DIAG: surface rustc/clippy errors as annotations (logs are
+      # unreachable from the sandbox). STRIP before merge.
+      - name: TEMP diagnostics
+        run: |
+          cargo fmt --all --check 2>&1 | head -5 | while IFS= read -r l; do echo "::error file=core/src/storage.rs::FMT $l"; done
+          cargo test --manifest-path core/Cargo.toml --no-run 2>&1 | grep -E "^(error|warning)" | head -30 | while IFS= read -r l; do echo "::error file=core/src/storage.rs::BUILD $l"; done
+          cargo clippy --manifest-path core/Cargo.toml --all-targets 2>&1 | grep -E "^(warning|error)" | head -30 | while IFS= read -r l; do echo "::error file=core/src/storage.rs::CLIPPY $l"; done
+          echo "TEMP-DIAG done"
+
       - name: Format (auto-fix + check)
         run: |
           set -o pipefail
