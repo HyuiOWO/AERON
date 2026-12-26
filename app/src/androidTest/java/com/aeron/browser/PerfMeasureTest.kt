@@ -54,10 +54,10 @@ class PerfMeasureTest {
                         Probe(
                             webView = findWebView(act!!.window.decorView) != null,
                             compose =
-                                findComposeView(act!!.window.decorView)?.let {
-                                    it.isLaidOut && it.width > 0 && it.height > 0
-                                } ?: false,
-                        )
+                            findComposeView(act!!.window.decorView)?.let {
+                                it.isLaidOut && it.width > 0 && it.height > 0
+                            } ?: false,
+                        ),
                     )
                 }
                 val p = found.get() ?: Probe(false, false)
