@@ -13,7 +13,7 @@ fn temp_storage(tag: &str) -> (Storage, PathBuf) {
     let dir = std::env::temp_dir().join(format!("aeron_dl_{}_{}", tag, std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("mkdir");
-    (Storage::new(dir.to_str().unwrap()), dir)
+    (Storage::new(dir.to_str().unwrap().to_string()).expect("storage"), dir)
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn dangerous_set_covers_apk_and_scripts() {
 
 #[test]
 fn meter_sliding_window_and_reset() {
-    let mut m = DownloadMeter::new();
+    let m = DownloadMeter::new();
     assert_eq!(m.push_sample(0, 0), 0);
     // 1000 bytes in 1s -> 1000 B/s
     assert_eq!(m.push_sample(1000, 1000), 1000);
