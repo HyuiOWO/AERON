@@ -215,3 +215,23 @@ jobs:
             exit 1
           fi
           echo "SMOKE_RELEASE_OK pid=$PID"
+
+      # TEMP-DIAG PR3. STRIP before merge.
+      - name: TEMP prep instrumented failures
+        if: always()
+        run: |
+          set +e
+          grep -E "^[0-9]+\) |AssertionError|FAILURES|Tests run:" instr.txt > /tmp/f.txt
+          wc -l /tmp/f.txt
+      - name: TEMP fdump 1
+        if: always()
+        run: |
+          sed -n '1,10p' /tmp/f.txt | while IFS= read -r l; do echo "::error::FAIL $l"; done
+      - name: TEMP fdump 2
+        if: always()
+        run: |
+          sed -n '11,20p' /tmp/f.txt | while IFS= read -r l; do echo "::error::FAIL $l"; done
+      - name: TEMP fdump 3
+        if: always()
+        run: |
+          sed -n '21,30p' /tmp/f.txt | while IFS= read -r l; do echo "::error::FAIL $l"; done
