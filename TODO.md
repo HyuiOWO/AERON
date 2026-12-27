@@ -31,7 +31,7 @@
 - **Chưa kiểm chứng trên máy thật** (danh sách tồn đọng cuối file; cần
   thử các mục 0.7.3 trước khi bắt đầu v0.7.4).
 
-### v0.7.4 — Tải xuống hoàn chỉnh + sao lưu an toàn + nhập dấu trang Chrome (ĐANG LÀM, 4 PR tuần tự)
+### v0.7.4 — Tải xuống hoàn chỉnh + sao lưu an toàn + nhập dấu trang Chrome (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
 
 - **PR1 Sao lưu v2 ở Rust:** `preview_backup`/`apply_backup` (Merge/
   Replace nguyên tử + snapshot `.bak`), sửa import HTML bookmark (tiêu
@@ -39,11 +39,13 @@
 - **PR2 UI sao lưu/khôi phục:** nhóm "Dữ liệu và sao lưu" trong
   Settings (SAF backup/restore Merge/Replace/preview, nhập/xuất dấu
   trang HTML), `BackupController` + instrumented test.
-- **PR3 Downloads hoàn chỉnh (ĐÃ CODE, chờ CI + merge):** bảng
+- **PR3 Downloads hoàn chỉnh (#52):** bảng
   `downloads` + `DownloadMeter` ở Rust, `DownloadTracker` poll
   DownloadManager, màn hình Downloads mới (gom ngày, tốc độ/ETA,
   tải lại/huỷ/mở), xác nhận đuôi thực thi.
-- **PR4:** Settings gom nhóm + README + phát hành v0.7.4 (versionCode 24).
+- **PR4 Gom nhóm Settings + phát hành:** Settings thành 5 thẻ nhóm
+  (gộp Dữ liệu + Sao lưu, Giới thiệu + Báo cáo lỗi), README cập nhật,
+  versionCode 24 / versionName 0.7.4 (Latest).
 
 ## v0.7.2 — PiP nâng cao, mở từ app khác, tính năng web (ĐÃ PHÁT HÀNH, chờ cài thử máy thật)
 

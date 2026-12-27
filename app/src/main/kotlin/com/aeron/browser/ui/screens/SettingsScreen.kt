@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -18,6 +19,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +46,7 @@ import com.aeron.browser.ui.Screen
 import com.aeron.browser.ui.components.CrashReportDialog
 import com.aeron.browser.ui.performSafePop
 import com.aeron.browser.ui.safeNavigate
+import com.aeron.browser.ui.theme.AERONRadius
 import com.aeron.browser.util.CrashReporter
 import com.aeron.browser.viewmodel.StorageViewModel
 import kotlinx.coroutines.launch
@@ -185,123 +188,118 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
                 .padding(innerPadding)
                 .padding(16.dp),
         ) {
-            SectionTitle(stringResource(R.string.settings_adblock_section))
-            SwitchRow(
-                label = stringResource(R.string.enable_adblock),
-                checked = adblockEnabled,
-                onChecked = settingsVm::setAdblockEnabled,
-            )
-            ClickableRow(stringResource(R.string.adblock_settings)) { nav.safeNavigate(Screen.Adblock.route) }
-            ClickableRow(stringResource(R.string.whitelist)) { nav.safeNavigate(Screen.Whitelist.route) }
-            Spacer8()
-
-            SectionTitle(stringResource(R.string.appearance_search))
-            ClickableRow(themeRowLabel(themeMode)) { showTheme = true }
-            ClickableRow(
-                stringResource(
-                    R.string.settings_search_engine_row,
-                    searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId,
-                ),
-            ) { showEngine = true }
-            Spacer8()
-
-            SectionTitle(stringResource(R.string.video))
-            SwitchRow(
-                label = stringResource(R.string.allow_autoplay),
-                checked = allowAutoplay,
-                onChecked = settingsVm::setAllowAutoplay,
-            )
-            Text(
-                stringResource(R.string.allow_autoplay_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            SwitchRow(
-                label = stringResource(R.string.fullscreen_gestures),
-                checked = fullscreenGestures,
-                onChecked = settingsVm::setFullscreenGestures,
-            )
-            Text(
-                stringResource(R.string.fullscreen_gestures_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            ClickableRow(orientationRowLabel(videoOrientation)) { showOrientation = true }
-            Spacer8()
-
-            SectionTitle(stringResource(R.string.data))
-            ClickableRow(stringResource(R.string.history)) { nav.safeNavigate(Screen.History.route) }
-            ClickableRow(stringResource(R.string.bookmarks)) { nav.safeNavigate(Screen.Bookmarks.route) }
-            ClickableRow(stringResource(R.string.downloads)) { nav.safeNavigate(Screen.Downloads.route) }
-            ClickableRow(stringResource(R.string.cache_title)) { nav.safeNavigate(Screen.Cache.route) }
-            Spacer8()
-
-            SectionTitle(stringResource(R.string.backup_section))
-            Text(
-                stringResource(R.string.backup_contains_history_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            ClickableRow(stringResource(R.string.backup_export)) {
-                if (!backupBusy) backupExportLauncher.launch(BackupController.suggestedBackupFileName())
+            SettingsGroup(stringResource(R.string.settings_adblock_section)) {
+                SwitchRow(
+                    label = stringResource(R.string.enable_adblock),
+                    checked = adblockEnabled,
+                    onChecked = settingsVm::setAdblockEnabled,
+                )
+                ClickableRow(stringResource(R.string.adblock_settings)) { nav.safeNavigate(Screen.Adblock.route) }
+                ClickableRow(stringResource(R.string.whitelist)) { nav.safeNavigate(Screen.Whitelist.route) }
             }
-            Text(
-                stringResource(R.string.backup_export_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            ClickableRow(stringResource(R.string.backup_restore)) {
-                if (!backupBusy) {
-                    restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                }
+
+            SettingsGroup(stringResource(R.string.appearance_search)) {
+                ClickableRow(themeRowLabel(themeMode)) { showTheme = true }
+                ClickableRow(
+                    stringResource(
+                        R.string.settings_search_engine_row,
+                        searchEngines().firstOrNull { it.id == searchEngineId }?.name ?: searchEngineId,
+                    ),
+                ) { showEngine = true }
             }
-            Text(
-                stringResource(R.string.backup_restore_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            ClickableRow(stringResource(R.string.backup_import_bookmarks)) {
-                if (!backupBusy) bookmarksImportLauncher.launch(arrayOf("text/html", "*/*"))
-            }
-            ClickableRow(stringResource(R.string.backup_export_bookmarks)) {
-                if (!backupBusy) bookmarksExportLauncher.launch("aeron-bookmarks.html")
-            }
-            if (backupBusy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+
+            SettingsGroup(stringResource(R.string.video)) {
+                SwitchRow(
+                    label = stringResource(R.string.allow_autoplay),
+                    checked = allowAutoplay,
+                    onChecked = settingsVm::setAllowAutoplay,
+                )
                 Text(
-                    stringResource(R.string.backup_working),
+                    stringResource(R.string.allow_autoplay_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 )
-            }
-            Spacer8()
-
-            SectionTitle(stringResource(R.string.about_aeron))
-            ClickableRow(stringResource(R.string.about)) { nav.safeNavigate(Screen.About.route) }
-            Spacer8()
-
-            SectionTitle(stringResource(R.string.error_report))
-            ClickableRow(stringResource(R.string.error_report)) {
-                if (CrashReporter.hasCrash(app)) {
-                    showCrash = true
-                    crashShown = true
-                } else {
-                    crashShown = true
-                }
-            }
-            if (crashShown && !CrashReporter.hasCrash(app)) {
+                SwitchRow(
+                    label = stringResource(R.string.fullscreen_gestures),
+                    checked = fullscreenGestures,
+                    onChecked = settingsVm::setFullscreenGestures,
+                )
                 Text(
-                    stringResource(R.string.no_crash_log),
+                    stringResource(R.string.fullscreen_gestures_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 )
+                ClickableRow(orientationRowLabel(videoOrientation)) { showOrientation = true }
+            }
+
+            SettingsGroup(stringResource(R.string.backup_section)) {
+                ClickableRow(stringResource(R.string.history)) { nav.safeNavigate(Screen.History.route) }
+                ClickableRow(stringResource(R.string.bookmarks)) { nav.safeNavigate(Screen.Bookmarks.route) }
+                ClickableRow(stringResource(R.string.downloads)) { nav.safeNavigate(Screen.Downloads.route) }
+                ClickableRow(stringResource(R.string.cache_title)) { nav.safeNavigate(Screen.Cache.route) }
+                Text(
+                    stringResource(R.string.backup_contains_history_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                )
+                ClickableRow(stringResource(R.string.backup_export)) {
+                    if (!backupBusy) backupExportLauncher.launch(BackupController.suggestedBackupFileName())
+                }
+                Text(
+                    stringResource(R.string.backup_export_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+                ClickableRow(stringResource(R.string.backup_restore)) {
+                    if (!backupBusy) {
+                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                }
+                Text(
+                    stringResource(R.string.backup_restore_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+                ClickableRow(stringResource(R.string.backup_import_bookmarks)) {
+                    if (!backupBusy) bookmarksImportLauncher.launch(arrayOf("text/html", "*/*"))
+                }
+                ClickableRow(stringResource(R.string.backup_export_bookmarks)) {
+                    if (!backupBusy) bookmarksExportLauncher.launch("aeron-bookmarks.html")
+                }
+                if (backupBusy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                    Text(
+                        stringResource(R.string.backup_working),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+            }
+
+            SettingsGroup(stringResource(R.string.about_aeron)) {
+                ClickableRow(stringResource(R.string.about)) { nav.safeNavigate(Screen.About.route) }
+                ClickableRow(stringResource(R.string.error_report)) {
+                    if (CrashReporter.hasCrash(app)) {
+                        showCrash = true
+                        crashShown = true
+                    } else {
+                        crashShown = true
+                    }
+                }
+                if (crashShown && !CrashReporter.hasCrash(app)) {
+                    Text(
+                        stringResource(R.string.no_crash_log),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -498,19 +496,30 @@ fun SettingsScreen(nav: NavHostController, settingsVm: StorageViewModel) {
     }
 }
 
+/**
+ * One grouped settings card (v0.7.4 PR4): a titled, rounded surface holding
+ * related rows. Replaces the old flat section-title list so Settings reads
+ * as a handful of groups instead of one long scroll of everything.
+ */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 8.dp),
-    )
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(AERONRadius.Large),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(vertical = 4.dp, horizontal = 16.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            content()
+        }
+    }
+    Spacer(Modifier.height(16.dp))
 }
-
-@Composable
-private fun Spacer8() = androidx.compose.foundation.layout
-    .Spacer(Modifier.padding(4.dp))
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
