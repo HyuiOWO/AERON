@@ -156,6 +156,28 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-v2-
 
+      # TEMP-DIAG PR3b. STRIP before merge.
+      - name: TEMP compile capture
+        run: |
+          set +e
+          for i in 1 2 3; do gradle :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin --no-daemon > /tmp/k.log 2>&1 && break; echo "attempt $i failed"; sleep 30; done
+          grep -E "^e: |^error:|429|Could not|FAILED" /tmp/k.log | tail -45 > /tmp/kerr.txt
+          wc -l /tmp/kerr.txt
+      - name: TEMP kdump 1
+        run: |
+          sed -n '1,10p' /tmp/kerr.txt | while IFS= read -r l; do echo "::error::K $l"; done
+      - name: TEMP kdump 2
+        run: |
+          sed -n '11,20p' /tmp/kerr.txt | while IFS= read -r l; do echo "::error::K $l"; done
+      - name: TEMP kdump 3
+        run: |
+          sed -n '21,30p' /tmp/kerr.txt | while IFS= read -r l; do echo "::error::K $l"; done
+      - name: TEMP kdump 4
+        run: |
+          sed -n '31,40p' /tmp/kerr.txt | while IFS= read -r l; do echo "::error::K $l"; done
+      - name: TEMP kdump 5
+        run: |
+          sed -n '41,50p' /tmp/kerr.txt | while IFS= read -r l; do echo "::error::K $l"; done
       - name: Compile debug
         run: |
           set -o pipefail
