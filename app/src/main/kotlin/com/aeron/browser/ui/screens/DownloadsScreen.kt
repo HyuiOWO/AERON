@@ -390,10 +390,7 @@ private fun openSystemDownloads(context: android.content.Context) {
 }
 
 private fun openDownload(context: android.content.Context, row: DownloadRow) {
-    val uriText = row.localUri.ifEmpty {
-        val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as? DownloadManager
-        manager?.getUriForDownloadId(row.systemId)?.toString() ?: ""
-    }
+    val uriText = row.localUri.ifEmpty { queryLocalUri(context, row.systemId) }
     val uri = uriText.toUriOrNull() ?: return
     val intent =
         Intent(Intent.ACTION_VIEW).apply {
@@ -404,3 +401,19 @@ private fun openDownload(context: android.content.Context, row: DownloadRow) {
 }
 
 private fun String.toUriOrNull(): Uri? = runCatching { Uri.parse(this) }.getOrNull()
+
+private fun queryLocalUri(context: android.content.Context, systemId: Long): String {
+    val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return ""
+    val cursor = manager.query(DownloadManager.Query().setFilterById(systemId)) ?: return ""
+    return try {
+        if (cursor.moveToFirst()) {
+            cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)) ?: ""
+        } else {
+            ""
+        }
+    } catch (t: Throwable) {
+        ""
+    } finally {
+        cursor.close()
+    }
+}
