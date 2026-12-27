@@ -6,7 +6,9 @@ import android.os.Environment
 import androidx.core.net.toUri
 
 // Enqueue via system DownloadManager (Downloads UI + storage permissions).
-// `filename` is pre-resolved by the caller (URLUtil.guessFileName).
+// `filename` is the Rust-planned name (Storage.planDownload) — pass it
+// verbatim so the ledger row matches the file on disk. Returns the
+// DownloadManager id, or -1 when enqueueing failed.
 object DownloadUtil {
     fun enqueue(
         context: Context,
@@ -15,9 +17,9 @@ object DownloadUtil {
         contentDisposition: String?,
         mimeType: String?,
         filename: String,
-    ) {
+    ): Long {
         val manager =
-            context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
+            context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return -1L
         val uri = url.toUri()
         val request =
             DownloadManager.Request(uri).apply {
@@ -32,6 +34,6 @@ object DownloadUtil {
                 setAllowedOverMetered(true)
                 setAllowedOverRoaming(true)
             }
-        runCatching { manager.enqueue(request) }
+        return runCatching { manager.enqueue(request) }.getOrDefault(-1L)
     }
 }

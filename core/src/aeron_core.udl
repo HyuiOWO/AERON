@@ -1,5 +1,12 @@
 namespace aeron_core {
     sequence<SearchEngine> search_engines();
+    // v0.7.4 PR3: download helpers (policy in Rust, Kotlin only enqueues).
+    string download_category(string mime, string filename);
+    string download_day_group(i64 created_time, i64 now_ms);
+    boolean download_retryable(string status);
+    i64 download_eta_seconds(i64 downloaded, i64 total, i64 speed_bps);
+    DownloadSize format_download_size(i64 bytes);
+    sequence<string> dangerous_extensions();
     string search_url(string engine_id, string query);
     boolean looks_like_url(string input);
     string normalize(string input, string engine_id);
@@ -502,6 +509,44 @@ dictionary SuggestionRow {
     string kind;
 };
 
+// ---------------------------------------------------------------------------
+// Downloads ledger (v0.7.4 PR3): Kotlin polls Android's DownloadManager;
+// Rust owns the ledger, filename policy, grouping/order and formatting.
+// Status strings: "Pending" | "Running" | "Paused" | "Failed" | "Done" |
+// "Cancelled" (mirrors DownloadManager STATUS_* names).
+// ---------------------------------------------------------------------------
+
+dictionary DownloadRow {
+    i64 id;
+    i64 system_id;
+    string url;
+    string filename;
+    string mime;
+    i64 total_bytes;
+    i64 downloaded_bytes;
+    string status;
+    i64 reason_code;
+    i64 created_time;
+    i64 finished_time;
+    string local_uri;
+};
+
+dictionary DownloadPlan {
+    string filename;
+    string mime;
+    boolean needs_confirmation;
+};
+
+dictionary DownloadSize {
+    string value;
+    string unit;
+};
+
+interface DownloadMeter {
+    constructor();
+    i64 push_sample(i64 now_ms, i64 downloaded_bytes);
+};
+
 // Persistent on-disk storage (history, bookmarks, settings, adblock
 // whitelist) backed by rusqlite. This replaces the old Android Room + DataStore
 // layer. `db_dir` is the app's databases directory; the database file is
@@ -544,6 +589,15 @@ interface Storage {
     // --- row counts (backup UI summaries; impls already in storage.rs) ---
     i64 history_count();
     i64 bookmark_count();
+
+    // --- downloads (v0.7.4 PR3) ---
+    DownloadPlan plan_download(string url, string suggested_name, string mime);
+    i64 record_download(i64 system_id, string url, string filename, string mime, i64 total_bytes);
+    boolean update_download(i64 system_id, i64 downloaded_bytes, i64 total_bytes, string status, i64 reason_code, string local_uri);
+    sequence<DownloadRow> list_downloads();
+    DownloadRow? download_by_system_id(i64 system_id);
+    boolean delete_download(i64 id);
+    i64 clear_finished_downloads();
 
     // --- backup v2 (v0.7.4): two-step restore. preview_backup parses and
     // validates without writing; apply_backup is the only write path

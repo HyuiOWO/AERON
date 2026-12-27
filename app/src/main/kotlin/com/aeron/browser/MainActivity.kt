@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
         // A URL/text opened from another app is handled by AERONApp's
         // collector (cold start here, warm start in onNewIntent).
         intentText(intent)?.let { DeepLinkHandler.pendingUrl.value = it }
+        if (intent?.getBooleanExtra("open_downloads", false) == true) {
+            DeepLinkHandler.pendingDownloads.value = true
+        }
 
         DownloadCoordinator.activity = this
         DownloadCoordinator.storageLauncher = storagePermissionLauncher
@@ -56,6 +59,9 @@ class MainActivity : ComponentActivity() {
         // Warm start (v0.7.2): the collector in AERONApp dispatches this
         // into Rust the moment it lands, even while the app is running.
         intentText(intent)?.let { DeepLinkHandler.pendingUrl.value = it }
+        if (intent?.getBooleanExtra("open_downloads", false) == true) {
+            DeepLinkHandler.pendingDownloads.value = true
+        }
     }
 
     // VIEW carries the URL as data; SEND carries URL-or-search text.
