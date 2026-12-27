@@ -58,11 +58,10 @@ class DownloadTrackerTest {
             DownloadTracker.syncOnce(context, storage)
             val afterSync = storage.downloadBySystemId(systemId)
             assertTrue(afterSync != null)
+            val liveStatuses = setOf("Pending", "Running", "Paused", "Failed", "Done")
             assertTrue(
                 "expected a live ledger status after sync, got ${afterSync!!.status}",
-                afterSync.status == "Pending" || afterSync.status == "Running" ||
-                    afterSync.status == "Paused" || afterSync.status == "Failed" ||
-                    afterSync.status == "Done",
+                afterSync.status in liveStatuses,
             )
 
             // Cancel stamps the row and clears the system download.
