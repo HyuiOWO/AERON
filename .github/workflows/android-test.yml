@@ -116,6 +116,16 @@ jobs:
       # hang; the last "test NAME ..." line in the tail (job summary) then names
       # the offending test (req 5). Restoring a clean step after the deadlock
       # fix in core/src/session.rs (re-entrant Mutex lock in inner_selected()).
+      # TEMP-DIAG PR3. STRIP before merge.
+      - name: TEMP downloads_test run
+        run: |
+          set +e
+          cargo test --test downloads_test -- --nocapture > /tmp/dt.log 2>&1
+          echo "exit=$?"
+          grep -E "^test .* (ok|FAILED)|panicked|assertion|left:|right:" /tmp/dt.log | head -10 | while IFS= read -r l; do echo "::error::DT $l"; done
+      - name: TEMP downloads_test run 2
+        run: |
+          grep -E "^test .* (ok|FAILED)|panicked|assertion|left:|right:" /tmp/dt.log | sed -n '11,20p' | while IFS= read -r l; do echo "::error::DT2 $l"; done
       - name: Test (Rust core)
         run: |
           set -o pipefail
