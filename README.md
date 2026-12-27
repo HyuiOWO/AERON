@@ -14,7 +14,7 @@ Chromium engine.
 - No fake features or buttons that do nothing.
 - Priorities: performance, APK size and maintainability.
 
-> Status: **version 0.7.3** (the Latest release). Most logic has moved to Rust and CI
+> Status: **version 0.7.4** (the Latest release). Most logic has moved to Rust and CI
 > runs a cold-start smoke test on an emulator, but the app has **not yet been fully
 > tested on real devices**. See [`TODO.md`](TODO.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -94,9 +94,7 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **Video experience**: HTML5 fullscreen done properly — immersive system
   bars, display-cutout support, screen stays on, sensor-landscape (portrait
   videos are never forced sideways), and Back exits fullscreen first.
-  **Picture-in-picture** when you leave the app while a fullscreen video
-  plays, and for inline videos too — the largest playing `<video>` fills
-  the PiP window (the mode choice is decided in Rust). An **autoplay
+  An **autoplay
   toggle**, fullscreen **touch gestures** (left-half swipe = brightness,
   right-half swipe = volume, double-tap sides = ∓10s seek), on-screen
   **playback-speed** chips (0.5×–2×, snapped to the menu in Rust) and an
@@ -110,14 +108,27 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   in Rust).
 - History: browse, search (works for Vietnamese without diacritics), delete.
   Bookmarks: add, rename, search.
-- JSON backup and restore; bookmark import from Chrome's HTML export.
+- **Backup & restore** (Settings → Data & backup): export the whole profile
+  (history, bookmarks with folders, settings, whitelist, desktop sites,
+  site permissions, ad-block options) to a JSON file, then restore it with a
+  two-step flow — preview first (entry counts, skipped rows, newer-version
+  warning), then Merge (additive) or Replace (atomic, with a safety snapshot
+  taken before anything is overwritten). Corrupt or foreign files are
+  rejected without touching existing data. Bookmarks can also be imported
+  from and exported to Chrome/Netscape HTML, preserving folders.
 - Settings: System / Light / Dark / AMOLED theme, search engine, JavaScript.
 - **Languages**: the UI is available in English and Vietnamese and follows
   the system language automatically (other system languages fall back to
   English; on Android 13+ AERON also appears in the system per-app language
   settings). The Rust core returns only ids and error codes — all display
   text is localized by Android resources.
-- Downloads through the system download manager.
+- **Downloads manager**: a real in-app downloads screen backed by a
+  Rust-side ledger — day groups (Today / Yesterday / This week / Older),
+  live progress with speed and ETA while downloading, open / retry / cancel /
+  delete per row, and clear-finished. Filenames are planned in Rust
+  (sanitized and de-duplicated), executable files (`.apk`, `.exe`, …) need
+  an explicit confirmation, and a completion notification deep-links back
+  into the screen. The transfer itself still uses Android's DownloadManager.
 - Ships both `app-debug.apk` and an R8-optimized `app-release.apk` in every
   release (same signing key, so the release build installs over the debug one).
 - A crash-report dialog when the app failed on its previous run.
@@ -127,8 +138,7 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 Background audio playback (foreground service + media session; split out of
 0.7.1 because its behaviour varies too much across Android versions/OEMs to
 verify on an emulator), reader mode (article extraction), QR scanning with
-the camera, a full downloads screen, backup/restore to a user-chosen file, a
-home page with shortcuts. See [`TODO.md`](TODO.md).
+the camera, a home page with shortcuts. See [`TODO.md`](TODO.md).
 
 ## Tech stack
 
@@ -151,6 +161,7 @@ AERON/
 │   ├── src/lib.rs        #   ad blocking (AdblockEngine)
 │   ├── src/session.rs    #   tabs, session, Back, dispatch(Action) → Update
 │   ├── src/storage.rs    #   SQLite: history, bookmarks, settings, backup
+│   ├── src/downloads.rs  #   download ledger, filename policy, speed meter
 │   ├── src/url.rs        #   URL / search-term parsing, search engines
 │   ├── src/text.rs       #   Vietnamese text normalization, fuzzy search
 │   ├── src/qr.rs         #   QR module matrix for the page-QR dialog
@@ -223,6 +234,6 @@ interception API, so they cannot be blocked with the current approach. Details i
 [`AGENTS.md`](AGENTS.md).
 
 Video notes: background playback (keeping audio going with the screen off)
-is **not** in 0.7.3 — it is planned for a later release. In-stream video ads
+is **not** in 0.7.4 — it is planned for a later release. In-stream video ads
 (e.g. YouTube) cannot be blocked, because media requests do not pass through
 WebView's interception API.

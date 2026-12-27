@@ -3,7 +3,7 @@
 Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đây. Định dạng theo
 [Keep a Changelog](https://keepachangelog.com/), phiên bản theo [SemVer](https://semver.org/).
 
-## [Unreleased] — v0.7.4 (đang làm): tải xuống hoàn chỉnh + sao lưu an toàn + nhập dấu trang Chrome
+## [0.7.4] — 2026-12-27 — Tải xuống hoàn chỉnh, sao lưu an toàn, nhập dấu trang Chrome (4 PR)
 
 ### PR 1 — Sao lưu v2 an toàn ở Rust (chưa có UI)
 - **Sửa lỗi mất dữ liệu khi khôi phục:** bản cũ `import_json` xoá sạch
@@ -31,6 +31,19 @@ Tất cả thay đổi đáng chú ý của AERON Browser được ghi tại đ�
   nhập 2 lần không nhân đôi, Replace lỗi giữa chừng (inject trigger) →
   DB nguyên vẹn, snapshot `.bak` được tạo, round-trip 10k lịch sử +
   2k dấu trang, URL nguy hiểm bị lọc, HTML Chrome đúng số mục.
+
+### PR 4 — Gom nhóm Settings + phát hành 0.7.4
+- **Settings gom nhóm:** 5 nhóm trước đây là tiêu đề phẳng (Chặn quảng cáo /
+  Giao diện & Tìm kiếm / Video / Dữ liệu / Sao lưu / Giới thiệu / Báo cáo lỗi)
+  nay là các thẻ bo góc (`SettingsGroup`): Quảng cáo; Giao diện & Tìm kiếm;
+  Video; **Dữ liệu & sao lưu** (gộp hàng điều hướng Lịch sử/Dấu trang/Tải
+  xuống/Cache với 4 hành động sao lưu); Giới thiệu AERON (gộp Báo cáo lỗi).
+  Chỉ đổi trình bày — mọi hàng và hành động giữ nguyên.
+- **README** cập nhật cho 0.7.4: mục sao lưu/khôi phục hai bước, Downloads
+  manager, bỏ mô tả PiP đã lỗi thời (PiP đã gỡ ở 0.7.3), layout thêm
+  `downloads.rs`, dọn mục Planned.
+- Nâng `versionName` 0.7.4 / `versionCode` 24; phát hành Latest kèm
+  `app-debug.apk` + `app-release.apk`. Chưa kiểm chứng trên máy thật.
 
 ### PR 3 — Downloads hoàn chỉnh (ledger ở Rust + DownloadTracker)
 - **Sổ cái `downloads` trong Rust:** mỗi lượt tải được ghi một dòng
