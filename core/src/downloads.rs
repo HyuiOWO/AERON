@@ -588,13 +588,12 @@ impl Storage {
         // `rows` (not a tail-position match) keeps rusqlite's statement
         // temporaries inside this statement's scope.
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let rows: Vec<DownloadRow> = match conn.prepare(concat!(
-            "SELECT ",
-            DOWNLOAD_COLUMNS,
-            " FROM downloads ORDER BY \
+        let sql = format!(
+            "SELECT {DOWNLOAD_COLUMNS} FROM downloads ORDER BY \
              CASE status WHEN 'Running' THEN 0 WHEN 'Pending' THEN 1 WHEN 'Paused' THEN 2 \
              WHEN 'Failed' THEN 3 WHEN 'Cancelled' THEN 4 ELSE 5 END, created_time DESC, id DESC"
-        )) {
+        );
+        let rows: Vec<DownloadRow> = match conn.prepare(&sql) {
             Ok(mut stmt) => stmt
                 .query_map(params![], row_from)
                 .ok()
