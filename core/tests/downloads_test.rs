@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use aeron_core::{
+use uniffi_aeron_core::{
     dangerous_extensions, download_category, download_day_group, download_eta_seconds,
     download_retryable, format_download_size, DownloadMeter, Storage,
 };
