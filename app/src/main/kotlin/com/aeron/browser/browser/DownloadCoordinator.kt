@@ -112,10 +112,5 @@ object DownloadCoordinator {
         val mimeType: String?,
     )
 
-    data class PendingDownload(
-        val url: String,
-        val userAgent: String?,
-        val filename: String,
-        val mime: String,
-    )
+    data class PendingDownload(val url: String, val userAgent: String?, val filename: String, val mime: String)
 }

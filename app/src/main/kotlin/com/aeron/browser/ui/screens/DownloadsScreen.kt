@@ -60,7 +60,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.aeron_core.DownloadRow
-import uniffi.aeron_core.Storage
 import uniffi.aeron_core.downloadCategory
 import uniffi.aeron_core.downloadDayGroup
 import uniffi.aeron_core.downloadEtaSeconds
@@ -222,24 +221,22 @@ private fun groupRows(rows: List<DownloadRow>, nowMs: Long): List<Pair<String, L
     return order.mapNotNull { key -> byGroup[key]?.let { key to it } }
 }
 
-private fun groupTitleRes(groupKey: String): Int =
-    when (groupKey) {
-        "yesterday" -> R.string.downloads_group_yesterday
-        "this_week" -> R.string.downloads_group_this_week
-        "older" -> R.string.downloads_group_older
-        else -> R.string.downloads_group_today
-    }
+private fun groupTitleRes(groupKey: String): Int = when (groupKey) {
+    "yesterday" -> R.string.downloads_group_yesterday
+    "this_week" -> R.string.downloads_group_this_week
+    "older" -> R.string.downloads_group_older
+    else -> R.string.downloads_group_today
+}
 
-private fun categoryIcon(category: String): ImageVector =
-    when (category) {
-        "image" -> Icons.Filled.Image
-        "video" -> Icons.Filled.Movie
-        "audio" -> Icons.Filled.MusicNote
-        "document" -> Icons.Filled.Description
-        "archive" -> Icons.Filled.Archive
-        "apk" -> Icons.Filled.Android
-        else -> Icons.Filled.Description
-    }
+private fun categoryIcon(category: String): ImageVector = when (category) {
+    "image" -> Icons.Filled.Image
+    "video" -> Icons.Filled.Movie
+    "audio" -> Icons.Filled.MusicNote
+    "document" -> Icons.Filled.Description
+    "archive" -> Icons.Filled.Archive
+    "apk" -> Icons.Filled.Android
+    else -> Icons.Filled.Description
+}
 
 private fun isActive(row: DownloadRow): Boolean =
     row.status == "Pending" || row.status == "Running" || row.status == "Paused"

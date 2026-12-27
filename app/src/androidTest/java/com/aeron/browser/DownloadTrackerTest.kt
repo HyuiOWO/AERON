@@ -38,7 +38,14 @@ class DownloadTrackerTest {
             assertEquals("image/png", plan.mime)
             assertTrue(!plan.needsConfirmation)
 
-            val systemId = DownloadUtil.enqueue(context, "https://example.com/pic.png", null, null, plan.mime, plan.filename)
+            val systemId = DownloadUtil.enqueue(
+                context,
+                "https://example.com/pic.png",
+                null,
+                null,
+                plan.mime,
+                plan.filename,
+            )
             assertTrue("enqueue must return a DownloadManager id", systemId > 0)
             val rowId = storage.recordDownload(systemId, "https://example.com/pic.png", plan.filename, plan.mime, -1L)
             assertTrue(rowId > 0)
