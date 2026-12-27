@@ -578,7 +578,8 @@ impl Storage {
                 finished
             ],
         )
-        .is_ok()
+        .map(|n| n > 0)
+        .unwrap_or(false)
     }
 
     /// All downloads, active first (Running, Pending, Paused), then Failed,
